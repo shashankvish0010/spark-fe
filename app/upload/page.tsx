@@ -11,27 +11,24 @@ import { Badge } from "@/components/ui/badge"
 import { Upload, AlertCircle, CheckCircle, ArrowRight } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import Link from "next/link"
+import { useUploadCSV, useUploadProcessedCSV, parseCSV, processCSVData } from "@/src/hooks/useFileUpload"
 
 export default function UploadLeadsPage() {
   const [file, setFile] = useState<File | null>(null)
-  const [isUploaded, setIsUploaded] = useState(false)
+  const [isFileSelected, setIsFileSelected] = useState(false)
   const [isMapping, setIsMapping] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isComplete, setIsComplete] = useState(false)
   const [progress, setProgress] = useState(0)
   const [validLeads, setValidLeads] = useState(0)
   const [flaggedLeads, setFlaggedLeads] = useState(0)
+  const [issues, setIssues] = useState<string[]>([])
+  const [uploadedFileData, setUploadedFileData] = useState<any>(null)
+  const [processedFileData, setProcessedFileData] = useState<any>(null)
 
-  // Mock CSV data
-  const [csvData, setCsvData] = useState<string[][]>([
-    ["name", "company", "title", "email", "phone", "linkedin"],
-    ["John Smith", "Acme Inc", "CEO", "john@acme.com", "555-1234", "linkedin.com/john"],
-    ["Jane Doe", "XYZ Corp", "CTO", "jane@xyz.com", "555-5678", "linkedin.com/jane"],
-    ["Bob Johnson", "ABC Ltd", "VP Sales", "", "555-9012", "linkedin.com/bob"],
-    ["Alice Brown", "Tech Co", "Director", "alice@tech.co", "", ""],
-  ])
-
-  // Mock column mapping
+  // CSV data and mapping
+  const [csvData, setCsvData] = useState<string[][]>([])
+  const [processedData, setProcessedData] = useState<string[][]>([])
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({
     name: "",
     company: "",
@@ -41,16 +38,25 @@ export default function UploadLeadsPage() {
     linkedin: "",
   })
 
+  // API hooks
+  const uploadCSV = useUploadCSV()
+  const uploadProcessedCSV = useUploadProcessedCSV()
+
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const selectedFile = acceptedFiles[0]
     if (selectedFile) {
       setFile(selectedFile)
-      setIsUploaded(true)
-
-      // Simulate CSV parsing
-      setTimeout(() => {
+      setIsFileSelected(true)
+      
+      // Parse CSV file locally without uploading
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const text = e.target?.result as string
+        const parsedData = parseCSV(text)
+        setCsvData(parsedData)
         setIsMapping(true)
-      }, 500)
+      }
+      reader.readAsText(selectedFile)
     }
   }, [])
 
@@ -71,20 +77,63 @@ export default function UploadLeadsPage() {
 
   const handleProcessLeads = () => {
     setIsProcessing(true)
+    setProgress(0)
 
-    // Simulate processing
+    // Process CSV data
+    const result = processCSVData(csvData, columnMapping)
+    setProcessedData(result.processedData)
+    setValidLeads(result.validLeads)
+    setFlaggedLeads(result.flaggedLeads)
+    setIssues(result.issues)
+
+    // Simulate processing progress
     let currentProgress = 0
     const interval = setInterval(() => {
-      currentProgress += 10
+      currentProgress += 15
       setProgress(currentProgress)
 
-      if (currentProgress >= 100) {
+      if (currentProgress >= 75) {
         clearInterval(interval)
-        setIsComplete(true)
-        setValidLeads(65)
-        setFlaggedLeads(3)
+        
+        // Now upload both original and processed files after processing is complete
+        if (file) {
+          // Upload original file first
+          uploadCSV.mutate(file, {
+            onSuccess: (originalData: any) => {
+              setUploadedFileData(originalData.data)
+              setProgress(85)
+              
+              // Then upload processed file
+              if (result.processedData.length > 1) { // Has data beyond headers
+                uploadProcessedCSV.mutate({
+                  csvData: result.processedData,
+                  originalFileName: file.name
+                }, {
+                  onSuccess: (processedData: any) => {
+                    setProcessedFileData(processedData.data)
+                    setProgress(100)
+                    setIsComplete(true)
+                  },
+                  onError: (error: any) => {
+                    console.error('Failed to upload processed file:', error)
+                    setProgress(100)
+                    setIsComplete(true) // Still show completion even if processed upload fails
+                  }
+                })
+              } else {
+                setProgress(100)
+                setIsComplete(true)
+              }
+            },
+            onError: (error: any) => {
+              console.error('Failed to upload original file:', error)
+              setProgress(100)
+              setIsComplete(true) // Still show completion even if upload fails
+            }
+          })
+        }
       }
-    }, 200)
+    }, 300)
   }
 
   return (
@@ -101,7 +150,7 @@ export default function UploadLeadsPage() {
         )}
       </div>
 
-      {!isUploaded && (
+      {!isFileSelected && (
         <Card>
           <CardContent className="pt-6">
             <div
@@ -114,14 +163,30 @@ export default function UploadLeadsPage() {
             >
               <input {...getInputProps()} />
               <Upload className="h-12 w-12 mx-auto text-gray-400" />
-              <p className="mt-4 text-lg font-medium">Drag and drop your CSV file here, or click to browse</p>
+              <p className="mt-4 text-lg font-medium">
+                Drag and drop your CSV file here, or click to browse
+              </p>
               <p className="mt-2 text-sm text-gray-500">Supported format: CSV</p>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {isUploaded && isMapping && !isProcessing && (
+      {isFileSelected && file && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center space-x-3 p-4 bg-green-50 border border-green-200 rounded-lg">
+              <CheckCircle className="h-5 w-5 text-green-600" />
+              <div>
+                <p className="font-medium text-green-800">File Selected</p>
+                <p className="text-sm text-green-600">{file.name}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {isFileSelected && isMapping && !isProcessing && csvData.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Map CSV Columns</CardTitle>
@@ -137,7 +202,7 @@ export default function UploadLeadsPage() {
                         <SelectValue placeholder="Select column" />
                       </SelectTrigger>
                       <SelectContent>
-                        {csvData[0].map((header, index) => (
+                        {csvData[0]?.map((header, index) => (
                           <SelectItem key={index} value={header}>
                             {header}
                           </SelectItem>
@@ -152,13 +217,13 @@ export default function UploadLeadsPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      {csvData[0].map((header, index) => (
+                      {csvData[0]?.map((header, index) => (
                         <TableHead key={index}>{header}</TableHead>
                       ))}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {csvData.slice(1).map((row, rowIndex) => (
+                    {csvData.slice(1, 6).map((row, rowIndex) => (
                       <TableRow key={rowIndex}>
                         {row.map((cell, cellIndex) => (
                           <TableCell key={cellIndex}>
@@ -171,16 +236,18 @@ export default function UploadLeadsPage() {
                 </Table>
               </div>
 
-              <Alert variant="warning">
+              <Alert variant="default">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Validation</AlertTitle>
+                <AlertTitle>Preview</AlertTitle>
                 <AlertDescription>
-                  Some leads are missing email addresses or phone numbers. These will be flagged during processing.
+                  Showing first 5 rows. Total rows: {csvData.length - 1}
                 </AlertDescription>
               </Alert>
 
               <div className="flex justify-end">
-                <Button onClick={handleProcessLeads}>Process Leads</Button>
+                <Button onClick={handleProcessLeads} disabled={!Object.values(columnMapping).some(v => v)}>
+                  Process Leads
+                </Button>
               </div>
             </div>
           </CardContent>
@@ -196,7 +263,11 @@ export default function UploadLeadsPage() {
             <Progress value={progress} className="h-2" />
 
             <div className="flex justify-between text-sm">
-              <span>Validating data...</span>
+              <span>
+                {progress < 75 ? 'Processing and validating data...' : 
+                 progress < 85 ? 'Uploading original file...' :
+                 progress < 100 ? 'Uploading processed file...' : 'Complete!'}
+              </span>
               <span>{progress}%</span>
             </div>
 
@@ -206,7 +277,7 @@ export default function UploadLeadsPage() {
                   <CheckCircle className="h-4 w-4" />
                   <AlertTitle>Processing Complete</AlertTitle>
                   <AlertDescription className="flex items-center space-x-2">
-                    <span>68 leads uploaded.</span>
+                    <span>{validLeads + flaggedLeads} leads processed.</span>
                     <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
                       {validLeads} valid
                     </Badge>
@@ -216,14 +287,39 @@ export default function UploadLeadsPage() {
                   </AlertDescription>
                 </Alert>
 
-                <div className="border rounded-lg p-4 space-y-2">
-                  <h3 className="font-medium">Issues Found:</h3>
-                  <ul className="text-sm space-y-1 text-gray-600">
-                    <li>• 2 leads missing email addresses</li>
-                    <li>• 1 lead missing phone number</li>
-                    <li>• 1 potential duplicate</li>
-                  </ul>
-                </div>
+                {uploadedFileData && (
+                  <Alert>
+                    <CheckCircle className="h-4 w-4" />
+                    <AlertTitle>Original File Uploaded</AlertTitle>
+                    <AlertDescription>
+                      Original file saved: {uploadedFileData.fileName}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {processedFileData && (
+                  <Alert>
+                    <CheckCircle className="h-4 w-4" />
+                    <AlertTitle>Processed File Uploaded</AlertTitle>
+                    <AlertDescription>
+                      Processed file saved: {processedFileData.fileName}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {issues.length > 0 && (
+                  <div className="border rounded-lg p-4 space-y-2">
+                    <h3 className="font-medium">Issues Found:</h3>
+                    <ul className="text-sm space-y-1 text-gray-600 max-h-32 overflow-y-auto">
+                      {issues.slice(0, 10).map((issue, index) => (
+                        <li key={index}>• {issue}</li>
+                      ))}
+                      {issues.length > 10 && (
+                        <li className="text-gray-500">... and {issues.length - 10} more issues</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>

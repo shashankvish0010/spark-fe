@@ -34,57 +34,12 @@ import {
   ExternalLink,
   CheckCircle,
   AlertCircle,
+  Loader2,
 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import Link from "next/link"
-
-// Mock campaign data
-const campaigns = [
-  {
-    id: 1,
-    name: "Tech Startups Outreach",
-    description: "Targeting early-stage tech startups for product demo",
-    status: "running",
-    leads: 124,
-    channels: ["email", "linkedin"],
-    progress: 68,
-    startDate: "2023-05-15",
-    sequencer: "High Net Worth Outreach",
-  },
-  {
-    id: 2,
-    name: "Enterprise Decision Makers",
-    description: "C-level executives at Fortune 500 companies",
-    status: "paused",
-    leads: 85,
-    channels: ["email", "sms"],
-    progress: 42,
-    startDate: "2023-06-01",
-    sequencer: "Quick Follow-up",
-  },
-  {
-    id: 3,
-    name: "Marketing Agencies",
-    description: "Digital marketing agencies in the US",
-    status: "running",
-    leads: 210,
-    channels: ["email", "linkedin", "sms"],
-    progress: 24,
-    startDate: "2023-06-10",
-    sequencer: "LinkedIn + Email Combo",
-  },
-  {
-    id: 4,
-    name: "SaaS Companies",
-    description: "B2B SaaS companies with 50+ employees",
-    status: "draft",
-    leads: 156,
-    channels: ["email", "linkedin"],
-    progress: 0,
-    startDate: "",
-    sequencer: null,
-  },
-]
+import { useCampaigns, useCreateCampaign, useUpdateCampaignStatus, useDeleteCampaign } from "@/hooks/useCampaigns"
+import { CreateCampaignRequest, CampaignChannel, CampaignStatus } from "@/types/campaign"
 
 // Mock sequencer options
 const sequencerOptions = [
@@ -112,12 +67,33 @@ export default function CampaignsPage() {
     sms: false,
   })
 
-  const filteredCampaigns =
-    activeTab === "all"
-      ? campaigns
-      : campaigns.filter((campaign) =>
-          activeTab === "running" ? campaign.status === "running" : campaign.status === activeTab,
-        )
+  // Form state
+  const [formData, setFormData] = useState<CreateCampaignRequest>({
+    name: "",
+    description: "",
+    channels: [],
+    connectedChannels: { email: false, linkedin: false, sms: false },
+    dailyLimit: 50,
+    timeZone: "est",
+    sendingWindow: "business-hours",
+    advancedSettings: {
+      autoStopOnReply: true,
+      channelSpacing: true,
+      personalization: true,
+      trackEngagement: true,
+    },
+  })
+
+  // API hooks
+  const { data: campaignsData, isLoading, error } = useCampaigns({
+    status: activeTab === "all" ? undefined : activeTab,
+  })
+  
+  const createCampaignMutation = useCreateCampaign()
+  const updateStatusMutation = useUpdateCampaignStatus()
+  const deleteCampaignMutation = useDeleteCampaign()
+
+  const campaigns = campaignsData?.data || []
 
   const getChannelIcon = (channel: string) => {
     switch (channel) {
@@ -150,6 +126,72 @@ export default function CampaignsPage() {
       ...prev,
       [channel]: true,
     }))
+    
+    // Update form data
+    setFormData(prev => ({
+      ...prev,
+      connectedChannels: {
+        ...prev.connectedChannels,
+        [channel]: true,
+      },
+      channels: prev.connectedChannels[channel as keyof typeof prev.connectedChannels] 
+        ? prev.channels 
+        : [...prev.channels, channel as CampaignChannel]
+    }))
+  }
+
+  const handleCreateCampaign = (isDraft: boolean = false) => {
+    const campaignData: CreateCampaignRequest = {
+      ...formData,
+      status: isDraft ? 'draft' : 'running',
+      connectedChannels,
+    }
+
+    createCampaignMutation.mutate(campaignData, {
+      onSuccess: () => {
+        setIsCreateDialogOpen(false)
+        setCampaignStep(1)
+        // Reset form
+        setFormData({
+          name: "",
+          description: "",
+          channels: [],
+          connectedChannels: { email: false, linkedin: false, sms: false },
+          dailyLimit: 50,
+          timeZone: "est",
+          sendingWindow: "business-hours",
+          advancedSettings: {
+            autoStopOnReply: true,
+            channelSpacing: true,
+            personalization: true,
+            trackEngagement: true,
+          },
+        })
+        setConnectedChannels({ email: false, linkedin: false, sms: false })
+      }
+    })
+  }
+
+  const handleStatusChange = (campaignId: string, newStatus: CampaignStatus) => {
+    updateStatusMutation.mutate({ id: campaignId, status: newStatus })
+  }
+
+  const handleDeleteCampaign = (campaignId: string) => {
+    if (window.confirm('Are you sure you want to delete this campaign?')) {
+      deleteCampaignMutation.mutate(campaignId)
+    }
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center">
+          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">Error loading campaigns</h3>
+          <p className="text-gray-600">Please try again later</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -163,7 +205,7 @@ export default function CampaignsPage() {
               New Campaign
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[700px]">
+          <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Create New Campaign</DialogTitle>
               <DialogDescription>Set up your multi-channel outreach campaign.</DialogDescription>
@@ -173,11 +215,21 @@ export default function CampaignsPage() {
               <div className="grid gap-4 py-4">
                 <div className="space-y-2">
                   <Label htmlFor="name">Campaign Name</Label>
-                  <Input id="name" placeholder="E.g., Q3 Enterprise Outreach" />
+                  <Input 
+                    id="name" 
+                    placeholder="E.g., Q3 Enterprise Outreach" 
+                    value={formData.name}
+                    onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="description">Description</Label>
-                  <Textarea id="description" placeholder="Brief description of campaign goals and target audience" />
+                  <Textarea 
+                    id="description" 
+                    placeholder="Brief description of campaign goals and target audience"
+                    value={formData.description}
+                    onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                  />
                 </div>
               </div>
             )}
@@ -321,7 +373,7 @@ export default function CampaignsPage() {
               <div className="grid gap-4 py-4">
                 <div className="space-y-2">
                   <Label htmlFor="lead-list">Select Lead List</Label>
-                  <Select>
+                  <Select value={formData.leadListId} onValueChange={(value) => setFormData(prev => ({ ...prev, leadListId: value }))}>
                     <SelectTrigger id="lead-list">
                       <SelectValue placeholder="Choose your target audience" />
                     </SelectTrigger>
@@ -341,7 +393,13 @@ export default function CampaignsPage() {
                   <Label>Select Sequencer</Label>
                   <div className="space-y-3">
                     {sequencerOptions.map((sequencer) => (
-                      <Card key={sequencer.id} className="cursor-pointer hover:bg-gray-50 transition-colors">
+                      <Card 
+                        key={sequencer.id} 
+                        className={`cursor-pointer hover:bg-gray-50 transition-colors ${
+                          formData.sequencerId === sequencer.id ? 'ring-2 ring-emerald-500' : ''
+                        }`}
+                        onClick={() => setFormData(prev => ({ ...prev, sequencerId: sequencer.id }))}
+                      >
                         <CardContent className="p-4">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center space-x-3">
@@ -351,7 +409,13 @@ export default function CampaignsPage() {
                                 <div className="text-sm text-gray-500">{sequencer.description}</div>
                               </div>
                             </div>
-                            <input type="radio" name="sequencer" value={sequencer.id} />
+                            <input 
+                              type="radio" 
+                              name="sequencer" 
+                              value={sequencer.id}
+                              checked={formData.sequencerId === sequencer.id}
+                              onChange={() => {}}
+                            />
                           </div>
                         </CardContent>
                       </Card>
@@ -380,17 +444,28 @@ export default function CampaignsPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="daily-limit">Daily Contact Limit</Label>
-                      <Input id="daily-limit" type="number" placeholder="50" />
+                      <Input 
+                        id="daily-limit" 
+                        type="number" 
+                        placeholder="50"
+                        value={formData.dailyLimit}
+                        onChange={(e) => setFormData(prev => ({ ...prev, dailyLimit: parseInt(e.target.value) || 50 }))}
+                      />
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="start-date">Start Date</Label>
-                      <Input id="start-date" type="date" />
+                      <Input 
+                        id="start-date" 
+                        type="date"
+                        value={formData.startDate}
+                        onChange={(e) => setFormData(prev => ({ ...prev, startDate: e.target.value }))}
+                      />
                     </div>
                   </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="time-zone">Time Zone</Label>
-                    <Select>
+                    <Select value={formData.timeZone} onValueChange={(value) => setFormData(prev => ({ ...prev, timeZone: value }))}>
                       <SelectTrigger id="time-zone">
                         <SelectValue placeholder="Select time zone" />
                       </SelectTrigger>
@@ -405,7 +480,7 @@ export default function CampaignsPage() {
 
                   <div className="space-y-2">
                     <Label htmlFor="sending-window">Sending Window</Label>
-                    <Select>
+                    <Select value={formData.sendingWindow} onValueChange={(value) => setFormData(prev => ({ ...prev, sendingWindow: value }))}>
                       <SelectTrigger id="sending-window">
                         <SelectValue placeholder="Select time window" />
                       </SelectTrigger>
@@ -424,19 +499,47 @@ export default function CampaignsPage() {
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <Label htmlFor="auto-stop">Auto-stop on reply</Label>
-                        <Switch id="auto-stop" defaultChecked />
+                        <Switch 
+                          id="auto-stop" 
+                          checked={formData.advancedSettings.autoStopOnReply}
+                          onCheckedChange={(checked) => setFormData(prev => ({
+                            ...prev,
+                            advancedSettings: { ...prev.advancedSettings, autoStopOnReply: checked }
+                          }))}
+                        />
                       </div>
                       <div className="flex items-center justify-between">
                         <Label htmlFor="channel-spacing">Space out channels (recommended)</Label>
-                        <Switch id="channel-spacing" defaultChecked />
+                        <Switch 
+                          id="channel-spacing" 
+                          checked={formData.advancedSettings.channelSpacing}
+                          onCheckedChange={(checked) => setFormData(prev => ({
+                            ...prev,
+                            advancedSettings: { ...prev.advancedSettings, channelSpacing: checked }
+                          }))}
+                        />
                       </div>
                       <div className="flex items-center justify-between">
                         <Label htmlFor="personalization">Enable AI personalization</Label>
-                        <Switch id="personalization" defaultChecked />
+                        <Switch 
+                          id="personalization" 
+                          checked={formData.advancedSettings.personalization}
+                          onCheckedChange={(checked) => setFormData(prev => ({
+                            ...prev,
+                            advancedSettings: { ...prev.advancedSettings, personalization: checked }
+                          }))}
+                        />
                       </div>
                       <div className="flex items-center justify-between">
                         <Label htmlFor="track-engagement">Track engagement</Label>
-                        <Switch id="track-engagement" defaultChecked />
+                        <Switch 
+                          id="track-engagement" 
+                          checked={formData.advancedSettings.trackEngagement}
+                          onCheckedChange={(checked) => setFormData(prev => ({
+                            ...prev,
+                            advancedSettings: { ...prev.advancedSettings, trackEngagement: checked }
+                          }))}
+                        />
                       </div>
                     </div>
                   </div>
@@ -464,10 +567,25 @@ export default function CampaignsPage() {
                     <Button onClick={() => setCampaignStep(campaignStep + 1)}>Next</Button>
                   ) : (
                     <div className="flex space-x-2">
-                      <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
+                      <Button 
+                        variant="outline" 
+                        onClick={() => handleCreateCampaign(true)}
+                        disabled={createCampaignMutation.isPending}
+                      >
+                        {createCampaignMutation.isPending ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : null}
                         Save as Draft
                       </Button>
-                      <Button onClick={() => setIsCreateDialogOpen(false)}>Create & Launch</Button>
+                      <Button 
+                        onClick={() => handleCreateCampaign(false)}
+                        disabled={createCampaignMutation.isPending}
+                      >
+                        {createCampaignMutation.isPending ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : null}
+                        Create & Launch
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -486,111 +604,135 @@ export default function CampaignsPage() {
         </TabsList>
       </Tabs>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {filteredCampaigns.map((campaign) => (
-          <Card key={campaign.id} className="overflow-hidden">
-            <CardHeader className="pb-3">
-              <div className="flex justify-between items-start">
-                <div>
-                  <CardTitle>{campaign.name}</CardTitle>
-                  <CardDescription className="mt-1">{campaign.description}</CardDescription>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon">
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem>Edit</DropdownMenuItem>
-                    <DropdownMenuItem>Duplicate</DropdownMenuItem>
-                    <DropdownMenuItem>Delete</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </CardHeader>
-            <CardContent className="pb-3">
-              <div className="flex flex-wrap gap-2 mb-4">
-                <Badge
-                  variant={
-                    campaign.status === "running" ? "default" : campaign.status === "paused" ? "secondary" : "outline"
-                  }
-                >
-                  {campaign.status === "running" ? "Running" : campaign.status === "paused" ? "Paused" : "Draft"}
-                </Badge>
-                {campaign.channels.map((channel) => (
-                  <Badge
-                    key={channel}
-                    variant="outline"
-                    className={`flex items-center gap-1 ${getChannelColor(channel)}`}
-                  >
-                    {getChannelIcon(channel)}
-                    <span>{channel.toUpperCase()}</span>
-                  </Badge>
-                ))}
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-1.5">
-                    <Users className="h-4 w-4 text-gray-500" />
-                    <span>{campaign.leads} leads</span>
+      {isLoading ? (
+        <div className="flex items-center justify-center h-64">
+          <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+      ) : (
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {campaigns.map((campaign) => (
+            <Card key={campaign.id} className="overflow-hidden">
+              <CardHeader className="pb-3">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <CardTitle>{campaign.name}</CardTitle>
+                    <CardDescription className="mt-1">{campaign.description}</CardDescription>
                   </div>
-                  {campaign.startDate && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem>Edit</DropdownMenuItem>
+                      <DropdownMenuItem>Duplicate</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleDeleteCampaign(campaign.id)}>
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </CardHeader>
+              <CardContent className="pb-3">
+                <div className="flex flex-wrap gap-2 mb-4">
+                  <Badge
+                    variant={
+                      campaign.status === "running" ? "default" : campaign.status === "paused" ? "secondary" : "outline"
+                    }
+                  >
+                    {campaign.status === "running" ? "Running" : campaign.status === "paused" ? "Paused" : "Draft"}
+                  </Badge>
+                  {campaign.channels.map((channel) => (
+                    <Badge
+                      key={channel}
+                      variant="outline"
+                      className={`flex items-center gap-1 ${getChannelColor(channel)}`}
+                    >
+                      {getChannelIcon(channel)}
+                      <span>{channel.toUpperCase()}</span>
+                    </Badge>
+                  ))}
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-1.5">
-                      <Calendar className="h-4 w-4 text-gray-500" />
-                      <span>{new Date(campaign.startDate).toLocaleDateString()}</span>
+                      <Users className="h-4 w-4 text-gray-500" />
+                      <span>{campaign.leadsCount} leads</span>
+                    </div>
+                    {campaign.startDate && (
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="h-4 w-4 text-gray-500" />
+                        <span>{new Date(campaign.startDate).toLocaleDateString()}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {campaign.sequencerId && (
+                    <div className="flex items-center gap-1.5 text-sm">
+                      <Workflow className="h-4 w-4 text-emerald-500" />
+                      <span className="text-emerald-600">
+                        {sequencerOptions.find(s => s.id === campaign.sequencerId)?.name || 'Custom Sequencer'}
+                      </span>
+                    </div>
+                  )}
+
+                  {campaign.status !== "draft" && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-sm">
+                        <span>Progress</span>
+                        <span>{campaign.progress}%</span>
+                      </div>
+                      <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-600 rounded-full"
+                          style={{ width: `${campaign.progress}%` }}
+                        ></div>
+                      </div>
                     </div>
                   )}
                 </div>
-
-                {campaign.sequencer && (
-                  <div className="flex items-center gap-1.5 text-sm">
-                    <Workflow className="h-4 w-4 text-emerald-500" />
-                    <span className="text-emerald-600">{campaign.sequencer}</span>
-                  </div>
+              </CardContent>
+              <CardFooter className="pt-0 space-y-2">
+                <Button variant="outline" className="w-full" asChild>
+                  <Link href={`/campaigns/${campaign.id}/dashboard`}>View Campaign Dashboard</Link>
+                </Button>
+                {campaign.status === "running" ? (
+                  <Button 
+                    variant="outline" 
+                    className="w-full"
+                    onClick={() => handleStatusChange(campaign.id, CampaignStatus.PAUSED)}
+                    disabled={updateStatusMutation.isPending}
+                  >
+                    <Pause className="mr-2 h-4 w-4" />
+                    Pause Campaign
+                  </Button>
+                ) : campaign.status === "paused" ? (
+                  <Button 
+                    variant="outline" 
+                    className="w-full"
+                    onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
+                    disabled={updateStatusMutation.isPending}
+                  >
+                    <Play className="mr-2 h-4 w-4" />
+                    Resume Campaign
+                  </Button>
+                ) : (
+                  <Button 
+                    className="w-full"
+                    onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
+                    disabled={updateStatusMutation.isPending}
+                  >
+                    <Play className="mr-2 h-4 w-4" />
+                    Launch Campaign
+                  </Button>
                 )}
-
-                {campaign.status !== "draft" && (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-sm">
-                      <span>Progress</span>
-                      <span>{campaign.progress}%</span>
-                    </div>
-                    <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-600 rounded-full"
-                        style={{ width: `${campaign.progress}%` }}
-                      ></div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-            <CardFooter className="pt-0 space-y-2">
-              <Button variant="outline" className="w-full" asChild>
-                <Link href={`/campaigns/${campaign.id}/dashboard`}>View Campaign Dashboard</Link>
-              </Button>
-              {campaign.status === "running" ? (
-                <Button variant="outline" className="w-full">
-                  <Pause className="mr-2 h-4 w-4" />
-                  Pause Campaign
-                </Button>
-              ) : campaign.status === "paused" ? (
-                <Button variant="outline" className="w-full">
-                  <Play className="mr-2 h-4 w-4" />
-                  Resume Campaign
-                </Button>
-              ) : (
-                <Button className="w-full">
-                  <Play className="mr-2 h-4 w-4" />
-                  Launch Campaign
-                </Button>
-              )}
-            </CardFooter>
-          </Card>
-        ))}
-      </div>
+              </CardFooter>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

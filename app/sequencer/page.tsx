@@ -157,6 +157,10 @@ export default function SequencerPage() {
   const [isConnecting, setIsConnecting] = useState(false)
   const [connectionStart, setConnectionStart] = useState<string | null>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
+  const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
+  const [connectingFromNodeId, setConnectingFromNodeId] = useState<string | null>(null)
+  const [mousePosition, setMousePosition] = useState<{ x: number; y: number } | null>(null)
 
   const handleNodeDragStart = (nodeType: string) => {
     setDraggedNodeType(nodeType)
@@ -268,6 +272,32 @@ export default function SequencerPage() {
     )
   }
 
+  const handleNodeMouseDown = (e: React.MouseEvent, node: SequencerNode) => {
+    e.stopPropagation();
+    setDraggingNodeId(node.id);
+    setDragOffset({
+      x: e.clientX - node.position.x,
+      y: e.clientY - node.position.y,
+    });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (draggingNodeId) {
+      setSelectedSequencer((prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) =>
+          n.id === draggingNodeId
+            ? { ...n, position: { x: e.clientX - dragOffset.x, y: e.clientY - dragOffset.y } }
+            : n
+        ),
+      }));
+    }
+  };
+
+  const handleMouseUp = () => {
+    setDraggingNodeId(null);
+  };
+
   return (
     <div className="h-screen flex flex-col">
       {/* Header */}
@@ -319,6 +349,20 @@ export default function SequencerPage() {
             className="w-full h-full bg-gray-25 relative"
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleCanvasDrop}
+            onMouseMove={(e) => {
+              handleMouseMove(e);
+              if (connectingFromNodeId && canvasRef.current) {
+                const rect = canvasRef.current.getBoundingClientRect();
+                setMousePosition({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+              }
+            }}
+            onMouseUp={(e) => {
+              handleMouseUp();
+              if (connectingFromNodeId) {
+                setConnectingFromNodeId(null);
+                setMousePosition(null);
+              }
+            }}
           >
             {/* Grid background */}
             <div className="absolute inset-0 opacity-30">
@@ -337,6 +381,27 @@ export default function SequencerPage() {
               <g className="pointer-events-auto">{selectedSequencer.connections.map(renderConnection)}</g>
             </svg>
 
+            {/* Temporary connection line */}
+            <svg className="absolute inset-0 w-full h-full pointer-events-none z-50">
+              {connectingFromNodeId && mousePosition && (() => {
+                const sourceNode = selectedSequencer.nodes.find(n => n.id === connectingFromNodeId);
+                if (!sourceNode) return null;
+                const startX = sourceNode.position.x + 144;
+                const startY = sourceNode.position.y + 40;
+                return (
+                  <line
+                    x1={startX}
+                    y1={startY}
+                    x2={mousePosition.x}
+                    y2={mousePosition.y}
+                    stroke="#f59e0b"
+                    strokeWidth="3"
+                    strokeDasharray="4"
+                  />
+                );
+              })()}
+            </svg>
+
             {/* Nodes */}
             {selectedSequencer.nodes.map((node) => (
               <div
@@ -347,9 +412,39 @@ export default function SequencerPage() {
                 style={{
                   left: node.position.x,
                   top: node.position.y,
+                  cursor: draggingNodeId === node.id ? "grabbing" : "grab",
                 }}
                 onClick={() => handleNodeClick(node)}
+                onMouseDown={(e) => handleNodeMouseDown(e, node)}
+                onMouseUp={(e) => {
+                  if (connectingFromNodeId && connectingFromNodeId !== node.id) {
+                    setSelectedSequencer((prev) => ({
+                      ...prev,
+                      connections: [
+                        ...prev.connections,
+                        {
+                          id: `conn_${Date.now()}`,
+                          source: connectingFromNodeId,
+                          target: node.id,
+                          delay: 0,
+                          delayUnit: "minutes",
+                        },
+                      ],
+                    }));
+                  }
+                  setConnectingFromNodeId(null);
+                  setMousePosition(null);
+                }}
               >
+                {/* Connection handle */}
+                <div
+                  className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-yellow-400 rounded-full cursor-crosshair z-10"
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    setConnectingFromNodeId(node.id);
+                    setMousePosition({ x: node.position.x + 144, y: node.position.y + 40 });
+                  }}
+                />
                 <div className="p-3 h-full flex flex-col">
                   <div className="flex items-center space-x-2 mb-1">
                     {getNodeIcon(node)}
@@ -381,12 +476,17 @@ export default function SequencerPage() {
                   onChange={(e) => {
                     setSelectedNode((prev) =>
                       prev
-                        ? {
-                            ...prev,
-                            data: { ...prev.data, title: e.target.value },
-                          }
-                        : null,
-                    )
+                        ? { ...prev, data: { ...prev.data, title: e.target.value } }
+                        : null
+                    );
+                    setSelectedSequencer((prev) => ({
+                      ...prev,
+                      nodes: prev.nodes.map((n) =>
+                        n.id === selectedNode.id
+                          ? { ...n, data: { ...n.data, title: e.target.value } }
+                          : n
+                      ),
+                    }));
                   }}
                 />
               </div>
@@ -395,7 +495,19 @@ export default function SequencerPage() {
                 <>
                   <div>
                     <Label htmlFor="channel">Channel</Label>
-                    <Select value={selectedNode.channel || ""}>
+                    <Select value={selectedNode.channel || ""} onValueChange={(value) => {
+                      setSelectedNode((prev) =>
+                        prev ? { ...prev, channel: value as any } : null
+                      );
+                      setSelectedSequencer((prev) => ({
+                        ...prev,
+                        nodes: prev.nodes.map((n) =>
+                          n.id === selectedNode.id
+                            ? { ...n, channel: value as any }
+                            : n
+                        ),
+                      }));
+                    }}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select channel" />
                       </SelectTrigger>
@@ -410,7 +522,26 @@ export default function SequencerPage() {
                   {selectedNode.channel === "email" && (
                     <div>
                       <Label htmlFor="subject">Subject</Label>
-                      <Input id="subject" value={selectedNode.data.subject || ""} placeholder="Email subject line" />
+                      <Input
+                        id="subject"
+                        value={selectedNode.data.subject || ""}
+                        placeholder="Email subject line"
+                        onChange={(e) => {
+                          setSelectedNode((prev) =>
+                            prev
+                              ? { ...prev, data: { ...prev.data, subject: e.target.value } }
+                              : null
+                          );
+                          setSelectedSequencer((prev) => ({
+                            ...prev,
+                            nodes: prev.nodes.map((n) =>
+                              n.id === selectedNode.id
+                                ? { ...n, data: { ...n.data, subject: e.target.value } }
+                                : n
+                            ),
+                          }));
+                        }}
+                      />
                     </div>
                   )}
 
@@ -421,6 +552,21 @@ export default function SequencerPage() {
                       value={selectedNode.data.message || ""}
                       placeholder="Message content"
                       className="min-h-[100px]"
+                      onChange={(e) => {
+                        setSelectedNode((prev) =>
+                          prev
+                            ? { ...prev, data: { ...prev.data, message: e.target.value } }
+                            : null
+                        );
+                        setSelectedSequencer((prev) => ({
+                          ...prev,
+                          nodes: prev.nodes.map((n) =>
+                            n.id === selectedNode.id
+                              ? { ...n, data: { ...n.data, message: e.target.value } }
+                              : n
+                          ),
+                        }));
+                      }}
                     />
                   </div>
                 </>
@@ -429,7 +575,19 @@ export default function SequencerPage() {
               {selectedNode.type === "condition" && (
                 <div>
                   <Label htmlFor="condition">Condition</Label>
-                  <Select value={selectedNode.data.condition || ""}>
+                  <Select value={selectedNode.data.condition || ""} onValueChange={(value) => {
+                    setSelectedNode((prev) =>
+                      prev ? { ...prev, data: { ...prev.data, condition: value } } : null
+                    );
+                    setSelectedSequencer((prev) => ({
+                      ...prev,
+                      nodes: prev.nodes.map((n) =>
+                        n.id === selectedNode.id
+                          ? { ...n, data: { ...n.data, condition: value } }
+                          : n
+                      ),
+                    }));
+                  }}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select condition" />
                     </SelectTrigger>
@@ -444,7 +602,21 @@ export default function SequencerPage() {
               )}
 
               <div className="pt-4 border-t">
-                <Button variant="destructive" size="sm" className="w-full">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    setSelectedSequencer((prev) => ({
+                      ...prev,
+                      nodes: prev.nodes.filter((n) => n.id !== selectedNode.id),
+                      connections: prev.connections.filter(
+                        (c) => c.source !== selectedNode.id && c.target !== selectedNode.id
+                      ),
+                    }));
+                    setSelectedNode(null);
+                  }}
+                >
                   <Trash2 className="h-4 w-4 mr-2" />
                   Delete Node
                 </Button>
@@ -477,7 +649,18 @@ export default function SequencerPage() {
               </div>
 
               <div className="pt-4 border-t">
-                <Button variant="destructive" size="sm" className="w-full">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    setSelectedSequencer((prev) => ({
+                      ...prev,
+                      connections: prev.connections.filter((c) => c.id !== selectedConnection.id),
+                    }));
+                    setSelectedConnection(null);
+                  }}
+                >
                   <Trash2 className="h-4 w-4 mr-2" />
                   Delete Connection
                 </Button>
