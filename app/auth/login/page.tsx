@@ -31,7 +31,7 @@ export default function LoginPage() {
   const onSubmit = async (data: LoginFormData) => {
     try {
       await login.mutateAsync(data)
-      router.push("/dashboard")
+      router.push("/")
     } catch (error) {
       console.error("Login failed:", error)
     }
