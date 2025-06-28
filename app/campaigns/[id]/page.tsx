@@ -221,11 +221,11 @@ export default function CampaignDetailPage({ params }: { params: { id: string } 
         setUploadProgress((i / (csvData.length - 1)) * 100);
         
         // Extract data based on mapping
-        const name = row[parseInt(columnMapping.name)]?.trim();
-        const email = row[parseInt(columnMapping.email)]?.trim();
-        const phone = row[parseInt(columnMapping.phone || '-1')]?.trim();
-        const company = row[parseInt(columnMapping.company || '-1')]?.trim();
-        const title = row[parseInt(columnMapping.title || '-1')]?.trim();
+        const name = columnMapping.name === "skip" ? "" : row[parseInt(columnMapping.name)]?.trim();
+        const email = columnMapping.email === "skip" ? "" : row[parseInt(columnMapping.email)]?.trim();
+        const phone = columnMapping.phone === "skip" ? "" : row[parseInt(columnMapping.phone || '-1')]?.trim();
+        const company = columnMapping.company === "skip" ? "" : row[parseInt(columnMapping.company || '-1')]?.trim();
+        const title = columnMapping.title === "skip" ? "" : row[parseInt(columnMapping.title || '-1')]?.trim();
 
         // Validate required fields
         const rowIssues: string[] = [];
@@ -452,7 +452,7 @@ export default function CampaignDetailPage({ params }: { params: { id: string } 
                                 <SelectValue placeholder={`Select column for ${field}`} />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="">Skip this field</SelectItem>
+                                <SelectItem value="skip">Skip this field</SelectItem>
                                 {csvData[0]?.map((header, index) => (
                                   <SelectItem key={index} value={header}>
                                     {header}

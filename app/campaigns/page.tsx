@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -60,6 +60,7 @@ const sequencerOptions = [
 
 export default function CampaignsPage() {
   const router = useRouter()
+  const [isMounted, setIsMounted] = useState(false)
   
   const [activeTab, setActiveTab] = useState("all")
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
@@ -114,6 +115,11 @@ export default function CampaignsPage() {
 
   const campaigns = campaignsData?.data || []
 
+  // Handle client-side mounting
+  useEffect(() => {
+    setIsMounted(true)
+  }, [])
+
   const getChannelIcon = (channel: string) => {
     switch (channel) {
       case "email":
@@ -159,10 +165,10 @@ export default function CampaignsPage() {
     }))
   }
 
-  const handleCreateCampaign = (isDraft: boolean = false) => {
+  const handleCreateCampaign = (isDraft?: boolean) => {
     const campaignData: CreateCampaignRequest = {
       ...formData,
-      status: isDraft ? 'draft' : 'running',
+      status: (isDraft ?? false) ? 'draft' : 'running',
       connectedChannels,
     }
 
@@ -253,6 +259,7 @@ export default function CampaignsPage() {
       'application/vnd.ms-excel': ['.csv'],
     },
     maxFiles: 1,
+    disabled: !isMounted, // Disable until mounted to prevent hydration issues
   })
 
   const handleColumnMapping = (field: string, value: string) => {
@@ -568,31 +575,38 @@ export default function CampaignsPage() {
                   <div className="space-y-4 max-w-full overflow-hidden">
                     {uploadStep === 1 && (
                       <div className="space-y-4">
-                        <div
-                          {...getRootProps()}
-                          className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors max-w-full ${
-                            isDragActive
-                              ? "border-blue-400 bg-blue-50"
-                              : "border-gray-300 hover:border-gray-400"
-                          }`}
-                        >
-                          <input {...getInputProps()} />
-                          <div className="space-y-2">
-                            <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-                            <div className="text-gray-500">
-                              {isDragActive ? (
-                                "Drop the CSV file here..."
-                              ) : (
-                                "Drag & drop a CSV file here, or click to browse"
+                        {isMounted ? (
+                          <div
+                            {...getRootProps()}
+                            className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors max-w-full ${
+                              isDragActive
+                                ? "border-blue-400 bg-blue-50"
+                                : "border-gray-300 hover:border-gray-400"
+                            }`}
+                          >
+                            <input {...getInputProps()} />
+                            <div className="space-y-2">
+                              <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                              <div className="text-gray-500">
+                                {isDragActive ? (
+                                  "Drop the CSV file here..."
+                                ) : (
+                                  "Drag & drop a CSV file here, or click to browse"
+                                )}
+                              </div>
+                              {uploadedFile && (
+                                <div className="text-sm text-green-600 font-medium">
+                                  Selected: {uploadedFile.name}
+                                </div>
                               )}
                             </div>
-                            {uploadedFile && (
-                              <div className="text-sm text-green-600 font-medium">
-                                Selected: {uploadedFile.name}
-                              </div>
-                            )}
                           </div>
-                        </div>
+                        ) : (
+                          <div className="border-2 border-dashed rounded-lg p-8 text-center">
+                            <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                            <div className="text-gray-500">Loading upload area...</div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -614,14 +628,14 @@ export default function CampaignsPage() {
                                   <div className="space-y-2">
                                     <Label className="text-sm font-medium">Name *</Label>
                                     <Select 
-                                      value={Object.entries(columnMapping).find(([_, value]) => value === 'name')?.[0] || ""}
+                                      value={Object.entries(columnMapping).find(([_, value]) => value === 'name')?.[0] || "skip"}
                                       onValueChange={(csvColumn) => {
                                         // Clear previous mapping for this field
                                         const newMapping = { ...columnMapping }
                                         Object.keys(newMapping).forEach(key => {
                                           if (newMapping[key] === 'name') delete newMapping[key]
                                         })
-                                        if (csvColumn) newMapping[csvColumn] = 'name'
+                                        if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = 'name'
                                         setColumnMapping(newMapping)
                                       }}
                                     >
@@ -629,7 +643,7 @@ export default function CampaignsPage() {
                                         <SelectValue placeholder="Select CSV column" />
                                       </SelectTrigger>
                                       <SelectContent>
-                                        <SelectItem value="">-- Skip --</SelectItem>
+                                        <SelectItem value="skip">-- Skip --</SelectItem>
                                         {csvData[0]?.map((header, index) => (
                                           <SelectItem key={index} value={header}>
                                             {header}
@@ -642,13 +656,13 @@ export default function CampaignsPage() {
                                   <div className="space-y-2">
                                     <Label className="text-sm font-medium">Email *</Label>
                                     <Select 
-                                      value={Object.entries(columnMapping).find(([_, value]) => value === 'email')?.[0] || ""}
+                                      value={Object.entries(columnMapping).find(([_, value]) => value === 'email')?.[0] || "skip"}
                                       onValueChange={(csvColumn) => {
                                         const newMapping = { ...columnMapping }
                                         Object.keys(newMapping).forEach(key => {
                                           if (newMapping[key] === 'email') delete newMapping[key]
                                         })
-                                        if (csvColumn) newMapping[csvColumn] = 'email'
+                                        if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = 'email'
                                         setColumnMapping(newMapping)
                                       }}
                                     >
@@ -656,7 +670,7 @@ export default function CampaignsPage() {
                                         <SelectValue placeholder="Select CSV column" />
                                       </SelectTrigger>
                                       <SelectContent>
-                                        <SelectItem value="">-- Skip --</SelectItem>
+                                        <SelectItem value="skip">-- Skip --</SelectItem>
                                         {csvData[0]?.map((header, index) => (
                                           <SelectItem key={index} value={header}>
                                             {header}
@@ -676,13 +690,13 @@ export default function CampaignsPage() {
                                     <div key={field} className="space-y-2">
                                       <Label className="text-sm font-medium capitalize">{field}</Label>
                                       <Select 
-                                        value={Object.entries(columnMapping).find(([_, value]) => value === field)?.[0] || ""}
+                                        value={Object.entries(columnMapping).find(([_, value]) => value === field)?.[0] || "skip"}
                                         onValueChange={(csvColumn) => {
                                           const newMapping = { ...columnMapping }
                                           Object.keys(newMapping).forEach(key => {
                                             if (newMapping[key] === field) delete newMapping[key]
                                           })
-                                          if (csvColumn) newMapping[csvColumn] = field
+                                          if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = field
                                           setColumnMapping(newMapping)
                                         }}
                                       >
@@ -690,7 +704,7 @@ export default function CampaignsPage() {
                                           <SelectValue placeholder="Select CSV column" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                          <SelectItem value="">-- Skip --</SelectItem>
+                                          <SelectItem value="skip">-- Skip --</SelectItem>
                                           {csvData[0]?.map((header, index) => (
                                             <SelectItem key={index} value={header}>
                                               {header}
@@ -1061,7 +1075,7 @@ export default function CampaignsPage() {
         </TabsList>
       </Tabs>
 
-      {isLoading ? (
+      {isLoading || !isMounted ? (
         <div className="flex items-center justify-center h-64">
           <Loader2 className="h-8 w-8 animate-spin" />
         </div>
