@@ -14,11 +14,11 @@ const routes = [
     path: "/",
     icon: Home,
   },
-  {
-    name: "Upload Leads",
-    path: "/upload",
-    icon: Upload,
-  },
+  // {
+  //   name: "Upload Leads",
+  //   path: "/upload",
+  //   icon: Upload,
+  // },
   {
     name: "Campaigns",
     path: "/campaigns",

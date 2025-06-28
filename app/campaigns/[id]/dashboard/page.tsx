@@ -1,10 +1,16 @@
 "use client"
 
+import { useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useDropzone } from "react-dropzone"
 import {
   ArrowLeft,
   Mail,
@@ -27,6 +33,9 @@ import {
   DollarSign,
   Calendar,
   Phone,
+  Upload,
+  FileText,
+  Plus,
 } from "lucide-react"
 import Link from "next/link"
 
@@ -86,7 +95,7 @@ const heyReachAnalytics = {
   avgTimeToConnect: "2.8 days",
   avgTimeToReply: "1.4 days",
   bestConnectionMessage: "Hi {{firstName}}, noticed we're both in the startup space...",
-  bestConnectionRate: 78.3,
+    bestConnectionRate: 78.3,
 }
 
 // Twilio SMS Analytics
@@ -97,11 +106,11 @@ const twilioAnalytics = {
   positiveReplies: 78,
   negativeReplies: 19,
   optOuts: 8,
-  deliveryRate: 96.5,
+    deliveryRate: 96.5,
   positiveReplyRate: 12.7,
   negativeReplyRate: 3.1,
   optOutRate: 1.3,
-  failureRate: 3.5,
+    failureRate: 3.5,
   callsBooked: 12,
   avgTimeToReply: "42 minutes",
   avgMessageLength: 156,
@@ -119,6 +128,111 @@ const combinedMetrics = {
 
 export default function CampaignDashboardPage({ params }: { params: { id: string } }) {
   const router = useRouter()
+  
+  // Upload leads state
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false)
+  const [uploadStep, setUploadStep] = useState(1)
+  const [csvData, setCsvData] = useState<string[][]>([])
+  const [csvHeaders, setCsvHeaders] = useState<string[]>([])
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({})
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [uploadResults, setUploadResults] = useState<any>(null)
+
+  // Parse CSV data
+  const parseCSV = (text: string): string[][] => {
+    const lines = text.split('\n').filter(line => line.trim())
+    return lines.map(line => {
+      const result: string[] = []
+      let current = ''
+      let inQuotes = false
+      
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i]
+        if (char === '"') {
+          inQuotes = !inQuotes
+        } else if (char === ',' && !inQuotes) {
+          result.push(current.trim())
+          current = ''
+        } else {
+          current += char
+        }
+      }
+      result.push(current.trim())
+      return result
+    })
+  }
+
+  // Handle column mapping
+  const handleColumnMapping = (field: string, value: string) => {
+    setColumnMapping(prev => ({ ...prev, [field]: value }))
+  }
+
+  // Handle CSV file upload
+  const onDrop = useCallback((acceptedFiles: File[]) => {
+    const file = acceptedFiles[0]
+    if (file) {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const text = e.target?.result as string
+        const parsed = parseCSV(text)
+        if (parsed.length > 0) {
+          setCsvHeaders(parsed[0])
+          setCsvData(parsed.slice(1))
+          setUploadStep(2)
+        }
+      }
+      reader.readAsText(file)
+    }
+  }, [])
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: {
+      'text/csv': ['.csv'],
+      'application/vnd.ms-excel': ['.csv']
+    },
+    multiple: false
+  })
+
+  // Handle process leads
+  const handleProcessLeads = async () => {
+    if (!Object.values(columnMapping).includes('name') || !Object.values(columnMapping).includes('email')) {
+      alert('Please map both Name and Email fields before processing.')
+      return
+    }
+
+    setUploadStep(3)
+    setUploadProgress(0)
+
+    // Simulate processing
+    const interval = setInterval(() => {
+      setUploadProgress(prev => {
+        if (prev >= 100) {
+          clearInterval(interval)
+          setUploadStep(4)
+          setUploadResults({
+            total: csvData.length,
+            valid: Math.floor(csvData.length * 0.85),
+            invalid: Math.ceil(csvData.length * 0.15),
+            issues: ['Missing email in row 5', 'Invalid email format in row 12']
+          })
+          return 100
+        }
+        return prev + 10
+      })
+    }, 200)
+  }
+
+  // Reset upload dialog
+  const resetUploadDialog = () => {
+    setUploadStep(1)
+    setCsvData([])
+    setCsvHeaders([])
+    setColumnMapping({})
+    setUploadProgress(0)
+    setUploadResults(null)
+    setIsUploadDialogOpen(false)
+  }
 
   const getChannelIcon = (channel: string) => {
     switch (channel) {
@@ -168,6 +282,16 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
             <Download className="mr-2 h-4 w-4" />
             Export Data
           </Button>
+          <Button variant="outline" onClick={() => setIsUploadDialogOpen(true)}>
+            <Upload className="mr-2 h-4 w-4" />
+            Upload New Leads
+          </Button>
+          <Link href={`/campaigns/${params.id}/edit`}>
+            <Button variant="outline">
+              <Settings className="mr-2 h-4 w-4" />
+              Edit Campaign
+            </Button>
+          </Link>
           <Button variant="outline">
             <Settings className="h-4 w-4" />
           </Button>
@@ -229,7 +353,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
             <div className="flex items-center text-sm text-green-600 mt-1">
               <TrendingUp className="h-3 w-3 mr-1" />
               <span>+15% from last week</span>
-            </div>
+              </div>
             <div className="text-xs text-gray-500 mt-1">
               Email: {sendGridAnalytics.totalSent} • LinkedIn: {heyReachAnalytics.totalSent} • SMS: {twilioAnalytics.totalSent}
             </div>
@@ -246,9 +370,9 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
             <Progress value={parseFloat(combinedMetrics.overallOpenRate)} className="mt-2 h-2" />
             <div className="text-xs text-gray-500 mt-1">
               Email: {sendGridAnalytics.openRate}% • LinkedIn: {(heyReachAnalytics.profileViews / heyReachAnalytics.totalSent * 100).toFixed(1)}%
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+        </CardContent>
+      </Card>
 
         <Card>
           <CardHeader className="pb-2">
@@ -957,6 +1081,186 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
           </div>
         </CardContent>
       </Card>
+
+      {/* Upload New Leads Dialog */}
+      <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
+        <DialogContent className="sm:max-w-[600px] max-h-[85vh] overflow-y-auto overflow-x-hidden">
+          <DialogHeader>
+            <DialogTitle>Upload New Leads to Campaign</DialogTitle>
+            <DialogDescription>
+              Add new leads to the "{campaignData.name}" campaign by uploading a CSV file.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 max-w-full overflow-hidden">
+            {uploadStep === 1 && (
+              <div className="space-y-4">
+                <div className="text-sm text-gray-600">
+                  Upload a CSV file with your leads. Make sure it includes Name and Email columns.
+                </div>
+                <div
+                  {...getRootProps()}
+                  className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors max-w-full ${
+                    isDragActive ? "border-blue-400 bg-blue-50" : "border-gray-300 hover:border-gray-400"
+                  }`}
+                >
+                  <input {...getInputProps()} />
+                  <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                  {isDragActive ? (
+                    <p>Drop the CSV file here...</p>
+                  ) : (
+                    <div>
+                      <p className="text-lg font-medium">Drag & drop a CSV file here</p>
+                      <p className="text-sm text-gray-500 mt-1">or click to select a file</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {uploadStep === 2 && csvHeaders.length > 0 && (
+              <div className="space-y-4 max-w-full">
+                <div>
+                  <Label className="text-base font-medium">Map CSV Columns</Label>
+                  <p className="text-sm text-gray-600 mt-1">
+                    Map each CSV column to the appropriate field type. Name and Email are required.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 max-w-full">
+                  {csvHeaders.map((header, index) => (
+                    <div key={index} className="space-y-2 min-w-0">
+                      <Label htmlFor={`mapping-${index}`} className="text-sm font-medium truncate" title={header}>
+                        {header}
+                      </Label>
+                      <Select onValueChange={(value) => handleColumnMapping(header, value)}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select field type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="skip">Skip this column</SelectItem>
+                          <SelectItem value="name">Name</SelectItem>
+                          <SelectItem value="email">Email</SelectItem>
+                          <SelectItem value="company">Company</SelectItem>
+                          <SelectItem value="title">Job Title</SelectItem>
+                          <SelectItem value="phone">Phone</SelectItem>
+                          <SelectItem value="linkedin">LinkedIn</SelectItem>
+                          <SelectItem value="location">Location</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-4">
+                  <Label className="text-base font-medium">CSV Preview (First 5 rows)</Label>
+                  <div className="max-w-full overflow-x-auto">
+                    <Table className="min-w-[500px] table-fixed">
+                      <TableHeader>
+                        <TableRow>
+                          {csvHeaders.map((header, index) => (
+                            <TableHead key={index} className="w-32 min-w-24 max-w-40">
+                              <div className="truncate" title={header}>
+                                {header}
+                              </div>
+                            </TableHead>
+                          ))}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {csvData.slice(0, 5).map((row, rowIndex) => (
+                          <TableRow key={rowIndex}>
+                            {row.map((cell, cellIndex) => (
+                              <TableCell key={cellIndex} className="w-32 min-w-24 max-w-40">
+                                <div className="truncate" title={cell}>
+                                  {cell}
+                                </div>
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+
+                <div className="flex space-x-2">
+                  <Button variant="outline" onClick={resetUploadDialog}>
+                    Cancel
+                  </Button>
+                  <Button 
+                    onClick={handleProcessLeads}
+                    disabled={!Object.values(columnMapping).includes('name') || !Object.values(columnMapping).includes('email')}
+                  >
+                    Process Leads
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {uploadStep === 3 && (
+              <div className="text-center py-8 max-w-full">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+                <div className="text-lg font-medium mb-2">Processing leads...</div>
+                <div className="text-sm text-gray-600 mb-4">
+                  Uploading and validating your CSV data
+                </div>
+                <Progress value={uploadProgress} className="w-full max-w-md mx-auto" />
+                <div className="text-sm text-gray-500 mt-2">{uploadProgress}% complete</div>
+              </div>
+            )}
+
+            {uploadStep === 4 && uploadResults && (
+              <div className="space-y-4 max-w-full">
+                <div className="text-center">
+                  <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4" />
+                  <div className="text-lg font-medium">Upload Complete!</div>
+                  <div className="text-sm text-gray-600">
+                    Your leads have been successfully added to the campaign.
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div className="p-3 bg-blue-50 rounded-lg">
+                    <div className="text-2xl font-bold text-blue-600">{uploadResults.total}</div>
+                    <div className="text-sm text-gray-600">Total Rows</div>
+                  </div>
+                  <div className="p-3 bg-green-50 rounded-lg">
+                    <div className="text-2xl font-bold text-green-600">{uploadResults.valid}</div>
+                    <div className="text-sm text-gray-600">Valid Leads</div>
+                  </div>
+                  <div className="p-3 bg-red-50 rounded-lg">
+                    <div className="text-2xl font-bold text-red-600">{uploadResults.invalid}</div>
+                    <div className="text-sm text-gray-600">Invalid Rows</div>
+                  </div>
+                </div>
+
+                {uploadResults.issues && uploadResults.issues.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Issues Found:</Label>
+                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 space-y-1">
+                      {uploadResults.issues.map((issue: string, index: number) => (
+                        <div key={index} className="text-sm text-yellow-800">
+                          • {issue}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex space-x-2">
+                  <Button variant="outline" onClick={resetUploadDialog}>
+                    Upload Another File
+                  </Button>
+                  <Button onClick={() => setIsUploadDialogOpen(false)}>
+                    Close
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

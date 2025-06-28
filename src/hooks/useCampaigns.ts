@@ -64,7 +64,7 @@ export const useUpdateCampaign = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, ...data }: UpdateCampaignRequest) => 
+    mutationFn: ({ id, data }: { id: string; data: Partial<UpdateCampaignRequest> }) => 
       campaignService.updateCampaign(id, data),
     onSuccess: (response) => {
       // Update the specific campaign in cache
@@ -145,6 +145,34 @@ export const useUpdateCampaignStatus = () => {
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.error || 'Failed to update campaign status');
+    },
+  });
+};
+
+// Get campaign metrics query
+export const useCampaignMetrics = (id: string) => {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(id), 'metrics'],
+    queryFn: () => campaignService.getCampaignMetrics(id),
+    enabled: !!id,
+  });
+};
+
+// Duplicate campaign mutation
+export const useDuplicateCampaign = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name?: string }) => 
+      campaignService.duplicateCampaign(id, name),
+    onSuccess: () => {
+      // Invalidate campaigns list to refetch
+      queryClient.invalidateQueries({ queryKey: campaignKeys.lists() });
+      
+      toast.success('Campaign duplicated successfully!');
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.error || 'Failed to duplicate campaign');
     },
   });
 }; 

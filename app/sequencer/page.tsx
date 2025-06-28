@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap } from "lucide-react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
+import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Bot, Edit, Loader2 } from "lucide-react"
 
 // Types for visual sequencer
 interface Position {
@@ -26,6 +28,9 @@ interface SequencerNode {
     description?: string
     subject?: string
     message?: string
+    messageType?: "custom" | "ai_generated"
+    aiPrompt?: string
+    aiResponse?: string
     delay?: number
     delayUnit?: "minutes" | "hours" | "days"
     condition?: string
@@ -106,6 +111,7 @@ const mockSequencer: VisualSequencer = {
         title: "Welcome Email",
         subject: "Welcome to Wealth Tree",
         message: "Hi {{first_name}}, Thanks for downloading our guide...",
+        messageType: "custom",
       },
     },
     {
@@ -126,6 +132,7 @@ const mockSequencer: VisualSequencer = {
         title: "Follow-up Email",
         subject: "Did you see our guide?",
         message: "Hi {{first_name}}, I noticed you haven't opened our email...",
+        messageType: "custom",
       },
     },
     {
@@ -137,6 +144,7 @@ const mockSequencer: VisualSequencer = {
         title: "Next Steps Email",
         subject: "Ready for the next step?",
         message: "Hi {{first_name}}, Since you're engaged, let's talk about...",
+        messageType: "custom",
       },
     },
   ],
@@ -161,6 +169,84 @@ export default function SequencerPage() {
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
   const [connectingFromNodeId, setConnectingFromNodeId] = useState<string | null>(null)
   const [mousePosition, setMousePosition] = useState<{ x: number; y: number } | null>(null)
+  const [isGeneratingAI, setIsGeneratingAI] = useState(false)
+
+  // AI Generation function
+  const generateAIMessage = async (prompt: string, channel: string) => {
+    try {
+      setIsGeneratingAI(true)
+      
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
+      const channelType = channel === "linkedin" ? "linkedin" : channel === "sms" ? "message" : "email"
+      
+      const response = await fetch(`${apiUrl}/api/v1/ai/generate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: prompt,
+          channel: channelType,
+          tone: "Professional",
+          leadData: {
+            firstName: "{{first_name}}",
+            lastName: "{{last_name}}",
+            company: "{{company}}",
+            title: "{{title}}",
+            industry: "{{industry}}"
+          }
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+
+      const data = await response.json()
+      return data.response || data.message || "Generated message content"
+    } catch (error) {
+      console.error('AI Generation Error:', error)
+      return "Error generating AI message. Please try again or use custom message."
+    } finally {
+      setIsGeneratingAI(false)
+    }
+  }
+
+  const handleGenerateAI = async () => {
+    if (!selectedNode || !selectedNode.data.aiPrompt || !selectedNode.channel) return
+    
+    const aiResponse = await generateAIMessage(selectedNode.data.aiPrompt, selectedNode.channel)
+    
+    setSelectedNode((prev) =>
+      prev ? { ...prev, data: { ...prev.data, aiResponse, message: aiResponse } } : null
+    )
+    
+    setSelectedSequencer((prev) => ({
+      ...prev,
+      nodes: prev.nodes.map((n) =>
+        n.id === selectedNode.id
+          ? { ...n, data: { ...n.data, aiResponse, message: aiResponse } }
+          : n
+      ),
+    }))
+  }
+
+  const updateNodeData = (field: string, value: any) => {
+    if (!selectedNode) return
+    
+    setSelectedNode((prev) =>
+      prev ? { ...prev, data: { ...prev.data, [field]: value } } : null
+    )
+    
+    setSelectedSequencer((prev) => ({
+      ...prev,
+      nodes: prev.nodes.map((n) =>
+        n.id === selectedNode.id
+          ? { ...n, data: { ...n.data, [field]: value } }
+          : n
+      ),
+    }))
+  }
 
   const handleNodeDragStart = (nodeType: string) => {
     setDraggedNodeType(nodeType)
@@ -180,6 +266,7 @@ export default function SequencerPage() {
       position: { x: x - 75, y: y - 40 }, // Center the node on cursor
       data: {
         title: nodeTypes.find((nt) => nt.type === draggedNodeType)?.title || "New Node",
+        messageType: draggedNodeType === "action" ? "custom" : undefined,
       },
     }
 
@@ -202,13 +289,11 @@ export default function SequencerPage() {
   }
 
   const getNodeIcon = (node: SequencerNode) => {
-    const nodeType = nodeTypes.find((nt) => nt.type === node.type)
-    return nodeType?.icon || <Mail className="h-5 w-5" />
+    return nodeTypes.find((nt) => nt.type === node.type)?.icon || <Mail className="h-4 w-4" />
   }
 
   const getNodeColor = (node: SequencerNode) => {
-    const nodeType = nodeTypes.find((nt) => nt.type === node.type)
-    return nodeType?.color || "bg-gray-100 border-gray-200 text-gray-700"
+    return nodeTypes.find((nt) => nt.type === node.type)?.color || "bg-gray-100 border-gray-200 text-gray-700"
   }
 
   const renderConnection = (connection: Connection) => {
@@ -546,28 +631,111 @@ export default function SequencerPage() {
                   )}
 
                   <div>
-                    <Label htmlFor="message">Message</Label>
+                    <Label htmlFor="message-type">Message Type</Label>
+                    <Select
+                      value={selectedNode.data.messageType || "custom"}
+                      onValueChange={(value) => updateNodeData("messageType", value)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select message type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="custom">Custom Message</SelectItem>
+                        <SelectItem value="ai_generated">AI Generated</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {selectedNode.data.messageType === "ai_generated" && (
+                    <Card className="border-blue-200 bg-blue-50">
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-sm font-medium text-blue-800 flex items-center gap-2">
+                          <Bot className="h-4 w-4" />
+                          AI Message Generation
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <div>
+                          <Label htmlFor="ai-prompt" className="text-sm text-blue-700">
+                            Prompt for AI
+                          </Label>
+                          <Textarea
+                            id="ai-prompt"
+                            value={selectedNode.data.aiPrompt || ""}
+                            onChange={(e) => updateNodeData("aiPrompt", e.target.value)}
+                            className="mt-1 min-h-[80px] border-blue-200 focus:border-blue-400"
+                            placeholder="Describe what kind of message you want AI to generate..."
+                          />
+                        </div>
+                        
+                        <Button
+                          onClick={handleGenerateAI}
+                          disabled={!selectedNode.data.aiPrompt || isGeneratingAI}
+                          className="w-full bg-blue-600 hover:bg-blue-700"
+                          size="sm"
+                        >
+                          {isGeneratingAI ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Generating...
+                            </>
+                          ) : (
+                            <>
+                              <Bot className="h-4 w-4 mr-2" />
+                              Generate Message
+                            </>
+                          )}
+                        </Button>
+
+                        {selectedNode.data.aiResponse && (
+                          <div>
+                            <div className="flex items-center justify-between mb-2">
+                              <Label htmlFor="ai-response" className="text-sm text-blue-700">
+                                Generated Message
+                              </Label>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => updateNodeData("message", selectedNode.data.aiResponse)}
+                                className="text-blue-600 hover:text-blue-700 h-auto p-1"
+                              >
+                                <Edit className="h-3 w-3 mr-1" />
+                                Use
+                              </Button>
+                            </div>
+                            <Textarea
+                              id="ai-response"
+                              value={selectedNode.data.aiResponse}
+                              onChange={(e) => updateNodeData("aiResponse", e.target.value)}
+                              className="min-h-[100px] border-blue-200 focus:border-blue-400"
+                              placeholder="AI generated message will appear here..."
+                            />
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  <div>
+                    <Label htmlFor="message">
+                      {selectedNode.data.messageType === "ai_generated" ? "Final Message" : "Message"}
+                    </Label>
                     <Textarea
                       id="message"
                       value={selectedNode.data.message || ""}
-                      placeholder="Message content"
-                      className="min-h-[100px]"
-                      onChange={(e) => {
-                        setSelectedNode((prev) =>
-                          prev
-                            ? { ...prev, data: { ...prev.data, message: e.target.value } }
-                            : null
-                        );
-                        setSelectedSequencer((prev) => ({
-                          ...prev,
-                          nodes: prev.nodes.map((n) =>
-                            n.id === selectedNode.id
-                              ? { ...n, data: { ...n.data, message: e.target.value } }
-                              : n
-                          ),
-                        }));
-                      }}
+                      onChange={(e) => updateNodeData("message", e.target.value)}
+                      className="mt-1 min-h-[120px]"
+                      placeholder={
+                        selectedNode.data.messageType === "ai_generated"
+                          ? "Your final message (generated or manually edited)"
+                          : "Enter your message content..."
+                      }
                     />
+                    {selectedNode.data.messageType === "ai_generated" && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        You can edit the AI-generated message or write your own
+                      </p>
+                    )}
                   </div>
                 </>
               )}
@@ -593,9 +761,9 @@ export default function SequencerPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="email_opened">Email Opened</SelectItem>
-                      <SelectItem value="email_not_opened">Email Not Opened</SelectItem>
-                      <SelectItem value="link_clicked">Link Clicked</SelectItem>
+                      <SelectItem value="email_clicked">Email Clicked</SelectItem>
                       <SelectItem value="replied">Replied</SelectItem>
+                      <SelectItem value="no_response">No Response</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

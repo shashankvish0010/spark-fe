@@ -1,10 +1,24 @@
 "use client"
 
 import { useRouter } from "next/navigation"
+import { useState, useCallback } from "react"
+import { useDropzone } from "react-dropzone"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import {
   ArrowLeft,
   Mail,
@@ -19,6 +33,12 @@ import {
   Info,
   Star,
   Download,
+  Upload,
+  Plus,
+  CheckCircle,
+  AlertTriangle,
+  FileText,
+  X,
 } from "lucide-react"
 import Link from "next/link"
 
@@ -85,6 +105,234 @@ const campaignData = {
 
 export default function CampaignDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter()
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false)
+  const [uploadStep, setUploadStep] = useState(1)
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null)
+  const [csvData, setCsvData] = useState<string[][]>([])
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({
+    name: "",
+    company: "",
+    title: "",
+    email: "",
+    phone: "",
+    linkedin: "",
+  })
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [uploadResults, setUploadResults] = useState<{
+    total: number
+    valid: number
+    invalid: number
+    issues: string[]
+    uploadedFileUrl?: string
+    processedFileUrl?: string
+  } | null>(null)
+
+  // CSV parsing function
+  const parseCSV = (text: string): string[][] => {
+    const lines = text.split('\n').filter(line => line.trim())
+    return lines.map(line => {
+      const result: string[] = []
+      let current = ''
+      let inQuotes = false
+      
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i]
+        if (char === '"') {
+          inQuotes = !inQuotes
+        } else if (char === ',' && !inQuotes) {
+          result.push(current.trim())
+          current = ''
+        } else {
+          current += char
+        }
+      }
+      result.push(current.trim())
+      return result
+    })
+  }
+
+  // File upload handling
+  const onDrop = useCallback((acceptedFiles: File[]) => {
+    const selectedFile = acceptedFiles[0]
+    if (selectedFile) {
+      setUploadedFile(selectedFile)
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const text = e.target?.result as string
+        const parsedData = parseCSV(text)
+        setCsvData(parsedData)
+        setUploadStep(2)
+      }
+      reader.readAsText(selectedFile)
+    }
+  }, [])
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: {
+      "text/csv": [".csv"],
+    },
+    maxFiles: 1,
+  })
+
+  // Column mapping handling
+  const handleColumnMapping = (field: string, value: string) => {
+    setColumnMapping((prev) => ({
+      ...prev,
+      [field]: value,
+    }))
+  }
+
+  // Process leads
+  const handleProcessLeads = async () => {
+    if (!uploadedFile || !csvData.length || !columnMapping.name || !columnMapping.email) {
+      return;
+    }
+
+    setUploadStep(3);
+    setIsProcessing(true);
+
+    try {
+      // First, upload the CSV file using the existing upload endpoint
+      const formData = new FormData();
+      formData.append('file', uploadedFile);
+
+      const uploadResponse = await fetch('/api/upload/csv', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!uploadResponse.ok) {
+        throw new Error('Failed to upload CSV file');
+      }
+
+      const uploadResult = await uploadResponse.json();
+      
+      // Process the CSV data locally (simulate backend processing)
+      const validLeads: any[] = [];
+      const issues: string[] = [];
+      let validCount = 0;
+      let invalidCount = 0;
+
+      // Simulate processing with progress updates
+      for (let i = 1; i < csvData.length; i++) { // Skip header row
+        const row = csvData[i];
+        setUploadProgress((i / (csvData.length - 1)) * 100);
+        
+        // Extract data based on mapping
+        const name = row[parseInt(columnMapping.name)]?.trim();
+        const email = row[parseInt(columnMapping.email)]?.trim();
+        const phone = row[parseInt(columnMapping.phone || '-1')]?.trim();
+        const company = row[parseInt(columnMapping.company || '-1')]?.trim();
+        const title = row[parseInt(columnMapping.title || '-1')]?.trim();
+
+        // Validate required fields
+        const rowIssues: string[] = [];
+        if (!name) rowIssues.push(`Row ${i + 1}: Missing name`);
+        if (!email) rowIssues.push(`Row ${i + 1}: Missing email`);
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          rowIssues.push(`Row ${i + 1}: Invalid email format`);
+        }
+
+        if (rowIssues.length > 0) {
+          issues.push(...rowIssues);
+          invalidCount++;
+        } else {
+          validLeads.push({
+            name,
+            email,
+            phone: phone || '',
+            company: company || '',
+            title: title || '',
+            campaignId: params.id,
+            status: 'new',
+            source: 'csv_upload',
+            uploadedAt: new Date().toISOString(),
+          });
+          validCount++;
+        }
+
+        // Add small delay to show progress
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+
+      // Simulate saving processed data
+      const processedCsvData = [
+        ['Name', 'Email', 'Phone', 'Company', 'Title', 'Campaign ID', 'Status', 'Source', 'Uploaded At'],
+        ...validLeads.map(lead => [
+          lead.name,
+          lead.email,
+          lead.phone,
+          lead.company,
+          lead.title,
+          lead.campaignId,
+          lead.status,
+          lead.source,
+          lead.uploadedAt
+        ])
+      ];
+
+      // Upload processed data using the existing processed endpoint
+      const processedResponse = await fetch('/api/upload/csv/processed', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          csvData: processedCsvData,
+          originalFileName: uploadedFile.name,
+        }),
+      });
+
+      if (!processedResponse.ok) {
+        throw new Error('Failed to save processed data');
+      }
+
+      const processedResult = await processedResponse.json();
+
+      setUploadResults({
+        total: csvData.length - 1, // Exclude header
+        valid: validCount,
+        invalid: invalidCount,
+        issues,
+        uploadedFileUrl: uploadResult.data.fileUrl,
+        processedFileUrl: processedResult.data.fileUrl,
+      });
+
+      setUploadStep(4);
+    } catch (error) {
+      console.error('Error processing leads:', error);
+      setUploadResults({
+        total: csvData.length - 1,
+        valid: 0,
+        invalid: csvData.length - 1,
+        issues: ['Failed to process leads. Please try again.'],
+      });
+      setUploadStep(4);
+    } finally {
+      setIsProcessing(false);
+      setUploadProgress(100);
+    }
+  };
+
+  // Reset upload dialog
+  const resetUploadDialog = () => {
+    setUploadStep(1)
+    setUploadedFile(null)
+    setCsvData([])
+    setColumnMapping({
+      name: "",
+      company: "",
+      title: "",
+      email: "",
+      phone: "",
+      linkedin: "",
+    })
+    setUploadProgress(0)
+    setUploadResults(null)
+    setIsProcessing(false)
+  }
 
   const getChannelIcon = (channel: string) => {
     switch (channel) {
@@ -127,6 +375,240 @@ export default function CampaignDetailPage({ params }: { params: { id: string } 
           </div>
         </div>
         <div className="flex items-center space-x-2">
+          <Dialog open={isUploadDialogOpen} onOpenChange={(open) => {
+            setIsUploadDialogOpen(open)
+            if (!open) resetUploadDialog()
+          }}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Upload className="mr-2 h-4 w-4" />
+                Upload Leads
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Upload Leads to Campaign</DialogTitle>
+                <DialogDescription>
+                  Add new leads to "{campaignData.name}" by uploading a CSV file
+                </DialogDescription>
+              </DialogHeader>
+
+              {/* Step 1: File Upload */}
+              {uploadStep === 1 && (
+                <div className="space-y-4">
+                  <div
+                    {...getRootProps()}
+                    className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
+                      isDragActive
+                        ? "border-blue-500 bg-blue-50"
+                        : "border-gray-300 hover:border-blue-400 hover:bg-gray-50"
+                    }`}
+                  >
+                    <input {...getInputProps()} />
+                    <Upload className="h-12 w-12 mx-auto text-gray-400 mb-4" />
+                    <p className="text-lg font-medium">
+                      Drag and drop your CSV file here, or click to browse
+                    </p>
+                    <p className="text-sm text-gray-500 mt-2">
+                      Supported format: CSV files with lead information
+                    </p>
+                  </div>
+
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <h4 className="font-medium text-blue-900 mb-2">CSV Format Requirements:</h4>
+                    <ul className="text-sm text-blue-800 space-y-1">
+                      <li>• Include headers in the first row</li>
+                      <li>• Required columns: Name, Email</li>
+                      <li>• Optional columns: Company, Title, Phone, LinkedIn</li>
+                      <li>• Maximum file size: 10MB</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 2: Column Mapping */}
+              {uploadStep === 2 && csvData.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center space-x-2 mb-4">
+                    <CheckCircle className="h-5 w-5 text-green-600" />
+                    <span className="font-medium">File uploaded successfully!</span>
+                    <span className="text-sm text-gray-500">({csvData.length - 1} leads found)</span>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <h4 className="font-medium mb-3">Map CSV Columns to Lead Fields</h4>
+                      <div className="space-y-3">
+                        {Object.entries(columnMapping).map(([field, value]) => (
+                          <div key={field} className="space-y-1">
+                            <Label htmlFor={field} className="capitalize">
+                              {field === "linkedin" ? "LinkedIn URL" : field}
+                              {field === "name" || field === "email" ? (
+                                <span className="text-red-500 ml-1">*</span>
+                              ) : null}
+                            </Label>
+                            <Select value={value} onValueChange={(val) => handleColumnMapping(field, val)}>
+                              <SelectTrigger>
+                                <SelectValue placeholder={`Select column for ${field}`} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="">Skip this field</SelectItem>
+                                {csvData[0]?.map((header, index) => (
+                                  <SelectItem key={index} value={header}>
+                                    {header}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <h4 className="font-medium mb-3">Preview (First 5 rows)</h4>
+                      <div className="border rounded-lg overflow-hidden">
+                        <div className="max-h-60 overflow-y-auto">
+                          <table className="w-full text-sm">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                {csvData[0]?.map((header, index) => (
+                                  <th key={index} className="px-3 py-2 text-left font-medium">
+                                    {header}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {csvData.slice(1, 6).map((row, rowIndex) => (
+                                <tr key={rowIndex} className="border-t">
+                                  {row.map((cell, cellIndex) => (
+                                    <td key={cellIndex} className="px-3 py-2">
+                                      {cell}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 3: Processing */}
+              {uploadStep === 3 && (
+                <div className="space-y-4 text-center py-8">
+                  <div className="animate-spin h-12 w-12 border-4 border-blue-500 border-t-transparent rounded-full mx-auto"></div>
+                  <h4 className="text-lg font-medium">Processing Leads...</h4>
+                  <p className="text-sm text-gray-500">Validating and importing your leads</p>
+                  <div className="max-w-xs mx-auto">
+                    <Progress value={uploadProgress} className="h-2" />
+                    <p className="text-sm text-gray-500 mt-2">{uploadProgress}% complete</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 4: Results */}
+              {uploadStep === 4 && uploadResults && (
+                <div className="space-y-4">
+                  <div className="text-center">
+                    <CheckCircle className="h-12 w-12 text-green-500 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">Upload Complete!</h3>
+                    <p className="text-gray-600">Your leads have been processed and uploaded successfully.</p>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-4 text-center">
+                    <div className="p-4 bg-blue-50 rounded-lg">
+                      <div className="text-2xl font-bold text-blue-600">{uploadResults.total}</div>
+                      <div className="text-sm text-gray-600">Total Rows</div>
+                    </div>
+                    <div className="p-4 bg-green-50 rounded-lg">
+                      <div className="text-2xl font-bold text-green-600">{uploadResults.valid}</div>
+                      <div className="text-sm text-gray-600">Valid Leads</div>
+                    </div>
+                    <div className="p-4 bg-red-50 rounded-lg">
+                      <div className="text-2xl font-bold text-red-600">{uploadResults.invalid}</div>
+                      <div className="text-sm text-gray-600">Invalid Rows</div>
+                    </div>
+                  </div>
+
+                  {uploadResults.issues.length > 0 && (
+                    <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                      <h4 className="font-medium text-yellow-800 mb-2">Issues Found:</h4>
+                      <ul className="text-sm text-yellow-700 space-y-1">
+                        {uploadResults.issues.slice(0, 5).map((issue, index) => (
+                          <li key={index}>• {issue}</li>
+                        ))}
+                        {uploadResults.issues.length > 5 && (
+                          <li>• ... and {uploadResults.issues.length - 5} more issues</li>
+                        )}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(uploadResults.uploadedFileUrl || uploadResults.processedFileUrl) && (
+                    <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                      <h4 className="font-medium text-gray-800 mb-2">Download Files:</h4>
+                      <div className="space-y-2">
+                        {uploadResults.uploadedFileUrl && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-gray-600">Original CSV File</span>
+                            <Button variant="outline" size="sm" asChild>
+                              <a href={uploadResults.uploadedFileUrl} target="_blank" rel="noopener noreferrer">
+                                <Download className="h-4 w-4 mr-1" />
+                                Download
+                              </a>
+                            </Button>
+                          </div>
+                        )}
+                        {uploadResults.processedFileUrl && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-gray-600">Processed Leads CSV</span>
+                            <Button variant="outline" size="sm" asChild>
+                              <a href={uploadResults.processedFileUrl} target="_blank" rel="noopener noreferrer">
+                                <Download className="h-4 w-4 mr-1" />
+                                Download
+                              </a>
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <DialogFooter>
+                {uploadStep === 1 && (
+                  <Button variant="outline" onClick={() => setIsUploadDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                )}
+                {uploadStep === 2 && (
+                  <>
+                    <Button variant="outline" onClick={() => setUploadStep(1)}>
+                      Back
+                    </Button>
+                    <Button 
+                      onClick={handleProcessLeads}
+                      disabled={!columnMapping.name || !columnMapping.email}
+                    >
+                      Process Leads
+                    </Button>
+                  </>
+                )}
+                {uploadStep === 4 && (
+                  <Button onClick={() => setIsUploadDialogOpen(false)}>
+                    Done
+                  </Button>
+                )}
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
           <Button variant="outline">
             <Download className="mr-2 h-4 w-4" />
             Export Data

@@ -177,9 +177,8 @@ export default function Dashboard() {
           </Card>
         </div>
 
-        {/* Quick Actions & Activity */}
+        {/* Quick Actions */}
         <div className="space-y-8">
-          {/* Quick Actions */}
           <Card className="border-0 shadow-sm bg-white rounded-3xl">
             <CardHeader className="p-8 pb-6">
               <CardTitle className="text-xl font-light text-gray-900">Quick Actions</CardTitle>
@@ -216,50 +215,50 @@ export default function Dashboard() {
               </Link>
             </CardContent>
           </Card>
-
-          {/* Performance Overview */}
-          <Card className="border-0 shadow-sm bg-white rounded-3xl">
-            <CardHeader className="p-8 pb-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-4">
-                  <div className="p-3 bg-yellow-50 rounded-2xl">
-                    <Activity className="h-6 w-6 text-yellow-600" />
-                  </div>
-                  <CardTitle className="text-xl font-light text-gray-900">Performance Overview</CardTitle>
-                </div>
-                <Button variant="outline" className="border-gray-200 text-gray-600 hover:bg-gray-50 h-12 px-6 rounded-2xl">
-                  <ArrowUpRight className="h-4 w-4 mr-2" />
-                  View Details
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="px-8 pb-8">
-              <div className="grid gap-6 md:grid-cols-4">
-                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-yellow-50 to-yellow-100/50">
-                  <div className="text-3xl font-light text-gray-900">68%</div>
-                  <div className="text-sm text-gray-600 mt-2">Email Open Rate</div>
-                  <div className="text-xs text-green-600 mt-1">+5% vs last month</div>
-                </div>
-                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/50">
-                  <div className="text-3xl font-light text-gray-900">42%</div>
-                  <div className="text-sm text-gray-600 mt-2">LinkedIn Response</div>
-                  <div className="text-xs text-green-600 mt-1">+8% vs last month</div>
-                </div>
-                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-green-50 to-green-100/50">
-                  <div className="text-3xl font-light text-gray-900">28</div>
-                  <div className="text-sm text-gray-600 mt-2">Meetings Booked</div>
-                  <div className="text-xs text-green-600 mt-1">+12% vs last month</div>
-                </div>
-                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-purple-50 to-purple-100/50">
-                  <div className="text-3xl font-light text-gray-900">$125K</div>
-                  <div className="text-sm text-gray-600 mt-2">Pipeline Added</div>
-                  <div className="text-xs text-green-600 mt-1">+15% vs last month</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
         </div>
       </div>
+
+      {/* Performance Overview - Full Width */}
+      <Card className="border-0 shadow-sm bg-white rounded-3xl">
+        <CardHeader className="p-8 pb-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <div className="p-3 bg-yellow-50 rounded-2xl">
+                <Activity className="h-6 w-6 text-yellow-600" />
+              </div>
+              <CardTitle className="text-xl font-light text-gray-900">Performance Overview</CardTitle>
+            </div>
+            <Button variant="outline" className="border-gray-200 text-gray-600 hover:bg-gray-50 h-12 px-6 rounded-2xl">
+              <ArrowUpRight className="h-4 w-4 mr-2" />
+              View Details
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="px-8 pb-8">
+          <div className="grid gap-6 md:grid-cols-4">
+            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-yellow-50 to-yellow-100/50">
+              <div className="text-3xl font-light text-gray-900">68%</div>
+              <div className="text-sm text-gray-600 mt-2">Email Open Rate</div>
+              <div className="text-xs text-green-600 mt-1">+5% vs last month</div>
+            </div>
+            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/50">
+              <div className="text-3xl font-light text-gray-900">42%</div>
+              <div className="text-sm text-gray-600 mt-2">LinkedIn Response</div>
+              <div className="text-xs text-green-600 mt-1">+8% vs last month</div>
+            </div>
+            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-green-50 to-green-100/50">
+              <div className="text-3xl font-light text-gray-900">28</div>
+              <div className="text-sm text-gray-600 mt-2">Meetings Booked</div>
+              <div className="text-xs text-green-600 mt-1">+12% vs last month</div>
+            </div>
+            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-purple-50 to-purple-100/50">
+              <div className="text-3xl font-light text-gray-900">$125K</div>
+              <div className="text-sm text-gray-600 mt-2">Pipeline Added</div>
+              <div className="text-xs text-green-600 mt-1">+15% vs last month</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

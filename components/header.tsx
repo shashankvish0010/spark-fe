@@ -1,10 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Bell, Search, Menu, X, Plus } from "lucide-react"
-import { Input } from "@/components/ui/input"
+import { Bell, Menu, X, LogOut } from "lucide-react"
 
 const getPageTitle = (pathname: string) => {
   const routes: Record<string, string> = {
@@ -24,8 +23,18 @@ const getPageTitle = (pathname: string) => {
 
 export default function Header() {
   const pathname = usePathname()
+  const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const pageTitle = getPageTitle(pathname)
+
+  const handleLogout = () => {
+    // Clear any stored authentication tokens
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    
+    // Redirect to login page
+    router.push('/login')
+  }
 
   return (
     <header className="bg-white/90 backdrop-blur-sm border-b border-gray-50 px-8 py-6">
@@ -39,26 +48,20 @@ export default function Header() {
         </div>
 
         <div className="flex items-center space-x-6">
-          {/* Search */}
-          <div className="relative hidden md:block">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-300" />
-            <Input
-              type="search"
-              placeholder="Search..."
-              className="pl-12 w-80 h-12 border-0 bg-gray-50 rounded-2xl focus:ring-2 focus:ring-yellow-200 focus:bg-white transition-all"
-            />
-          </div>
-
           {/* Notifications */}
           <Button variant="ghost" size="icon" className="relative hover:bg-gray-50 w-12 h-12 rounded-2xl">
             <Bell className="h-5 w-5 text-gray-400" />
             <div className="absolute -top-1 -right-1 w-3 h-3 bg-yellow-500 rounded-full"></div>
           </Button>
 
-          {/* Actions */}
-          <Button className="bg-yellow-500 hover:bg-yellow-600 text-white shadow-lg shadow-yellow-500/20 h-12 px-6 rounded-2xl border-0">
-            <Plus className="h-4 w-4 mr-2" />
-            New
+          {/* Logout Button */}
+          <Button 
+            onClick={handleLogout}
+            variant="outline" 
+            className="hover:bg-red-50 hover:border-red-200 hover:text-red-600 h-12 px-6 rounded-2xl border transition-all"
+          >
+            <LogOut className="h-4 w-4 mr-2" />
+            Logout
           </Button>
         </div>
       </div>
