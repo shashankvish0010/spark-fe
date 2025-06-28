@@ -25,10 +25,12 @@ import {
   XCircle,
   Clock,
   DollarSign,
+  Calendar,
+  Phone,
 } from "lucide-react"
 import Link from "next/link"
 
-// Mock campaign data with detailed analytics
+// Mock campaign data
 const campaignData = {
   id: 1,
   name: "Tech Startups Outreach",
@@ -40,117 +42,79 @@ const campaignData = {
   startDate: "2023-05-15",
   endDate: "2023-07-15",
   sequencer: "High Net Worth Outreach",
-  totalOpportunities: 12,
-  totalOpportunityValue: 28500,
 }
 
-// Detailed Email Analytics
-const emailAnalytics = {
-  overview: {
-    sent: 342,
-    delivered: 336,
-    opened: 189,
-    clicked: 76,
-    replied: 28,
-    bounced: 6,
-    unsubscribed: 4,
-    openRate: 56.3,
-    clickRate: 22.6,
-    replyRate: 8.3,
-    bounceRate: 1.8,
-    unsubscribeRate: 1.2,
-  },
-  performance: {
-    bestPerformingSubject: "Quick question about your tech stack",
-    bestOpenRate: 72.5,
-    bestClickRate: 34.2,
-    bestReplyRate: 15.8,
-    avgTimeToOpen: "2.4 hours",
-    avgTimeToClick: "4.1 hours",
-    avgTimeToReply: "1.2 days",
-  },
-  timeline: [
-    { date: "2023-06-01", sent: 50, opened: 28, clicked: 12, replied: 4 },
-    { date: "2023-06-02", sent: 45, opened: 25, clicked: 10, replied: 3 },
-    { date: "2023-06-03", sent: 52, opened: 31, clicked: 14, replied: 5 },
-    { date: "2023-06-04", sent: 48, opened: 27, clicked: 11, replied: 2 },
-    { date: "2023-06-05", sent: 55, opened: 33, clicked: 15, replied: 6 },
-    { date: "2023-06-06", sent: 42, opened: 24, clicked: 9, replied: 3 },
-    { date: "2023-06-07", sent: 50, opened: 21, clicked: 15, replied: 5 },
-  ],
-  opportunities: 8,
-  opportunityValue: 18500,
+// SendGrid Email Analytics
+const sendGridAnalytics = {
+  totalSent: 1247,
+  delivered: 1198,
+  opens: 687,
+  clicks: 234,
+  positiveReplies: 89,
+  negativeReplies: 23,
+  bounces: 49,
+  spam: 12,
+  unsubscribes: 18,
+  openRate: 57.4,
+  clickRate: 19.5,
+  positiveReplyRate: 7.4,
+  negativeReplyRate: 1.9,
+  bounceRate: 4.1,
+  spamRate: 1.0,
+  unsubscribeRate: 1.5,
+  callsBooked: 34,
+  avgTimeToOpen: "3.2 hours",
+  avgTimeToReply: "1.8 days",
+  bestSubjectLine: "Quick question about your growth strategy",
+  bestSubjectOpenRate: 72.8,
 }
 
-// Detailed LinkedIn Analytics
-const linkedinAnalytics = {
-  overview: {
-    connectionsSent: 98,
-    connectionsAccepted: 64,
-    connectionsPending: 28,
-    connectionsDeclined: 6,
-    messagesSent: 72,
-    messagesReplied: 31,
-    profileViews: 156,
-    inMailsSent: 26,
-    inMailsReplied: 8,
-    connectionRate: 65.3,
-    messageReplyRate: 43.1,
-    inMailReplyRate: 30.8,
-    profileViewRate: 159.2,
-  },
-  performance: {
-    bestConnectionMessage: "Hi {{first_name}}, I noticed we're both in the tech startup space...",
-    bestConnectionRate: 78.3,
-    bestMessageReplyRate: 52.1,
-    avgTimeToAccept: "3.2 days",
-    avgTimeToReply: "1.8 days",
-    peakActivityTime: "Tuesday 10-11 AM",
-  },
-  timeline: [
-    { date: "2023-06-01", connectionsSent: 15, accepted: 8, messagesSent: 12, replied: 5 },
-    { date: "2023-06-02", connectionsSent: 12, accepted: 7, messagesSent: 10, replied: 4 },
-    { date: "2023-06-03", connectionsSent: 18, accepted: 11, messagesSent: 14, replied: 6 },
-    { date: "2023-06-04", connectionsSent: 14, accepted: 9, messagesSent: 8, replied: 3 },
-    { date: "2023-06-05", connectionsSent: 16, accepted: 12, messagesSent: 11, replied: 5 },
-    { date: "2023-06-06", connectionsSent: 13, accepted: 8, messagesSent: 9, replied: 4 },
-    { date: "2023-06-07", connectionsSent: 10, accepted: 9, messagesSent: 8, replied: 4 },
-  ],
-  opportunities: 3,
-  opportunityValue: 7500,
+// HeyReach LinkedIn Analytics
+const heyReachAnalytics = {
+  totalSent: 892,
+  connectionRequests: 456,
+  connectionsAccepted: 298,
+  messages: 436,
+  positiveReplies: 127,
+  negativeReplies: 31,
+  profileViews: 1234,
+  connectionRate: 65.4,
+  messageReplyRate: 36.2,
+  positiveReplyRate: 29.1,
+  negativeReplyRate: 7.1,
+  callsBooked: 18,
+  avgTimeToConnect: "2.8 days",
+  avgTimeToReply: "1.4 days",
+  bestConnectionMessage: "Hi {{firstName}}, noticed we're both in the startup space...",
+  bestConnectionRate: 78.3,
 }
 
-// Detailed SMS Analytics
-const smsAnalytics = {
-  overview: {
-    sent: 86,
-    delivered: 83,
-    failed: 3,
-    replied: 19,
-    optOut: 3,
-    deliveryRate: 96.5,
-    replyRate: 22.9,
-    optOutRate: 3.5,
-    failureRate: 3.5,
-  },
-  performance: {
-    bestPerformingMessage: "Hi {{first_name}}, quick question about your business growth goals...",
-    bestReplyRate: 31.2,
-    avgTimeToReply: "45 minutes",
-    peakReplyTime: "Wednesday 2-3 PM",
-    avgMessageLength: 142,
-  },
-  timeline: [
-    { date: "2023-06-01", sent: 12, delivered: 12, replied: 3, optOut: 0 },
-    { date: "2023-06-02", sent: 10, delivered: 10, replied: 2, optOut: 1 },
-    { date: "2023-06-03", sent: 15, delivered: 14, replied: 4, optOut: 0 },
-    { date: "2023-06-04", sent: 11, delivered: 11, replied: 2, optOut: 0 },
-    { date: "2023-06-05", sent: 14, delivered: 13, replied: 3, optOut: 1 },
-    { date: "2023-06-06", sent: 12, delivered: 12, replied: 3, optOut: 0 },
-    { date: "2023-06-07", sent: 12, delivered: 11, replied: 2, optOut: 1 },
-  ],
-  opportunities: 1,
-  opportunityValue: 2500,
+// Twilio SMS Analytics
+const twilioAnalytics = {
+  totalSent: 634,
+  delivered: 612,
+  failed: 22,
+  positiveReplies: 78,
+  negativeReplies: 19,
+  optOuts: 8,
+  deliveryRate: 96.5,
+  positiveReplyRate: 12.7,
+  negativeReplyRate: 3.1,
+  optOutRate: 1.3,
+  failureRate: 3.5,
+  callsBooked: 12,
+  avgTimeToReply: "42 minutes",
+  avgMessageLength: 156,
+  bestMessage: "Hi {{firstName}}, quick question about your business goals...",
+  bestReplyRate: 18.9,
+}
+
+// Combined metrics
+const combinedMetrics = {
+  totalMessagesSent: sendGridAnalytics.totalSent + heyReachAnalytics.totalSent + twilioAnalytics.totalSent,
+  totalCallsBooked: sendGridAnalytics.callsBooked + heyReachAnalytics.callsBooked + twilioAnalytics.callsBooked,
+  overallOpenRate: ((sendGridAnalytics.opens + heyReachAnalytics.profileViews * 0.1) / (sendGridAnalytics.totalSent + heyReachAnalytics.totalSent)).toFixed(1),
+  overallPositiveReplyRate: ((sendGridAnalytics.positiveReplies + heyReachAnalytics.positiveReplies + twilioAnalytics.positiveReplies) / (sendGridAnalytics.totalSent + heyReachAnalytics.totalSent + twilioAnalytics.totalSent) * 100).toFixed(1),
 }
 
 export default function CampaignDashboardPage({ params }: { params: { id: string } }) {
@@ -213,7 +177,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
       {/* Campaign Overview */}
       <Card>
         <CardContent className="p-6">
-          <div className="grid gap-6 md:grid-cols-5">
+          <div className="grid gap-6 md:grid-cols-4">
             <div className="space-y-1">
               <div className="text-sm text-gray-500">Status</div>
               <div className="flex items-center space-x-2">
@@ -240,31 +204,90 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
             </div>
 
             <div className="space-y-1">
-              <div className="text-sm text-gray-500">Opportunities</div>
-              <div className="flex items-center space-x-2">
-                <TrendingUp className="h-4 w-4 text-green-500" />
-                <span className="text-2xl font-bold">{campaignData.totalOpportunities}</span>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="text-sm text-gray-500">Pipeline Value</div>
-              <div className="flex items-center space-x-2">
-                <DollarSign className="h-4 w-4 text-green-500" />
-                <span className="text-2xl font-bold text-green-600">
-                  ${campaignData.totalOpportunityValue.toLocaleString()}
-                </span>
+              <div className="text-sm text-gray-500">Channels</div>
+              <div className="flex space-x-1">
+                {campaignData.channels.map((channel) => (
+                  <Badge key={channel} variant="outline" className={getChannelColor(channel)}>
+                    {getChannelIcon(channel)}
+                    <span className="ml-1 capitalize">{channel}</span>
+                  </Badge>
+                ))}
               </div>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Email Analytics Section */}
+      {/* Key Metrics Overview */}
+      <div className="grid gap-6 md:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-gray-600">Total Messages Sent</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold text-blue-600">{combinedMetrics.totalMessagesSent.toLocaleString()}</div>
+            <div className="flex items-center text-sm text-green-600 mt-1">
+              <TrendingUp className="h-3 w-3 mr-1" />
+              <span>+15% from last week</span>
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              Email: {sendGridAnalytics.totalSent} • LinkedIn: {heyReachAnalytics.totalSent} • SMS: {twilioAnalytics.totalSent}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-gray-600">Open Rate</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold text-green-600">{combinedMetrics.overallOpenRate}%</div>
+            <div className="text-sm text-gray-500">Across all channels</div>
+            <Progress value={parseFloat(combinedMetrics.overallOpenRate)} className="mt-2 h-2" />
+            <div className="text-xs text-gray-500 mt-1">
+              Email: {sendGridAnalytics.openRate}% • LinkedIn: {(heyReachAnalytics.profileViews / heyReachAnalytics.totalSent * 100).toFixed(1)}%
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-gray-600">Positive Reply Rate</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold text-purple-600">{combinedMetrics.overallPositiveReplyRate}%</div>
+            <div className="text-sm text-gray-500">
+              {sendGridAnalytics.positiveReplies + heyReachAnalytics.positiveReplies + twilioAnalytics.positiveReplies} positive replies
+            </div>
+            <Progress value={parseFloat(combinedMetrics.overallPositiveReplyRate)} className="mt-2 h-2" />
+            <div className="text-xs text-gray-500 mt-1">
+              Email: {sendGridAnalytics.positiveReplyRate}% • LinkedIn: {heyReachAnalytics.positiveReplyRate}% • SMS: {twilioAnalytics.positiveReplyRate}%
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-gray-600">Calls Booked</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold text-orange-600">{combinedMetrics.totalCallsBooked}</div>
+            <div className="flex items-center text-sm text-green-600 mt-1">
+              <Calendar className="h-3 w-3 mr-1" />
+              <span>+8 this week</span>
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              Email: {sendGridAnalytics.callsBooked} • LinkedIn: {heyReachAnalytics.callsBooked} • SMS: {twilioAnalytics.callsBooked}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* SendGrid Email Analytics Section */}
       <div className="space-y-4">
         <div className="flex items-center space-x-2">
           <Mail className="h-6 w-6 text-blue-600" />
-          <h2 className="text-xl font-semibold">Email Analytics</h2>
+          <h2 className="text-xl font-semibold">SendGrid Email Analytics</h2>
         </div>
 
         <div className="grid gap-6 md:grid-cols-4">
@@ -273,7 +296,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
               <CardTitle className="text-sm font-medium text-gray-600">Total Sent</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{emailAnalytics.overview.sent}</div>
+              <div className="text-2xl font-bold">{sendGridAnalytics.totalSent.toLocaleString()}</div>
               <div className="flex items-center text-sm text-green-600 mt-1">
                 <TrendingUp className="h-3 w-3 mr-1" />
                 <span>+12% from last week</span>
@@ -286,33 +309,35 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
               <CardTitle className="text-sm font-medium text-gray-600">Open Rate</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{emailAnalytics.overview.openRate}%</div>
+              <div className="text-2xl font-bold">{sendGridAnalytics.openRate}%</div>
               <div className="text-sm text-gray-500">
-                {emailAnalytics.overview.opened} of {emailAnalytics.overview.delivered} delivered
+                {sendGridAnalytics.opens.toLocaleString()} of {sendGridAnalytics.delivered.toLocaleString()} delivered
               </div>
-              <Progress value={emailAnalytics.overview.openRate} className="mt-2 h-2" />
+              <Progress value={sendGridAnalytics.openRate} className="mt-2 h-2" />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Click Rate</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Positive Reply Rate</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{emailAnalytics.overview.clickRate}%</div>
-              <div className="text-sm text-gray-500">{emailAnalytics.overview.clicked} clicks</div>
-              <Progress value={emailAnalytics.overview.clickRate} className="mt-2 h-2" />
+              <div className="text-2xl font-bold text-green-600">{sendGridAnalytics.positiveReplyRate}%</div>
+              <div className="text-sm text-gray-500">{sendGridAnalytics.positiveReplies} positive replies</div>
+              <Progress value={sendGridAnalytics.positiveReplyRate} className="mt-2 h-2" />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Reply Rate</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Calls Booked</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{emailAnalytics.overview.replyRate}%</div>
-              <div className="text-sm text-gray-500">{emailAnalytics.overview.replied} replies</div>
-              <Progress value={emailAnalytics.overview.replyRate} className="mt-2 h-2" />
+              <div className="text-2xl font-bold text-orange-600">{sendGridAnalytics.callsBooked}</div>
+              <div className="flex items-center text-sm text-green-600 mt-1">
+                <Phone className="h-3 w-3 mr-1" />
+                <span>From email outreach</span>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -320,7 +345,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Email Performance Breakdown</CardTitle>
+              <CardTitle>SendGrid Performance Breakdown</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
@@ -330,9 +355,9 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Delivered</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{emailAnalytics.overview.delivered}</div>
+                    <div className="font-medium">{sendGridAnalytics.delivered.toLocaleString()}</div>
                     <div className="text-xs text-gray-500">
-                      {((emailAnalytics.overview.delivered / emailAnalytics.overview.sent) * 100).toFixed(1)}%
+                      {((sendGridAnalytics.delivered / sendGridAnalytics.totalSent) * 100).toFixed(1)}%
                     </div>
                   </div>
                 </div>
@@ -343,8 +368,8 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Opened</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{emailAnalytics.overview.opened}</div>
-                    <div className="text-xs text-gray-500">{emailAnalytics.overview.openRate}%</div>
+                    <div className="font-medium">{sendGridAnalytics.opens.toLocaleString()}</div>
+                    <div className="text-xs text-gray-500">{sendGridAnalytics.openRate}%</div>
                   </div>
                 </div>
 
@@ -354,30 +379,30 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Clicked</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{emailAnalytics.overview.clicked}</div>
-                    <div className="text-xs text-gray-500">{emailAnalytics.overview.clickRate}%</div>
+                    <div className="font-medium">{sendGridAnalytics.clicks.toLocaleString()}</div>
+                    <div className="text-xs text-gray-500">{sendGridAnalytics.clickRate}%</div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <Reply className="h-4 w-4 text-orange-500" />
-                    <span className="text-sm">Replied</span>
+                    <Reply className="h-4 w-4 text-green-500" />
+                    <span className="text-sm">Positive Replies</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{emailAnalytics.overview.replied}</div>
-                    <div className="text-xs text-gray-500">{emailAnalytics.overview.replyRate}%</div>
+                    <div className="font-medium">{sendGridAnalytics.positiveReplies}</div>
+                    <div className="text-xs text-gray-500">{sendGridAnalytics.positiveReplyRate}%</div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
                     <XCircle className="h-4 w-4 text-red-500" />
-                    <span className="text-sm">Bounced</span>
+                    <span className="text-sm">Negative Replies</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{emailAnalytics.overview.bounced}</div>
-                    <div className="text-xs text-gray-500">{emailAnalytics.overview.bounceRate}%</div>
+                    <div className="font-medium">{sendGridAnalytics.negativeReplies}</div>
+                    <div className="text-xs text-gray-500">{sendGridAnalytics.negativeReplyRate}%</div>
                   </div>
                 </div>
               </div>
@@ -386,38 +411,33 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
 
           <Card>
             <CardHeader>
-              <CardTitle>Email Performance Insights</CardTitle>
+              <CardTitle>SendGrid Performance Insights</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 <div>
                   <div className="text-sm text-gray-500">Best Performing Subject</div>
-                  <div className="font-medium text-sm">{emailAnalytics.performance.bestPerformingSubject}</div>
-                  <div className="text-xs text-green-600">{emailAnalytics.performance.bestOpenRate}% open rate</div>
+                  <div className="font-medium text-sm">{sendGridAnalytics.bestSubjectLine}</div>
+                  <div className="text-xs text-green-600">{sendGridAnalytics.bestSubjectOpenRate}% open rate</div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <div className="text-sm text-gray-500">Avg. Time to Open</div>
-                    <div className="font-medium">{emailAnalytics.performance.avgTimeToOpen}</div>
+                    <div className="font-medium">{sendGridAnalytics.avgTimeToOpen}</div>
                   </div>
                   <div>
-                    <div className="text-sm text-gray-500">Avg. Time to Click</div>
-                    <div className="font-medium">{emailAnalytics.performance.avgTimeToClick}</div>
+                    <div className="text-sm text-gray-500">Avg. Time to Reply</div>
+                    <div className="font-medium">{sendGridAnalytics.avgTimeToReply}</div>
                   </div>
-                </div>
-
-                <div>
-                  <div className="text-sm text-gray-500">Avg. Time to Reply</div>
-                  <div className="font-medium">{emailAnalytics.performance.avgTimeToReply}</div>
                 </div>
 
                 <div className="pt-2 border-t">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-gray-500">Opportunities Generated</span>
+                    <span className="text-sm text-gray-500">Calls Booked</span>
                     <div className="text-right">
-                      <div className="font-medium">{emailAnalytics.opportunities}</div>
-                      <div className="text-xs text-green-600">${emailAnalytics.opportunityValue.toLocaleString()}</div>
+                      <div className="font-medium text-orange-600">{sendGridAnalytics.callsBooked}</div>
+                      <div className="text-xs text-gray-500">From email campaigns</div>
                     </div>
                   </div>
                 </div>
@@ -427,20 +447,20 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
         </div>
       </div>
 
-      {/* LinkedIn Analytics Section */}
+      {/* HeyReach LinkedIn Analytics Section */}
       <div className="space-y-4">
         <div className="flex items-center space-x-2">
           <MessageSquare className="h-6 w-6 text-blue-700" />
-          <h2 className="text-xl font-semibold">LinkedIn Analytics</h2>
+          <h2 className="text-xl font-semibold">HeyReach LinkedIn Analytics</h2>
         </div>
 
         <div className="grid gap-6 md:grid-cols-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Connections Sent</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Total Outreach</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{linkedinAnalytics.overview.connectionsSent}</div>
+              <div className="text-2xl font-bold">{heyReachAnalytics.totalSent.toLocaleString()}</div>
               <div className="flex items-center text-sm text-green-600 mt-1">
                 <TrendingUp className="h-3 w-3 mr-1" />
                 <span>+8% from last week</span>
@@ -453,35 +473,35 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
               <CardTitle className="text-sm font-medium text-gray-600">Connection Rate</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{linkedinAnalytics.overview.connectionRate}%</div>
+              <div className="text-2xl font-bold">{heyReachAnalytics.connectionRate}%</div>
               <div className="text-sm text-gray-500">
-                {linkedinAnalytics.overview.connectionsAccepted} of {linkedinAnalytics.overview.connectionsSent}
+                {heyReachAnalytics.connectionsAccepted} of {heyReachAnalytics.connectionRequests}
               </div>
-              <Progress value={linkedinAnalytics.overview.connectionRate} className="mt-2 h-2" />
+              <Progress value={heyReachAnalytics.connectionRate} className="mt-2 h-2" />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Message Reply Rate</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Positive Reply Rate</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{linkedinAnalytics.overview.messageReplyRate}%</div>
-              <div className="text-sm text-gray-500">
-                {linkedinAnalytics.overview.messagesReplied} of {linkedinAnalytics.overview.messagesSent}
-              </div>
-              <Progress value={linkedinAnalytics.overview.messageReplyRate} className="mt-2 h-2" />
+              <div className="text-2xl font-bold text-green-600">{heyReachAnalytics.positiveReplyRate}%</div>
+              <div className="text-sm text-gray-500">{heyReachAnalytics.positiveReplies} positive replies</div>
+              <Progress value={heyReachAnalytics.positiveReplyRate} className="mt-2 h-2" />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Profile Views</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Calls Booked</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{linkedinAnalytics.overview.profileViews}</div>
-              <div className="text-sm text-gray-500">{linkedinAnalytics.overview.profileViewRate}% view rate</div>
-              <Progress value={Math.min(linkedinAnalytics.overview.profileViewRate, 100)} className="mt-2 h-2" />
+              <div className="text-2xl font-bold text-orange-600">{heyReachAnalytics.callsBooked}</div>
+              <div className="flex items-center text-sm text-green-600 mt-1">
+                <Phone className="h-3 w-3 mr-1" />
+                <span>From LinkedIn outreach</span>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -489,7 +509,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>LinkedIn Activity Breakdown</CardTitle>
+              <CardTitle>HeyReach Activity Breakdown</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
@@ -499,25 +519,8 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Connections Accepted</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{linkedinAnalytics.overview.connectionsAccepted}</div>
-                    <div className="text-xs text-gray-500">{linkedinAnalytics.overview.connectionRate}%</div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Clock className="h-4 w-4 text-yellow-500" />
-                    <span className="text-sm">Connections Pending</span>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-medium">{linkedinAnalytics.overview.connectionsPending}</div>
-                    <div className="text-xs text-gray-500">
-                      {(
-                        (linkedinAnalytics.overview.connectionsPending / linkedinAnalytics.overview.connectionsSent) *
-                        100
-                      ).toFixed(1)}
-                      %
-                    </div>
+                    <div className="font-medium">{heyReachAnalytics.connectionsAccepted}</div>
+                    <div className="text-xs text-gray-500">{heyReachAnalytics.connectionRate}%</div>
                   </div>
                 </div>
 
@@ -527,29 +530,39 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Messages Sent</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{linkedinAnalytics.overview.messagesSent}</div>
+                    <div className="font-medium">{heyReachAnalytics.messages}</div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <Reply className="h-4 w-4 text-purple-500" />
-                    <span className="text-sm">Message Replies</span>
+                    <Reply className="h-4 w-4 text-green-500" />
+                    <span className="text-sm">Positive Replies</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{linkedinAnalytics.overview.messagesReplied}</div>
-                    <div className="text-xs text-gray-500">{linkedinAnalytics.overview.messageReplyRate}%</div>
+                    <div className="font-medium">{heyReachAnalytics.positiveReplies}</div>
+                    <div className="text-xs text-gray-500">{heyReachAnalytics.positiveReplyRate}%</div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <Mail className="h-4 w-4 text-orange-500" />
-                    <span className="text-sm">InMail Replies</span>
+                    <XCircle className="h-4 w-4 text-red-500" />
+                    <span className="text-sm">Negative Replies</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{linkedinAnalytics.overview.inMailsReplied}</div>
-                    <div className="text-xs text-gray-500">{linkedinAnalytics.overview.inMailReplyRate}%</div>
+                    <div className="font-medium">{heyReachAnalytics.negativeReplies}</div>
+                    <div className="text-xs text-gray-500">{heyReachAnalytics.negativeReplyRate}%</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Eye className="h-4 w-4 text-purple-500" />
+                    <span className="text-sm">Profile Views</span>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-medium">{heyReachAnalytics.profileViews.toLocaleString()}</div>
                   </div>
                 </div>
               </div>
@@ -558,42 +571,33 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
 
           <Card>
             <CardHeader>
-              <CardTitle>LinkedIn Performance Insights</CardTitle>
+              <CardTitle>HeyReach Performance Insights</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 <div>
                   <div className="text-sm text-gray-500">Best Connection Message</div>
-                  <div className="font-medium text-sm">{linkedinAnalytics.performance.bestConnectionMessage}</div>
-                  <div className="text-xs text-green-600">
-                    {linkedinAnalytics.performance.bestConnectionRate}% acceptance rate
-                  </div>
+                  <div className="font-medium text-sm">{heyReachAnalytics.bestConnectionMessage}</div>
+                  <div className="text-xs text-green-600">{heyReachAnalytics.bestConnectionRate}% acceptance rate</div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="text-sm text-gray-500">Avg. Time to Accept</div>
-                    <div className="font-medium">{linkedinAnalytics.performance.avgTimeToAccept}</div>
+                    <div className="text-sm text-gray-500">Avg. Time to Connect</div>
+                    <div className="font-medium">{heyReachAnalytics.avgTimeToConnect}</div>
                   </div>
                   <div>
                     <div className="text-sm text-gray-500">Avg. Time to Reply</div>
-                    <div className="font-medium">{linkedinAnalytics.performance.avgTimeToReply}</div>
+                    <div className="font-medium">{heyReachAnalytics.avgTimeToReply}</div>
                   </div>
-                </div>
-
-                <div>
-                  <div className="text-sm text-gray-500">Peak Activity Time</div>
-                  <div className="font-medium">{linkedinAnalytics.performance.peakActivityTime}</div>
                 </div>
 
                 <div className="pt-2 border-t">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-gray-500">Opportunities Generated</span>
+                    <span className="text-sm text-gray-500">Calls Booked</span>
                     <div className="text-right">
-                      <div className="font-medium">{linkedinAnalytics.opportunities}</div>
-                      <div className="text-xs text-green-600">
-                        ${linkedinAnalytics.opportunityValue.toLocaleString()}
-                      </div>
+                      <div className="font-medium text-orange-600">{heyReachAnalytics.callsBooked}</div>
+                      <div className="text-xs text-gray-500">From LinkedIn campaigns</div>
                     </div>
                   </div>
                 </div>
@@ -603,11 +607,11 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
         </div>
       </div>
 
-      {/* SMS Analytics Section */}
+      {/* Twilio SMS Analytics Section */}
       <div className="space-y-4">
         <div className="flex items-center space-x-2">
           <Smartphone className="h-6 w-6 text-green-600" />
-          <h2 className="text-xl font-semibold">SMS Analytics</h2>
+          <h2 className="text-xl font-semibold">Twilio SMS Analytics</h2>
         </div>
 
         <div className="grid gap-6 md:grid-cols-4">
@@ -616,7 +620,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
               <CardTitle className="text-sm font-medium text-gray-600">Total Sent</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{smsAnalytics.overview.sent}</div>
+              <div className="text-2xl font-bold">{twilioAnalytics.totalSent.toLocaleString()}</div>
               <div className="flex items-center text-sm text-green-600 mt-1">
                 <TrendingUp className="h-3 w-3 mr-1" />
                 <span>+5% from last week</span>
@@ -629,33 +633,35 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
               <CardTitle className="text-sm font-medium text-gray-600">Delivery Rate</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{smsAnalytics.overview.deliveryRate}%</div>
+              <div className="text-2xl font-bold">{twilioAnalytics.deliveryRate}%</div>
               <div className="text-sm text-gray-500">
-                {smsAnalytics.overview.delivered} of {smsAnalytics.overview.sent} sent
+                {twilioAnalytics.delivered} of {twilioAnalytics.totalSent} sent
               </div>
-              <Progress value={smsAnalytics.overview.deliveryRate} className="mt-2 h-2" />
+              <Progress value={twilioAnalytics.deliveryRate} className="mt-2 h-2" />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Reply Rate</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Positive Reply Rate</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{smsAnalytics.overview.replyRate}%</div>
-              <div className="text-sm text-gray-500">{smsAnalytics.overview.replied} replies</div>
-              <Progress value={smsAnalytics.overview.replyRate} className="mt-2 h-2" />
+              <div className="text-2xl font-bold text-green-600">{twilioAnalytics.positiveReplyRate}%</div>
+              <div className="text-sm text-gray-500">{twilioAnalytics.positiveReplies} positive replies</div>
+              <Progress value={twilioAnalytics.positiveReplyRate} className="mt-2 h-2" />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Opt-out Rate</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">Calls Booked</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{smsAnalytics.overview.optOutRate}%</div>
-              <div className="text-sm text-gray-500">{smsAnalytics.overview.optOut} opt-outs</div>
-              <Progress value={smsAnalytics.overview.optOutRate} className="mt-2 h-2" />
+              <div className="text-2xl font-bold text-orange-600">{twilioAnalytics.callsBooked}</div>
+              <div className="flex items-center text-sm text-green-600 mt-1">
+                <Phone className="h-3 w-3 mr-1" />
+                <span>From SMS outreach</span>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -663,7 +669,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>SMS Performance Breakdown</CardTitle>
+              <CardTitle>Twilio Performance Breakdown</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
@@ -673,19 +679,30 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Delivered</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{smsAnalytics.overview.delivered}</div>
-                    <div className="text-xs text-gray-500">{smsAnalytics.overview.deliveryRate}%</div>
+                    <div className="font-medium">{twilioAnalytics.delivered}</div>
+                    <div className="text-xs text-gray-500">{twilioAnalytics.deliveryRate}%</div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <Reply className="h-4 w-4 text-blue-500" />
-                    <span className="text-sm">Replied</span>
+                    <Reply className="h-4 w-4 text-green-500" />
+                    <span className="text-sm">Positive Replies</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{smsAnalytics.overview.replied}</div>
-                    <div className="text-xs text-gray-500">{smsAnalytics.overview.replyRate}%</div>
+                    <div className="font-medium">{twilioAnalytics.positiveReplies}</div>
+                    <div className="text-xs text-gray-500">{twilioAnalytics.positiveReplyRate}%</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <XCircle className="h-4 w-4 text-red-500" />
+                    <span className="text-sm">Negative Replies</span>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-medium">{twilioAnalytics.negativeReplies}</div>
+                    <div className="text-xs text-gray-500">{twilioAnalytics.negativeReplyRate}%</div>
                   </div>
                 </div>
 
@@ -695,8 +712,8 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Failed</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{smsAnalytics.overview.failed}</div>
-                    <div className="text-xs text-gray-500">{smsAnalytics.overview.failureRate}%</div>
+                    <div className="font-medium">{twilioAnalytics.failed}</div>
+                    <div className="text-xs text-gray-500">{twilioAnalytics.failureRate}%</div>
                   </div>
                 </div>
 
@@ -706,8 +723,8 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
                     <span className="text-sm">Opt-outs</span>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{smsAnalytics.overview.optOut}</div>
-                    <div className="text-xs text-gray-500">{smsAnalytics.overview.optOutRate}%</div>
+                    <div className="font-medium">{twilioAnalytics.optOuts}</div>
+                    <div className="text-xs text-gray-500">{twilioAnalytics.optOutRate}%</div>
                   </div>
                 </div>
               </div>
@@ -716,38 +733,33 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
 
           <Card>
             <CardHeader>
-              <CardTitle>SMS Performance Insights</CardTitle>
+              <CardTitle>Twilio Performance Insights</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 <div>
                   <div className="text-sm text-gray-500">Best Performing Message</div>
-                  <div className="font-medium text-sm">{smsAnalytics.performance.bestPerformingMessage}</div>
-                  <div className="text-xs text-green-600">{smsAnalytics.performance.bestReplyRate}% reply rate</div>
+                  <div className="font-medium text-sm">{twilioAnalytics.bestMessage}</div>
+                  <div className="text-xs text-green-600">{twilioAnalytics.bestReplyRate}% reply rate</div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <div className="text-sm text-gray-500">Avg. Time to Reply</div>
-                    <div className="font-medium">{smsAnalytics.performance.avgTimeToReply}</div>
+                    <div className="font-medium">{twilioAnalytics.avgTimeToReply}</div>
                   </div>
                   <div>
-                    <div className="text-sm text-gray-500">Peak Reply Time</div>
-                    <div className="font-medium">{smsAnalytics.performance.peakReplyTime}</div>
+                    <div className="text-sm text-gray-500">Avg. Message Length</div>
+                    <div className="font-medium">{twilioAnalytics.avgMessageLength} chars</div>
                   </div>
-                </div>
-
-                <div>
-                  <div className="text-sm text-gray-500">Avg. Message Length</div>
-                  <div className="font-medium">{smsAnalytics.performance.avgMessageLength} characters</div>
                 </div>
 
                 <div className="pt-2 border-t">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-gray-500">Opportunities Generated</span>
+                    <span className="text-sm text-gray-500">Calls Booked</span>
                     <div className="text-right">
-                      <div className="font-medium">{smsAnalytics.opportunities}</div>
-                      <div className="text-xs text-green-600">${smsAnalytics.opportunityValue.toLocaleString()}</div>
+                      <div className="font-medium text-orange-600">{twilioAnalytics.callsBooked}</div>
+                      <div className="text-xs text-gray-500">From SMS campaigns</div>
                     </div>
                   </div>
                 </div>
@@ -757,7 +769,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
         </div>
       </div>
 
-      {/* Channel Comparison */}
+      {/* Channel Performance Comparison */}
       <Card>
         <CardHeader>
           <CardTitle>Channel Performance Comparison</CardTitle>
@@ -766,31 +778,180 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
           <div className="grid gap-6 md:grid-cols-3">
             <div className="text-center p-4 border rounded-lg">
               <Mail className="h-8 w-8 text-blue-600 mx-auto mb-2" />
-              <div className="font-medium">Email</div>
-              <div className="text-2xl font-bold mt-2">{emailAnalytics.overview.replyRate}%</div>
-              <div className="text-sm text-gray-500">Reply Rate</div>
-              <div className="text-sm text-green-600 mt-1">
-                {emailAnalytics.opportunities} opportunities • ${emailAnalytics.opportunityValue.toLocaleString()}
+              <div className="font-medium">SendGrid Email</div>
+              <div className="text-2xl font-bold mt-2">{sendGridAnalytics.positiveReplyRate}%</div>
+              <div className="text-sm text-gray-500">Positive Reply Rate</div>
+              <div className="text-sm text-orange-600 mt-1">
+                {sendGridAnalytics.callsBooked} calls booked
               </div>
             </div>
 
             <div className="text-center p-4 border rounded-lg">
               <MessageSquare className="h-8 w-8 text-blue-700 mx-auto mb-2" />
-              <div className="font-medium">LinkedIn</div>
-              <div className="text-2xl font-bold mt-2">{linkedinAnalytics.overview.messageReplyRate}%</div>
-              <div className="text-sm text-gray-500">Message Reply Rate</div>
-              <div className="text-sm text-green-600 mt-1">
-                {linkedinAnalytics.opportunities} opportunities • ${linkedinAnalytics.opportunityValue.toLocaleString()}
+              <div className="font-medium">HeyReach LinkedIn</div>
+              <div className="text-2xl font-bold mt-2">{heyReachAnalytics.positiveReplyRate}%</div>
+              <div className="text-sm text-gray-500">Positive Reply Rate</div>
+              <div className="text-sm text-orange-600 mt-1">
+                {heyReachAnalytics.callsBooked} calls booked
               </div>
             </div>
 
             <div className="text-center p-4 border rounded-lg">
               <Smartphone className="h-8 w-8 text-green-600 mx-auto mb-2" />
-              <div className="font-medium">SMS</div>
-              <div className="text-2xl font-bold mt-2">{smsAnalytics.overview.replyRate}%</div>
-              <div className="text-sm text-gray-500">Reply Rate</div>
-              <div className="text-sm text-green-600 mt-1">
-                {smsAnalytics.opportunities} opportunities • ${smsAnalytics.opportunityValue.toLocaleString()}
+              <div className="font-medium">Twilio SMS</div>
+              <div className="text-2xl font-bold mt-2">{twilioAnalytics.positiveReplyRate}%</div>
+              <div className="text-sm text-gray-500">Positive Reply Rate</div>
+              <div className="text-sm text-orange-600 mt-1">
+                {twilioAnalytics.callsBooked} calls booked
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Best Performing Content Section */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Best Performing Content</CardTitle>
+          <p className="text-sm text-gray-600">Top-performing messages, subject lines, and prompts across all channels</p>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-6 md:grid-cols-3">
+            {/* Email Best Performers */}
+            <div className="space-y-4">
+              <div className="flex items-center space-x-2 mb-3">
+                <Mail className="h-5 w-5 text-blue-600" />
+                <h3 className="font-semibold">Email (SendGrid)</h3>
+              </div>
+              
+              <div className="space-y-3">
+                <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                  <div className="text-xs font-medium text-blue-600 mb-1">BEST SUBJECT LINE</div>
+                  <div className="text-sm font-medium mb-1">{sendGridAnalytics.bestSubjectLine}</div>
+                  <div className="text-xs text-gray-600">
+                    {sendGridAnalytics.bestSubjectOpenRate}% open rate • 89 opens
+                  </div>
+                </div>
+
+                <div className="p-3 bg-green-50 rounded-lg border border-green-200">
+                  <div className="text-xs font-medium text-green-600 mb-1">BEST FIRST MESSAGE</div>
+                  <div className="text-sm font-medium mb-1">
+                    "Hi {"{{firstName}}"}, I noticed your company's recent growth in the tech sector. Would you be interested in a 15-minute chat about optimizing your financial strategy?"
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    12.3% reply rate • 23 positive replies
+                  </div>
+                </div>
+
+                <div className="p-3 bg-purple-50 rounded-lg border border-purple-200">
+                  <div className="text-xs font-medium text-purple-600 mb-1">BEST AI PROMPT</div>
+                  <div className="text-sm font-medium mb-1">
+                    "Write a personalized email for a {"{{title}}"} at {"{{company}}"} in the {"{{industry}}"} industry, focusing on their potential need for financial planning services."
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    8.7% reply rate • Generated 156 emails
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* LinkedIn Best Performers */}
+            <div className="space-y-4">
+              <div className="flex items-center space-x-2 mb-3">
+                <MessageSquare className="h-5 w-5 text-blue-700" />
+                <h3 className="font-semibold">LinkedIn (HeyReach)</h3>
+              </div>
+              
+              <div className="space-y-3">
+                <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                  <div className="text-xs font-medium text-blue-600 mb-1">BEST CONNECTION REQUEST</div>
+                  <div className="text-sm font-medium mb-1">{heyReachAnalytics.bestConnectionMessage}</div>
+                  <div className="text-xs text-gray-600">
+                    {heyReachAnalytics.bestConnectionRate}% acceptance rate • 127 connections
+                  </div>
+                </div>
+
+                <div className="p-3 bg-green-50 rounded-lg border border-green-200">
+                  <div className="text-xs font-medium text-green-600 mb-1">BEST FIRST MESSAGE</div>
+                  <div className="text-sm font-medium mb-1">
+                    "Thanks for connecting, {"{{firstName}}"}! I help {"{{title}}"}s at companies like {"{{company}}"} optimize their wealth management strategies. Mind if I share a quick insight?"
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    34.2% reply rate • 67 positive replies
+                  </div>
+                </div>
+
+                <div className="p-3 bg-purple-50 rounded-lg border border-purple-200">
+                  <div className="text-xs font-medium text-purple-600 mb-1">BEST AI PROMPT</div>
+                  <div className="text-sm font-medium mb-1">
+                    "Create a LinkedIn connection request for a {"{{title}}"} at {"{{company}}"}, mentioning their recent {"{{recent_activity}}"} and how our financial services could benefit their business goals."
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    71.4% acceptance rate • Generated 203 requests
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* SMS Best Performers */}
+            <div className="space-y-4">
+              <div className="flex items-center space-x-2 mb-3">
+                <Smartphone className="h-5 w-5 text-green-600" />
+                <h3 className="font-semibold">SMS (Twilio)</h3>
+              </div>
+              
+              <div className="space-y-3">
+                <div className="p-3 bg-green-50 rounded-lg border border-green-200">
+                  <div className="text-xs font-medium text-green-600 mb-1">BEST FIRST MESSAGE</div>
+                  <div className="text-sm font-medium mb-1">{twilioAnalytics.bestMessage}</div>
+                  <div className="text-xs text-gray-600">
+                    {twilioAnalytics.bestReplyRate}% reply rate • 34 positive replies
+                  </div>
+                </div>
+
+                <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                  <div className="text-xs font-medium text-blue-600 mb-1">BEST FOLLOW-UP MESSAGE</div>
+                  <div className="text-sm font-medium mb-1">
+                    "Hi {"{{firstName}}"}, following up on my message about financial planning. Would a quick 10-min call work this week? Best, [Your Name]"
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    15.6% reply rate • 28 positive replies
+                  </div>
+                </div>
+
+                <div className="p-3 bg-purple-50 rounded-lg border border-purple-200">
+                  <div className="text-xs font-medium text-purple-600 mb-1">BEST AI PROMPT</div>
+                  <div className="text-sm font-medium mb-1">
+                    "Generate a concise SMS (under 160 chars) for a {"{{title}}"} at {"{{company}}"}, mentioning their potential interest in {"{{service_type}}"} based on their company size and industry."
+                  </div>
+                  <div className="text-xs text-gray-600">
+                    11.8% reply rate • Generated 89 messages
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Overall Best Performers Summary */}
+          <div className="mt-6 pt-6 border-t">
+            <h4 className="font-semibold mb-4">Overall Top Performers</h4>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="text-center p-4 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg">
+                <div className="text-xs font-medium text-blue-600 mb-1">HIGHEST REPLY RATE</div>
+                <div className="text-sm font-medium">LinkedIn First Message</div>
+                <div className="text-2xl font-bold text-blue-700">34.2%</div>
+              </div>
+              
+              <div className="text-center p-4 bg-gradient-to-br from-green-50 to-green-100 rounded-lg">
+                <div className="text-xs font-medium text-green-600 mb-1">MOST CALLS BOOKED</div>
+                <div className="text-sm font-medium">Email Subject Line</div>
+                <div className="text-2xl font-bold text-green-700">34</div>
+              </div>
+              
+              <div className="text-center p-4 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg">
+                <div className="text-xs font-medium text-purple-600 mb-1">BEST AI PROMPT</div>
+                <div className="text-sm font-medium">LinkedIn Connection</div>
+                <div className="text-2xl font-bold text-purple-700">71.4%</div>
               </div>
             </div>
           </div>

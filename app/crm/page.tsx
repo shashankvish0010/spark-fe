@@ -360,7 +360,7 @@ export default function CRMPage() {
         lead.formData?.formName || "",
       ]
 
-      const formData = formFieldHeaders.map((field) => lead.formData?.responses?.[field] || "")
+      const formData = formFieldHeaders.map((field) => (lead.formData?.responses ? (lead.formData.responses as Record<string, any>)[field] || "" : ""));
 
       return [...basicData, ...formData]
     })
@@ -473,12 +473,12 @@ export default function CRMPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Pipeline Value</CardTitle>
-            <DollarSign className="h-4 w-4 text-green-500" />
+            <CardTitle className="text-sm font-medium">Total Qualified Leads</CardTitle>
+            <User className="h-4 w-4 text-green-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">$3.2M</div>
-            <p className="text-xs text-gray-500">Estimated total value</p>
+            <div className="text-2xl font-bold text-green-600">{crmLeads.filter((lead) => ["hot", "warm", "booking"].includes(lead.status)).length}</div>
+            <p className="text-xs text-gray-500">Qualified for outreach</p>
           </CardContent>
         </Card>
       </div>
@@ -487,8 +487,6 @@ export default function CRMPage() {
         <TabsList>
           <TabsTrigger value="overview">Lead Overview</TabsTrigger>
           <TabsTrigger value="form-leads">Form Submissions</TabsTrigger>
-          <TabsTrigger value="analytics">Analytics</TabsTrigger>
-          <TabsTrigger value="assignments">Assignments</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
@@ -540,91 +538,82 @@ export default function CRMPage() {
                     <TableHead>Lead Score</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Source</TableHead>
-                    <TableHead>Entry Point</TableHead>
-                    <TableHead>Predicted Need</TableHead>
-                    <TableHead>Assigned To</TableHead>
-                    <TableHead>Est. Value</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredLeads.map((lead) => (
-                    <TableRow key={lead.id}>
-                      <TableCell>
-                        <div className="flex items-center space-x-3">
-                          <Avatar className="h-8 w-8">
-                            <AvatarImage src={lead.avatar || "/placeholder.svg"} alt={lead.name} />
-                            <AvatarFallback>
-                              {lead.name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .join("")}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div>
-                            <div className="font-medium">{lead.name}</div>
-                            <div className="text-sm text-gray-500">{lead.company}</div>
-                            <div className="text-xs text-gray-400">{lead.title}</div>
+                  {filteredLeads.map((lead) => {
+                    // Determine primary channel: LinkedIn, Email, or SMS
+                    let primaryChannel = "Email";
+                    if (lead.channelHistory?.some((c) => c.channel.toLowerCase().includes("linkedin"))) {
+                      primaryChannel = "LinkedIn";
+                    } else if (lead.channelHistory?.some((c) => c.channel.toLowerCase().includes("sms"))) {
+                      primaryChannel = "SMS";
+                    }
+                    return (
+                      <TableRow key={lead.id}>
+                        <TableCell>
+                          <div className="flex items-center space-x-3">
+                            <Avatar className="h-8 w-8">
+                              <AvatarImage src={lead.avatar || "/placeholder.svg"} alt={lead.name} />
+                              <AvatarFallback>
+                                {lead.name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .join("")}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div>
+                              <div className="font-medium">{lead.name}</div>
+                              <div className="text-sm text-gray-500">{lead.company}</div>
+                              <div className="text-xs text-gray-400">{lead.title}</div>
+                            </div>
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <div
-                            className={`px-2 py-1 rounded-full text-xs font-medium ${getScoreColor(lead.leadScore)}`}
-                          >
-                            {lead.leadScore}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center space-x-2">
+                            <div className={`px-2 py-1 rounded-full text-xs font-medium ${getScoreColor(lead.leadScore)}`}>
+                              {lead.leadScore}
+                            </div>
+                            <Progress value={lead.leadScore} className="w-16 h-2" />
                           </div>
-                          <Progress value={lead.leadScore} className="w-16 h-2" />
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={getStatusColor(lead.status)}>
-                          {lead.status.toUpperCase()}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={getSourceColor(lead.source)}>
-                          {lead.source}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-sm">{lead.entryPoint}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-sm max-w-[200px] truncate">{lead.predictedNeed}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-sm">{lead.assignedTo}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium text-green-600">{lead.estimatedValue}</div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end space-x-1">
-                          <Button variant="ghost" size="icon" onClick={() => handleViewDetails(lead)}>
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon">
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem>Send Email</DropdownMenuItem>
-                              <DropdownMenuItem>Schedule Call</DropdownMenuItem>
-                              <DropdownMenuItem>Add Note</DropdownMenuItem>
-                              <DropdownMenuItem>Change Status</DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={getStatusColor(lead.status)}>
+                            {lead.status.toUpperCase()}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">
+                            {primaryChannel}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end space-x-1">
+                            <Button variant="ghost" size="icon" onClick={() => handleViewDetails(lead)}>
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon">
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem>Send Email</DropdownMenuItem>
+                                <DropdownMenuItem>Schedule Call</DropdownMenuItem>
+                                <DropdownMenuItem>Add Note</DropdownMenuItem>
+                                <DropdownMenuItem>Change Status</DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </CardContent>
@@ -710,9 +699,6 @@ export default function CRMPage() {
                             : "N/A"}
                         </div>
                         <div>
-                          <strong>Predicted Need:</strong> {lead.predictedNeed}
-                        </div>
-                        <div>
                           <strong>Est. Value:</strong>{" "}
                           <span className="text-green-600 font-medium">{lead.estimatedValue}</span>
                         </div>
@@ -743,181 +729,6 @@ export default function CRMPage() {
                         View Details
                       </Button>
                       <Button size="sm">Contact Lead</Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </TabsContent>
-
-        <TabsContent value="analytics" className="space-y-6">
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Lead Score Distribution</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">High (80-100)</span>
-                    <span className="text-sm font-medium">
-                      {crmLeads.filter((lead) => lead.leadScore >= 80).length} leads
-                    </span>
-                  </div>
-                  <Progress value={60} className="h-2" />
-
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Medium (60-79)</span>
-                    <span className="text-sm font-medium">
-                      {crmLeads.filter((lead) => lead.leadScore >= 60 && lead.leadScore < 80).length} leads
-                    </span>
-                  </div>
-                  <Progress value={30} className="h-2" />
-
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Low (0-59)</span>
-                    <span className="text-sm font-medium">
-                      {crmLeads.filter((lead) => lead.leadScore < 60).length} leads
-                    </span>
-                  </div>
-                  <Progress value={10} className="h-2" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Lead Sources</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center space-x-2">
-                      <FileText className="h-4 w-4 text-purple-500" />
-                      <span className="text-sm">Form Submissions</span>
-                    </div>
-                    <span className="text-sm font-medium">{formLeads.length} leads</span>
-                  </div>
-
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center space-x-2">
-                      <MessageSquare className="h-4 w-4 text-blue-500" />
-                      <span className="text-sm">Outreach Campaigns</span>
-                    </div>
-                    <span className="text-sm font-medium">
-                      {crmLeads.filter((lead) => lead.source === "Outreach").length} leads
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Channel Performance</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center space-x-2">
-                      <Mail className="h-4 w-4 text-blue-500" />
-                      <span className="text-sm">Email</span>
-                    </div>
-                    <span className="text-sm font-medium">78% response rate</span>
-                  </div>
-
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center space-x-2">
-                      <MessageSquare className="h-4 w-4 text-blue-600" />
-                      <span className="text-sm">LinkedIn</span>
-                    </div>
-                    <span className="text-sm font-medium">65% response rate</span>
-                  </div>
-
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center space-x-2">
-                      <Phone className="h-4 w-4 text-green-500" />
-                      <span className="text-sm">Phone</span>
-                    </div>
-                    <span className="text-sm font-medium">45% response rate</span>
-                  </div>
-
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center space-x-2">
-                      <FileText className="h-4 w-4 text-purple-500" />
-                      <span className="text-sm">Forms</span>
-                    </div>
-                    <span className="text-sm font-medium">95% qualification rate</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Form Performance</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Wealth Management Consultation</span>
-                    <span className="text-sm font-medium">1 submission</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Financial Planning Assessment</span>
-                    <span className="text-sm font-medium">1 submission</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">High Net Worth Assessment</span>
-                    <span className="text-sm font-medium">1 submission</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="assignments" className="space-y-6">
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {advisors.map((advisor) => (
-              <Card key={advisor.id}>
-                <CardHeader className="pb-3">
-                  <div className="flex items-center space-x-3">
-                    <Avatar>
-                      <AvatarImage src={advisor.avatar || "/placeholder.svg"} alt={advisor.name} />
-                      <AvatarFallback>
-                        {advisor.name
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <CardTitle className="text-base">{advisor.name}</CardTitle>
-                      <CardDescription>{advisor.leads} assigned leads</CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span>Hot Leads</span>
-                      <span className="font-medium text-red-600">
-                        {crmLeads.filter((lead) => lead.assignedTo === advisor.name && lead.status === "hot").length}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span>Warm Leads</span>
-                      <span className="font-medium text-yellow-600">
-                        {crmLeads.filter((lead) => lead.assignedTo === advisor.name && lead.status === "warm").length}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span>Form Leads</span>
-                      <span className="font-medium text-purple-600">
-                        {crmLeads.filter((lead) => lead.assignedTo === advisor.name && lead.source === "Form").length}
-                      </span>
                     </div>
                   </div>
                 </CardContent>

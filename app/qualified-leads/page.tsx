@@ -3,8 +3,6 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import {
@@ -32,6 +30,7 @@ import {
   Filter,
 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Badge } from "@/components/ui/badge"
 
 // Mock lead data
 const leads = [
@@ -122,17 +121,12 @@ const leads = [
 ]
 
 export default function QualifiedLeadsPage() {
-  const [activeTab, setActiveTab] = useState("all")
+  const [leadsState, setLeadsState] = useState(leads)
   const [searchQuery, setSearchQuery] = useState("")
   const [isBookingDialogOpen, setIsBookingDialogOpen] = useState(false)
   const [selectedLead, setSelectedLead] = useState<(typeof leads)[0] | null>(null)
 
-  const filteredLeads = leads.filter((lead) => {
-    // Filter by status if not "all"
-    if (activeTab !== "all" && lead.status !== activeTab) {
-      return false
-    }
-
+  const filteredLeads = leadsState.filter((lead) => {
     // Filter by search query
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
@@ -144,12 +138,16 @@ export default function QualifiedLeadsPage() {
       )
     }
 
-    return true
+    return lead.status === "booking" || lead.status === "booked"
   })
 
   const handleBookMeeting = (lead: (typeof leads)[0]) => {
     setSelectedLead(lead)
     setIsBookingDialogOpen(true)
+  }
+
+  const handleMarkNotFit = (leadId: number) => {
+    setLeadsState((prev) => prev.filter((lead) => lead.id !== leadId))
   }
 
   return (
@@ -172,15 +170,6 @@ export default function QualifiedLeadsPage() {
           </Button>
         </div>
       </div>
-
-      <Tabs defaultValue="all" value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="all">All Leads</TabsTrigger>
-          <TabsTrigger value="new">Newly Qualified</TabsTrigger>
-          <TabsTrigger value="contacted">Contacted</TabsTrigger>
-          <TabsTrigger value="booking">Booking Pending</TabsTrigger>
-        </TabsList>
-      </Tabs>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredLeads.map((lead) => (
@@ -211,10 +200,9 @@ export default function QualifiedLeadsPage() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem>View Profile</DropdownMenuItem>
-                  <DropdownMenuItem>Send Email</DropdownMenuItem>
-                  <DropdownMenuItem>Add Note</DropdownMenuItem>
-                  <DropdownMenuItem>Mark Not a Fit</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleMarkNotFit(lead.id)}>
+                    Mark as Not a Good Fit
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </CardHeader>

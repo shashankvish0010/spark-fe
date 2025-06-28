@@ -37,16 +37,6 @@ export default function Dashboard() {
             </p>
           </div>
         </div>
-        <div className="flex items-center space-x-4">
-          <Button variant="outline" className="border-gray-200 text-gray-600 hover:bg-gray-50 h-12 px-6 rounded-2xl">
-            <Eye className="h-4 w-4 mr-2" />
-            View All
-          </Button>
-          <Button className="bg-yellow-500 hover:bg-yellow-600 text-white shadow-lg shadow-yellow-500/20 h-12 px-6 rounded-2xl">
-            <Plus className="h-4 w-4 mr-2" />
-            New Campaign
-          </Button>
-        </div>
       </div>
 
       {/* Stats Grid */}
@@ -95,19 +85,6 @@ export default function Dashboard() {
             </div>
           </CardContent>
         </Card>
-
-        <Card className="border-0 shadow-sm bg-white rounded-3xl p-6">
-          <CardHeader className="flex flex-row items-center justify-between pb-3 p-0">
-            <CardTitle className="text-sm font-medium text-gray-500">Pipeline Value</CardTitle>
-            <div className="p-3 bg-yellow-50 rounded-2xl">
-              <DollarSign className="h-5 w-5 text-yellow-600" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="text-3xl font-light text-gray-900">$3.2M</div>
-            <div className="text-sm text-gray-400 mt-2">Estimated total value</div>
-          </CardContent>
-        </Card>
       </div>
 
       {/* Main Content Grid */}
@@ -118,14 +95,6 @@ export default function Dashboard() {
             <CardHeader className="p-8 pb-6">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-xl font-light text-gray-900">Recent Qualified Leads</CardTitle>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-yellow-600 hover:text-yellow-700 hover:bg-yellow-50 rounded-2xl"
-                >
-                  View All
-                  <ArrowRight className="h-4 w-4 ml-2" />
-                </Button>
               </div>
             </CardHeader>
             <CardContent className="px-8 pb-8 space-y-4">
@@ -216,21 +185,6 @@ export default function Dashboard() {
               <CardTitle className="text-xl font-light text-gray-900">Quick Actions</CardTitle>
             </CardHeader>
             <CardContent className="px-8 pb-8 space-y-4">
-              <Link href="/upload">
-                <Button
-                  variant="outline"
-                  className="w-full justify-between group border-gray-100 hover:border-yellow-200 hover:bg-yellow-50 h-14 rounded-2xl"
-                >
-                  <div className="flex items-center">
-                    <div className="p-3 bg-yellow-50 rounded-xl mr-4">
-                      <Upload className="h-5 w-5 text-yellow-600" />
-                    </div>
-                    <span className="font-medium">Upload New Leads</span>
-                  </div>
-                  <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform text-gray-400" />
-                </Button>
-              </Link>
-
               <Link href="/campaigns">
                 <Button
                   variant="outline"
@@ -263,97 +217,49 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          {/* Recent Activity */}
+          {/* Performance Overview */}
           <Card className="border-0 shadow-sm bg-white rounded-3xl">
             <CardHeader className="p-8 pb-6">
-              <CardTitle className="text-xl font-light text-gray-900">Recent Activity</CardTitle>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-4">
+                  <div className="p-3 bg-yellow-50 rounded-2xl">
+                    <Activity className="h-6 w-6 text-yellow-600" />
+                  </div>
+                  <CardTitle className="text-xl font-light text-gray-900">Performance Overview</CardTitle>
+                </div>
+                <Button variant="outline" className="border-gray-200 text-gray-600 hover:bg-gray-50 h-12 px-6 rounded-2xl">
+                  <ArrowUpRight className="h-4 w-4 mr-2" />
+                  View Details
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="px-8 pb-8">
-              <div className="space-y-6">
-                {[
-                  {
-                    user: "John Doe",
-                    action: "added 24 new leads to Tech Startups",
-                    time: "2 hours ago",
-                    icon: <Upload className="h-4 w-4" />,
-                    color: "bg-green-50 text-green-600",
-                  },
-                  {
-                    user: "Sarah Wilson",
-                    action: "completed campaign setup for Enterprise",
-                    time: "4 hours ago",
-                    icon: <CheckCircle2 className="h-4 w-4" />,
-                    color: "bg-blue-50 text-blue-600",
-                  },
-                  {
-                    user: "Mike Chen",
-                    action: "scheduled 3 new meetings",
-                    time: "6 hours ago",
-                    icon: <Calendar className="h-4 w-4" />,
-                    color: "bg-yellow-50 text-yellow-600",
-                  },
-                ].map((activity, i) => (
-                  <div key={i} className="flex items-start space-x-4">
-                    <div className={`p-3 rounded-xl ${activity.color}`}>{activity.icon}</div>
-                    <div className="flex-1 space-y-1">
-                      <p className="text-sm">
-                        <span className="font-medium text-gray-900">{activity.user}</span>{" "}
-                        <span className="text-gray-600">{activity.action}</span>
-                      </p>
-                      <div className="flex items-center text-xs text-gray-400">
-                        <Clock className="h-3 w-3 mr-1" />
-                        {activity.time}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <div className="grid gap-6 md:grid-cols-4">
+                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-yellow-50 to-yellow-100/50">
+                  <div className="text-3xl font-light text-gray-900">68%</div>
+                  <div className="text-sm text-gray-600 mt-2">Email Open Rate</div>
+                  <div className="text-xs text-green-600 mt-1">+5% vs last month</div>
+                </div>
+                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/50">
+                  <div className="text-3xl font-light text-gray-900">42%</div>
+                  <div className="text-sm text-gray-600 mt-2">LinkedIn Response</div>
+                  <div className="text-xs text-green-600 mt-1">+8% vs last month</div>
+                </div>
+                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-green-50 to-green-100/50">
+                  <div className="text-3xl font-light text-gray-900">28</div>
+                  <div className="text-sm text-gray-600 mt-2">Meetings Booked</div>
+                  <div className="text-xs text-green-600 mt-1">+12% vs last month</div>
+                </div>
+                <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-purple-50 to-purple-100/50">
+                  <div className="text-3xl font-light text-gray-900">$125K</div>
+                  <div className="text-sm text-gray-600 mt-2">Pipeline Added</div>
+                  <div className="text-xs text-green-600 mt-1">+15% vs last month</div>
+                </div>
               </div>
             </CardContent>
           </Card>
         </div>
       </div>
-
-      {/* Performance Overview */}
-      <Card className="border-0 shadow-sm bg-white rounded-3xl">
-        <CardHeader className="p-8 pb-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-yellow-50 rounded-2xl">
-                <Activity className="h-6 w-6 text-yellow-600" />
-              </div>
-              <CardTitle className="text-xl font-light text-gray-900">Performance Overview</CardTitle>
-            </div>
-            <Button variant="outline" className="border-gray-200 text-gray-600 hover:bg-gray-50 h-12 px-6 rounded-2xl">
-              <ArrowUpRight className="h-4 w-4 mr-2" />
-              View Details
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="px-8 pb-8">
-          <div className="grid gap-6 md:grid-cols-4">
-            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-yellow-50 to-yellow-100/50">
-              <div className="text-3xl font-light text-gray-900">68%</div>
-              <div className="text-sm text-gray-600 mt-2">Email Open Rate</div>
-              <div className="text-xs text-green-600 mt-1">+5% vs last month</div>
-            </div>
-            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/50">
-              <div className="text-3xl font-light text-gray-900">42%</div>
-              <div className="text-sm text-gray-600 mt-2">LinkedIn Response</div>
-              <div className="text-xs text-green-600 mt-1">+8% vs last month</div>
-            </div>
-            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-green-50 to-green-100/50">
-              <div className="text-3xl font-light text-gray-900">28</div>
-              <div className="text-sm text-gray-600 mt-2">Meetings Booked</div>
-              <div className="text-xs text-green-600 mt-1">+12% vs last month</div>
-            </div>
-            <div className="text-center p-8 rounded-2xl bg-gradient-to-br from-purple-50 to-purple-100/50">
-              <div className="text-3xl font-light text-gray-900">$125K</div>
-              <div className="text-sm text-gray-600 mt-2">Pipeline Added</div>
-              <div className="text-xs text-green-600 mt-1">+15% vs last month</div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   )
 }
