@@ -58,14 +58,6 @@ const sequencerOptions = [
   { id: "seq_4", name: "SMS + Email Hybrid", description: "Text and email combination" },
 ]
 
-// Mock lead lists
-const leadLists = [
-  { id: "list_1", name: "Tech Executives", count: 245, source: "Upload" },
-  { id: "list_2", name: "Form Submissions - Q2", count: 89, source: "Forms" },
-  { id: "list_3", name: "Enterprise Prospects", count: 156, source: "CRM" },
-  { id: "list_4", name: "Webinar Attendees", count: 78, source: "Events" },
-]
-
 export default function CampaignsPage() {
   const router = useRouter()
   
@@ -79,7 +71,6 @@ export default function CampaignsPage() {
   })
 
   // CSV Upload state
-  const [uploadMethod, setUploadMethod] = useState<"existing" | "upload">("existing")
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
   const [csvData, setCsvData] = useState<string[][]>([])
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({})
@@ -377,7 +368,6 @@ export default function CampaignsPage() {
     setIsProcessing(false)
     setUploadProgress(0)
     setUploadResults(null)
-    setUploadMethod("existing")
   }
 
   if (error) {
@@ -570,234 +560,213 @@ export default function CampaignsPage() {
             {campaignStep === 3 && (
               <div className="grid gap-4 py-4">
                 <div className="space-y-4">
-                  <Label className="text-base font-medium">Choose Lead Source</Label>
+                  <Label className="text-base font-medium">Upload Lead List</Label>
+                  <p className="text-sm text-gray-600">
+                    Upload a CSV file with your leads. Make sure it includes Name and Email columns.
+                  </p>
                   
-                  <Tabs value={uploadMethod} onValueChange={(value) => setUploadMethod(value as "existing" | "upload")}>
-                    <TabsList className="grid w-full grid-cols-2">
-                      <TabsTrigger value="existing">Existing Lists</TabsTrigger>
-                      <TabsTrigger value="upload">Upload CSV</TabsTrigger>
-                    </TabsList>
-                    
-                    <TabsContent value="existing" className="space-y-4 max-w-full">
-                      <div className="space-y-2">
-                        <Label htmlFor="lead-list">Select Lead List</Label>
-                        <Select>
-                          <SelectTrigger id="lead-list">
-                            <SelectValue placeholder="Choose from existing lead lists" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="startup-founders">Startup Founders (45 leads)</SelectItem>
-                            <SelectItem value="tech-executives">Tech Executives (78 leads)</SelectItem>
-                            <SelectItem value="finance-directors">Finance Directors (32 leads)</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </TabsContent>
-
-                    <TabsContent value="upload" className="space-y-4 max-w-full">
-                      <div className="space-y-4 max-w-full overflow-hidden">
-                        {uploadStep === 1 && (
-                          <div className="space-y-4">
-                            <div className="text-sm text-gray-600">
-                              Upload a CSV file with your leads. Make sure it includes Name and Email columns.
-                            </div>
-                            <div
-                              {...getRootProps()}
-                              className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors max-w-full ${
-                                isDragActive
-                                  ? "border-blue-400 bg-blue-50"
-                                  : "border-gray-300 hover:border-gray-400"
-                              }`}
-                            >
-                              <input {...getInputProps()} />
-                              <div className="space-y-2">
-                                <div className="text-gray-500">
-                                  {isDragActive ? (
-                                    "Drop the CSV file here..."
-                                  ) : (
-                                    "Drag & drop a CSV file here, or click to browse"
-                                  )}
-                                </div>
-                                {uploadedFile && (
-                                  <div className="text-sm text-green-600 font-medium">
-                                    Selected: {uploadedFile.name}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {uploadStep === 2 && csvData.length > 0 && (
-                          <div className="space-y-4 max-w-full">
-                            <div className="space-y-2">
-                              <h4 className="font-medium">CSV Requirements</h4>
-                              <div className="text-sm text-gray-600 space-y-1">
-                                <div>• <strong>Required:</strong> Name, Email</div>
-                                <div>• <strong>Optional:</strong> Phone, Company, Title, Location, LinkedIn, Notes</div>
-                              </div>
-                            </div>
-
-                            <div className="space-y-3">
-                              <h4 className="font-medium">Map CSV Columns to Fields</h4>
-                              <div className="grid gap-3 sm:grid-cols-1 max-w-full">
-                                {csvData[0]?.map((header, index) => (
-                                  <div key={index} className="space-y-2 min-w-0 max-w-full">
-                                    <Label className="truncate block text-sm" title={`CSV Column: "${header}"`}>
-                                      CSV: "{header.length > 25 ? header.substring(0, 25) + '...' : header}"
-                                    </Label>
-                                    <Select value={columnMapping[header] || "skip"} onValueChange={(value) => handleColumnMapping(header, value)}>
-                                      <SelectTrigger className="w-full max-w-full">
-                                        <SelectValue placeholder="Select field type" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="skip">Skip this column</SelectItem>
-                                        <SelectItem value="name">Name *</SelectItem>
-                                        <SelectItem value="email">Email *</SelectItem>
-                                        <SelectItem value="phone">Phone</SelectItem>
-                                        <SelectItem value="company">Company</SelectItem>
-                                        <SelectItem value="title">Title</SelectItem>
-                                        <SelectItem value="location">Location</SelectItem>
-                                        <SelectItem value="linkedin">LinkedIn</SelectItem>
-                                        <SelectItem value="notes">Notes</SelectItem>
-                                      </SelectContent>
-                                    </Select>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-
-                            <div className="space-y-2">
-                              <Label>CSV Preview (First 5 rows)</Label>
-                              <div className="w-full overflow-x-auto border rounded-md">
-                                <Table className="table-fixed w-full min-w-[500px]">
-                                  <TableHeader>
-                                    <TableRow>
-                                      {csvData[0]?.slice(0, 4).map((header, index) => (
-                                        <TableHead key={index} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={header}>
-                                          {header.length > 12 ? header.substring(0, 12) + '...' : header}
-                                        </TableHead>
-                                      ))}
-                                      {csvData[0]?.length > 4 && (
-                                        <TableHead className="w-16 text-xs text-gray-400">+{csvData[0].length - 4} more</TableHead>
-                                      )}
-                                    </TableRow>
-                                  </TableHeader>
-                                  <TableBody>
-                                    {csvData.slice(1, 6).map((row, rowIndex) => (
-                                      <TableRow key={rowIndex}>
-                                        {row.slice(0, 4).map((cell, cellIndex) => (
-                                          <TableCell key={cellIndex} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={cell}>
-                                            {cell.length > 15 ? cell.substring(0, 15) + '...' : cell}
-                                          </TableCell>
-                                        ))}
-                                        {row.length > 4 && (
-                                          <TableCell className="w-16 text-xs text-gray-400">...</TableCell>
-                                        )}
-                                      </TableRow>
-                                    ))}
-                                  </TableBody>
-                                </Table>
-                              </div>
-                              {csvData[0]?.length > 4 && (
-                                <div className="text-xs text-gray-500">
-                                  Showing first 4 columns. All {csvData[0].length} columns will be processed.
-                                </div>
+                  <div className="space-y-4 max-w-full overflow-hidden">
+                    {uploadStep === 1 && (
+                      <div className="space-y-4">
+                        <div className="text-sm text-gray-600">
+                          Upload a CSV file with your leads. Make sure it includes Name and Email columns.
+                        </div>
+                        <div
+                          {...getRootProps()}
+                          className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors max-w-full ${
+                            isDragActive
+                              ? "border-blue-400 bg-blue-50"
+                              : "border-gray-300 hover:border-gray-400"
+                          }`}
+                        >
+                          <input {...getInputProps()} />
+                          <div className="space-y-2">
+                            <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                            <div className="text-gray-500">
+                              {isDragActive ? (
+                                "Drop the CSV file here..."
+                              ) : (
+                                "Drag & drop a CSV file here, or click to browse"
                               )}
                             </div>
-                          </div>
-                        )}
-
-                        {uploadStep === 3 && (
-                          <div className="space-y-4 text-center">
-                            <Loader2 className="h-12 w-12 animate-spin mx-auto text-blue-600" />
-                            <div className="space-y-2">
-                              <h3 className="text-lg font-medium">Processing Leads...</h3>
-                              <p className="text-gray-600">Validating and uploading your lead data</p>
-                              <div className="w-full bg-gray-200 rounded-full h-2 max-w-xs mx-auto">
-                                <div 
-                                  className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                                  style={{ width: `${uploadProgress}%` }}
-                                ></div>
-                              </div>
-                              <p className="text-sm text-gray-500">{Math.round(uploadProgress)}% complete</p>
-                            </div>
-                          </div>
-                        )}
-
-                        {uploadStep === 4 && uploadResults && (
-                          <div className="space-y-4">
-                            <div className="text-center">
-                              <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4" />
-                              <h3 className="text-lg font-medium text-green-900">Upload Complete!</h3>
-                            </div>
-
-                            <div className="grid gap-4 md:grid-cols-3">
-                              <div className="text-center p-4 bg-blue-50 rounded-lg">
-                                <div className="text-2xl font-bold text-blue-600">{uploadResults.total}</div>
-                                <div className="text-sm text-gray-600">Total Rows</div>
-                              </div>
-                              <div className="text-center p-4 bg-green-50 rounded-lg">
-                                <div className="text-2xl font-bold text-green-600">{uploadResults.valid}</div>
-                                <div className="text-sm text-gray-600">Valid Leads</div>
-                              </div>
-                              <div className="text-center p-4 bg-red-50 rounded-lg">
-                                <div className="text-2xl font-bold text-red-600">{uploadResults.invalid}</div>
-                                <div className="text-sm text-gray-600">Invalid Rows</div>
-                              </div>
-                            </div>
-
-                            {uploadResults.issues.length > 0 && (
-                              <div className="space-y-2">
-                                <Label className="flex items-center space-x-2">
-                                  <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                                  <span>Issues Found</span>
-                                </Label>
-                                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 max-h-32 overflow-y-auto">
-                                  <ul className="text-sm text-yellow-800 space-y-1">
-                                    {uploadResults.issues.slice(0, 5).map((issue, index) => (
-                                      <li key={index}>• {issue}</li>
-                                    ))}
-                                    {uploadResults.issues.length > 5 && (
-                                      <li className="text-yellow-600">... and {uploadResults.issues.length - 5} more issues</li>
-                                    )}
-                                  </ul>
-                                </div>
+                            {uploadedFile && (
+                              <div className="text-sm text-green-600 font-medium">
+                                Selected: {uploadedFile.name}
                               </div>
                             )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-                            <div className="space-y-2">
-                              <Label>Download Files</Label>
-                              <div className="flex space-x-2">
-                                {uploadResults.originalFileUrl && (
-                                  <Button variant="outline" size="sm" asChild>
-                                    <a href={uploadResults.originalFileUrl} download>
-                                      <Download className="h-4 w-4 mr-1" />
-                                      Original CSV
-                                    </a>
-                                  </Button>
-                                )}
-                                {uploadResults.processedFileUrl && (
-                                  <Button variant="outline" size="sm" asChild>
-                                    <a href={uploadResults.processedFileUrl} download>
-                                      <Download className="h-4 w-4 mr-1" />
-                                      Processed Leads
-                                    </a>
-                                  </Button>
-                                )}
+                    {uploadStep === 2 && csvData.length > 0 && (
+                      <div className="space-y-4 max-w-full">
+                        <div className="space-y-2">
+                          <h4 className="font-medium">CSV Requirements</h4>
+                          <div className="text-sm text-gray-600 space-y-1">
+                            <div>• <strong>Required:</strong> Name, Email</div>
+                            <div>• <strong>Optional:</strong> Phone, Company, Title, Location, LinkedIn, Notes</div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-3">
+                          <h4 className="font-medium">Map CSV Columns to Fields</h4>
+                          <div className="grid gap-3 sm:grid-cols-1 max-w-full">
+                            {csvData[0]?.map((header, index) => (
+                              <div key={index} className="space-y-2 min-w-0 max-w-full">
+                                <Label className="truncate block text-sm" title={`CSV Column: "${header}"`}>
+                                  CSV: "{header.length > 25 ? header.substring(0, 25) + '...' : header}"
+                                </Label>
+                                <Select value={columnMapping[header] || "skip"} onValueChange={(value) => handleColumnMapping(header, value)}>
+                                  <SelectTrigger className="w-full max-w-full">
+                                    <SelectValue placeholder="Select field type" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="skip">Skip this column</SelectItem>
+                                    <SelectItem value="name">Name *</SelectItem>
+                                    <SelectItem value="email">Email *</SelectItem>
+                                    <SelectItem value="phone">Phone</SelectItem>
+                                    <SelectItem value="company">Company</SelectItem>
+                                    <SelectItem value="title">Title</SelectItem>
+                                    <SelectItem value="location">Location</SelectItem>
+                                    <SelectItem value="linkedin">LinkedIn</SelectItem>
+                                    <SelectItem value="notes">Notes</SelectItem>
+                                  </SelectContent>
+                                </Select>
                               </div>
-                            </div>
+                            ))}
+                          </div>
+                        </div>
 
-                            <div className="flex justify-center">
-                              <Button onClick={resetUploadDialog} variant="outline">
-                                Upload Another File
-                              </Button>
+                        <div className="space-y-2">
+                          <Label>CSV Preview (First 5 rows)</Label>
+                          <div className="w-full overflow-x-auto border rounded-md">
+                            <Table className="table-fixed w-full min-w-[500px]">
+                              <TableHeader>
+                                <TableRow>
+                                  {csvData[0]?.slice(0, 4).map((header, index) => (
+                                    <TableHead key={index} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={header}>
+                                      {header.length > 12 ? header.substring(0, 12) + '...' : header}
+                                    </TableHead>
+                                  ))}
+                                  {csvData[0]?.length > 4 && (
+                                    <TableHead className="w-16 text-xs text-gray-400">+{csvData[0].length - 4} more</TableHead>
+                                  )}
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {csvData.slice(1, 6).map((row, rowIndex) => (
+                                  <TableRow key={rowIndex}>
+                                    {row.slice(0, 4).map((cell, cellIndex) => (
+                                      <TableCell key={cellIndex} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={cell}>
+                                        {cell.length > 15 ? cell.substring(0, 15) + '...' : cell}
+                                      </TableCell>
+                                    ))}
+                                    {row.length > 4 && (
+                                      <TableCell className="w-16 text-xs text-gray-400">...</TableCell>
+                                    )}
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
+                          {csvData[0]?.length > 4 && (
+                            <div className="text-xs text-gray-500">
+                              Showing first 4 columns. All {csvData[0].length} columns will be processed.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {uploadStep === 3 && (
+                      <div className="space-y-4 text-center">
+                        <Loader2 className="h-12 w-12 animate-spin mx-auto text-blue-600" />
+                        <div className="space-y-2">
+                          <h3 className="text-lg font-medium">Processing Leads...</h3>
+                          <p className="text-gray-600">Validating and uploading your lead data</p>
+                          <div className="w-full bg-gray-200 rounded-full h-2 max-w-xs mx-auto">
+                            <div 
+                              className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                              style={{ width: `${uploadProgress}%` }}
+                            ></div>
+                          </div>
+                          <p className="text-sm text-gray-500">{Math.round(uploadProgress)}% complete</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {uploadStep === 4 && uploadResults && (
+                      <div className="space-y-4">
+                        <div className="text-center">
+                          <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4" />
+                          <h3 className="text-lg font-medium text-green-900">Upload Complete!</h3>
+                        </div>
+
+                        <div className="grid gap-4 md:grid-cols-3">
+                          <div className="text-center p-4 bg-blue-50 rounded-lg">
+                            <div className="text-2xl font-bold text-blue-600">{uploadResults.total}</div>
+                            <div className="text-sm text-gray-600">Total Rows</div>
+                          </div>
+                          <div className="text-center p-4 bg-green-50 rounded-lg">
+                            <div className="text-2xl font-bold text-green-600">{uploadResults.valid}</div>
+                            <div className="text-sm text-gray-600">Valid Leads</div>
+                          </div>
+                          <div className="text-center p-4 bg-red-50 rounded-lg">
+                            <div className="text-2xl font-bold text-red-600">{uploadResults.invalid}</div>
+                            <div className="text-sm text-gray-600">Invalid Rows</div>
+                          </div>
+                        </div>
+
+                        {uploadResults.issues.length > 0 && (
+                          <div className="space-y-2">
+                            <Label className="flex items-center space-x-2">
+                              <AlertTriangle className="h-4 w-4 text-yellow-600" />
+                              <span>Issues Found</span>
+                            </Label>
+                            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 max-h-32 overflow-y-auto">
+                              <ul className="text-sm text-yellow-800 space-y-1">
+                                {uploadResults.issues.slice(0, 5).map((issue, index) => (
+                                  <li key={index}>• {issue}</li>
+                                ))}
+                                {uploadResults.issues.length > 5 && (
+                                  <li className="text-yellow-600">... and {uploadResults.issues.length - 5} more issues</li>
+                                )}
+                              </ul>
                             </div>
                           </div>
                         )}
+
+                        <div className="space-y-2">
+                          <Label>Download Files</Label>
+                          <div className="flex space-x-2">
+                            {uploadResults.originalFileUrl && (
+                              <Button variant="outline" size="sm" asChild>
+                                <a href={uploadResults.originalFileUrl} download>
+                                  <Download className="h-4 w-4 mr-1" />
+                                  Original CSV
+                                </a>
+                              </Button>
+                            )}
+                            {uploadResults.processedFileUrl && (
+                              <Button variant="outline" size="sm" asChild>
+                                <a href={uploadResults.processedFileUrl} download>
+                                  <Download className="h-4 w-4 mr-1" />
+                                  Processed Leads
+                                </a>
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex justify-center">
+                          <Button onClick={resetUploadDialog} variant="outline">
+                            Upload Another File
+                          </Button>
+                        </div>
                       </div>
-                    </TabsContent>
-                  </Tabs>
+                    )}
+                  </div>
                 </div>
 
                 <Separator />
