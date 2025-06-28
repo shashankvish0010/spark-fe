@@ -568,9 +568,6 @@ export default function CampaignsPage() {
                   <div className="space-y-4 max-w-full overflow-hidden">
                     {uploadStep === 1 && (
                       <div className="space-y-4">
-                        <div className="text-sm text-gray-600">
-                          Upload a CSV file with your leads. Make sure it includes Name and Email columns.
-                        </div>
                         <div
                           {...getRootProps()}
                           className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors max-w-full ${
@@ -600,82 +597,160 @@ export default function CampaignsPage() {
                     )}
 
                     {uploadStep === 2 && csvData.length > 0 && (
-                      <div className="space-y-4 max-w-full">
-                        <div className="space-y-2">
-                          <h4 className="font-medium">CSV Requirements</h4>
-                          <div className="text-sm text-gray-600 space-y-1">
-                            <div>• <strong>Required:</strong> Name, Email</div>
-                            <div>• <strong>Optional:</strong> Phone, Company, Title, Location, LinkedIn, Notes</div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-3">
-                          <h4 className="font-medium">Map CSV Columns to Fields</h4>
-                          <div className="grid gap-3 sm:grid-cols-1 max-w-full">
-                            {csvData[0]?.map((header, index) => (
-                              <div key={index} className="space-y-2 min-w-0 max-w-full">
-                                <Label className="truncate block text-sm" title={`CSV Column: "${header}"`}>
-                                  CSV: "{header.length > 25 ? header.substring(0, 25) + '...' : header}"
-                                </Label>
-                                <Select value={columnMapping[header] || "skip"} onValueChange={(value) => handleColumnMapping(header, value)}>
-                                  <SelectTrigger className="w-full max-w-full">
-                                    <SelectValue placeholder="Select field type" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="skip">Skip this column</SelectItem>
-                                    <SelectItem value="name">Name *</SelectItem>
-                                    <SelectItem value="email">Email *</SelectItem>
-                                    <SelectItem value="phone">Phone</SelectItem>
-                                    <SelectItem value="company">Company</SelectItem>
-                                    <SelectItem value="title">Title</SelectItem>
-                                    <SelectItem value="location">Location</SelectItem>
-                                    <SelectItem value="linkedin">LinkedIn</SelectItem>
-                                    <SelectItem value="notes">Notes</SelectItem>
-                                  </SelectContent>
-                                </Select>
+                      <div className="space-y-6 max-w-full">
+                        <Card>
+                          <CardHeader>
+                            <CardTitle className="text-lg">Field Mapping</CardTitle>
+                            <CardDescription>
+                              Map your required fields to the corresponding columns in your CSV file.
+                            </CardDescription>
+                          </CardHeader>
+                          <CardContent className="space-y-4">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                              {/* Required Fields */}
+                              <div className="space-y-3">
+                                <h4 className="font-medium text-sm text-red-600">Required Fields</h4>
+                                <div className="space-y-3">
+                                  <div className="space-y-2">
+                                    <Label className="text-sm font-medium">Name *</Label>
+                                    <Select 
+                                      value={Object.entries(columnMapping).find(([_, value]) => value === 'name')?.[0] || ""}
+                                      onValueChange={(csvColumn) => {
+                                        // Clear previous mapping for this field
+                                        const newMapping = { ...columnMapping }
+                                        Object.keys(newMapping).forEach(key => {
+                                          if (newMapping[key] === 'name') delete newMapping[key]
+                                        })
+                                        if (csvColumn) newMapping[csvColumn] = 'name'
+                                        setColumnMapping(newMapping)
+                                      }}
+                                    >
+                                      <SelectTrigger className="w-full">
+                                        <SelectValue placeholder="Select CSV column" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="">-- Skip --</SelectItem>
+                                        {csvData[0]?.map((header, index) => (
+                                          <SelectItem key={index} value={header}>
+                                            {header}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                  
+                                  <div className="space-y-2">
+                                    <Label className="text-sm font-medium">Email *</Label>
+                                    <Select 
+                                      value={Object.entries(columnMapping).find(([_, value]) => value === 'email')?.[0] || ""}
+                                      onValueChange={(csvColumn) => {
+                                        const newMapping = { ...columnMapping }
+                                        Object.keys(newMapping).forEach(key => {
+                                          if (newMapping[key] === 'email') delete newMapping[key]
+                                        })
+                                        if (csvColumn) newMapping[csvColumn] = 'email'
+                                        setColumnMapping(newMapping)
+                                      }}
+                                    >
+                                      <SelectTrigger className="w-full">
+                                        <SelectValue placeholder="Select CSV column" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="">-- Skip --</SelectItem>
+                                        {csvData[0]?.map((header, index) => (
+                                          <SelectItem key={index} value={header}>
+                                            {header}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                </div>
                               </div>
-                            ))}
-                          </div>
-                        </div>
 
-                        <div className="space-y-2">
-                          <Label>CSV Preview (First 5 rows)</Label>
-                          <div className="w-full overflow-x-auto border rounded-md">
-                            <Table className="table-fixed w-full min-w-[500px]">
-                              <TableHeader>
-                                <TableRow>
-                                  {csvData[0]?.slice(0, 4).map((header, index) => (
-                                    <TableHead key={index} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={header}>
-                                      {header.length > 12 ? header.substring(0, 12) + '...' : header}
-                                    </TableHead>
+                              {/* Optional Fields */}
+                              <div className="space-y-3">
+                                <h4 className="font-medium text-sm text-gray-600">Optional Fields</h4>
+                                <div className="space-y-3">
+                                  {['phone', 'company', 'title', 'location', 'linkedin', 'notes'].map((field) => (
+                                    <div key={field} className="space-y-2">
+                                      <Label className="text-sm font-medium capitalize">{field}</Label>
+                                      <Select 
+                                        value={Object.entries(columnMapping).find(([_, value]) => value === field)?.[0] || ""}
+                                        onValueChange={(csvColumn) => {
+                                          const newMapping = { ...columnMapping }
+                                          Object.keys(newMapping).forEach(key => {
+                                            if (newMapping[key] === field) delete newMapping[key]
+                                          })
+                                          if (csvColumn) newMapping[csvColumn] = field
+                                          setColumnMapping(newMapping)
+                                        }}
+                                      >
+                                        <SelectTrigger className="w-full">
+                                          <SelectValue placeholder="Select CSV column" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="">-- Skip --</SelectItem>
+                                          {csvData[0]?.map((header, index) => (
+                                            <SelectItem key={index} value={header}>
+                                              {header}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
                                   ))}
-                                  {csvData[0]?.length > 4 && (
-                                    <TableHead className="w-16 text-xs text-gray-400">+{csvData[0].length - 4} more</TableHead>
-                                  )}
-                                </TableRow>
-                              </TableHeader>
-                              <TableBody>
-                                {csvData.slice(1, 6).map((row, rowIndex) => (
-                                  <TableRow key={rowIndex}>
-                                    {row.slice(0, 4).map((cell, cellIndex) => (
-                                      <TableCell key={cellIndex} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={cell}>
-                                        {cell.length > 15 ? cell.substring(0, 15) + '...' : cell}
-                                      </TableCell>
+                                </div>
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+
+                        <Card>
+                          <CardHeader>
+                            <CardTitle className="text-lg">CSV Preview</CardTitle>
+                            <CardDescription>
+                              Preview of your CSV data (showing first 5 rows)
+                            </CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="w-full overflow-x-auto border rounded-md">
+                              <Table className="table-fixed w-full min-w-[500px]">
+                                <TableHeader>
+                                  <TableRow>
+                                    {csvData[0]?.slice(0, 4).map((header, index) => (
+                                      <TableHead key={index} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={header}>
+                                        {header.length > 12 ? header.substring(0, 12) + '...' : header}
+                                      </TableHead>
                                     ))}
-                                    {row.length > 4 && (
-                                      <TableCell className="w-16 text-xs text-gray-400">...</TableCell>
+                                    {csvData[0]?.length > 4 && (
+                                      <TableHead className="w-16 text-xs text-gray-400">+{csvData[0].length - 4} more</TableHead>
                                     )}
                                   </TableRow>
-                                ))}
-                              </TableBody>
-                            </Table>
-                          </div>
-                          {csvData[0]?.length > 4 && (
-                            <div className="text-xs text-gray-500">
-                              Showing first 4 columns. All {csvData[0].length} columns will be processed.
+                                </TableHeader>
+                                <TableBody>
+                                  {csvData.slice(1, 6).map((row, rowIndex) => (
+                                    <TableRow key={rowIndex}>
+                                      {row.slice(0, 4).map((cell, cellIndex) => (
+                                        <TableCell key={cellIndex} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={cell}>
+                                          {cell.length > 15 ? cell.substring(0, 15) + '...' : cell}
+                                        </TableCell>
+                                      ))}
+                                      {row.length > 4 && (
+                                        <TableCell className="w-16 text-xs text-gray-400">...</TableCell>
+                                      )}
+                                    </TableRow>
+                                  ))}
+                                </TableBody>
+                              </Table>
                             </div>
-                          )}
-                        </div>
+                            {csvData[0]?.length > 4 && (
+                              <div className="text-xs text-gray-500 mt-2">
+                                Showing first 4 columns. All {csvData[0].length} columns will be processed.
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
                       </div>
                     )}
 
