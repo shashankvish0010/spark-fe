@@ -8,7 +8,9 @@ import {
   CampaignStatus
 } from '@/types/campaign';
 
-const API_URL = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1`;
+// Construct API URL without duplication
+const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+const API_URL = baseUrl.endsWith('/api/v1') ? baseUrl : `${baseUrl}/api/v1`;
 
 // Add auth token to all requests
 axios.interceptors.request.use((config) => {
