@@ -40,8 +40,8 @@ import {
   Square,
 } from "lucide-react"
 import Link from "next/link"
-import { useCampaign, useUpdateCampaign, useDeleteCampaign, useUpdateCampaignStatus } from "@/hooks/useCampaigns"
-import { UpdateCampaignRequest, CampaignChannel, CampaignStatus } from "@/types/campaign"
+import { useCampaign, useUpdateCampaign, useDeleteCampaign, useUpdateCampaignStatus } from "@/src/features/campaigns"
+import { UpdateCampaignRequest, CampaignChannel, CampaignStatus } from "@/src/features/campaigns"
 import { toast } from "sonner"
 import { Slider } from "@/components/ui/slider"
 import ChatbotSimulator from "@/components/ChatbotSimulator"
@@ -77,7 +77,7 @@ export default function EditCampaignPage({ params }: { params: { id: string } })
     },
   })
 
-  const campaign = campaignResponse?.data
+  const campaign = campaignResponse
 
   // Populate form when campaign data loads
   useEffect(() => {

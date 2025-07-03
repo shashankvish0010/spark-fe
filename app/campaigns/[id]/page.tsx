@@ -453,11 +453,17 @@ export default function CampaignDetailPage({ params }: { params: { id: string } 
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="skip">Skip this field</SelectItem>
-                                {csvData[0]?.map((header, index) => (
-                                  <SelectItem key={index} value={header}>
-                                    {header}
-                                  </SelectItem>
-                                ))}
+                                {csvData[0]?.map((header, index) => {
+                                  // Skip empty headers or provide fallback
+                                  if (!header || header.trim() === '') {
+                                    return null;
+                                  }
+                                  return (
+                                    <SelectItem key={index} value={header}>
+                                      {header}
+                                    </SelectItem>
+                                  );
+                                }).filter(Boolean)}
                               </SelectContent>
                             </Select>
                           </div>

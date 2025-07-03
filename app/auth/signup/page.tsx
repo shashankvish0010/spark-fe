@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { signupSchema, type SignupFormData } from "@/src/schemas/auth"
-import { useSignup } from "@/src/hooks/useAuth"
+import { useSignup } from "@/src/features/auth"
 
 export default function SignupPage() {
   const router = useRouter()
