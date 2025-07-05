@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Upload, AlertCircle, CheckCircle, ArrowRight } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import Link from "next/link"
-import { useUploadCSV, useUploadProcessedCSV, parseCSV, processCSVData } from "@/src/hooks/useFileUpload"
+import { useUploadCSV, useUploadProcessedCSV, parseCSV, processCSVData } from "@/src/features/uploads"
 
 export default function UploadLeadsPage() {
   const [file, setFile] = useState<File | null>(null)
@@ -202,11 +202,17 @@ export default function UploadLeadsPage() {
                         <SelectValue placeholder="Select column" />
                       </SelectTrigger>
                       <SelectContent>
-                        {csvData[0]?.map((header, index) => (
-                          <SelectItem key={index} value={header}>
-                            {header}
-                          </SelectItem>
-                        ))}
+                        {csvData[0]?.map((header, index) => {
+                          // Skip empty headers or provide fallback
+                          if (!header || header.trim() === '') {
+                            return null;
+                          }
+                          return (
+                            <SelectItem key={index} value={header}>
+                              {header}
+                            </SelectItem>
+                          );
+                        }).filter(Boolean)}
                       </SelectContent>
                     </Select>
                   </div>

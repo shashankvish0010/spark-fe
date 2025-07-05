@@ -45,8 +45,16 @@ import {
 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import Link from "next/link"
-import { useCampaigns, useCreateCampaign, useUpdateCampaignStatus, useDeleteCampaign } from "@/hooks/useCampaigns"
-import { CreateCampaignRequest, CampaignChannel, CampaignStatus } from "@/types/campaign"
+import { 
+  useCampaigns, 
+  useCreateCampaign, 
+  useUpdateCampaignStatus, 
+  useDeleteCampaign,
+  CreateCampaignRequest,
+  CampaignChannel,
+  CampaignStatus,
+  Campaign
+} from "@/features/campaigns"
 import { useDropzone } from "react-dropzone"
 import { Table, TableHeader, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table"
 
@@ -96,6 +104,7 @@ export default function CampaignsPage() {
     dailyLimit: 50,
     timeZone: "est",
     sendingWindow: "business-hours",
+    startDate: new Date().toISOString().split('T')[0],
     advancedSettings: {
       autoStopOnReply: true,
       channelSpacing: true,
@@ -113,7 +122,7 @@ export default function CampaignsPage() {
   const updateStatusMutation = useUpdateCampaignStatus()
   const deleteCampaignMutation = useDeleteCampaign()
 
-  const campaigns = campaignsData?.data || []
+  const campaigns = campaignsData || []
 
   // Handle client-side mounting
   useEffect(() => {
@@ -185,6 +194,7 @@ export default function CampaignsPage() {
           dailyLimit: 50,
           timeZone: "est",
           sendingWindow: "business-hours",
+          startDate: new Date().toISOString().split('T')[0],
           advancedSettings: {
             autoStopOnReply: true,
             channelSpacing: true,
@@ -644,11 +654,16 @@ export default function CampaignsPage() {
                                       </SelectTrigger>
                                       <SelectContent>
                                         <SelectItem value="skip">-- Skip --</SelectItem>
-                                        {csvData[0]?.map((header, index) => (
-                                          <SelectItem key={index} value={header}>
-                                            {header}
-                                          </SelectItem>
-                                        ))}
+                                        {csvData[0]?.map((header, index) => {
+                                          if (!header || header.trim() === '') {
+                                            return null;
+                                          }
+                                          return (
+                                            <SelectItem key={index} value={header}>
+                                              {header}
+                                            </SelectItem>
+                                          );
+                                        }).filter(Boolean)}
                                       </SelectContent>
                                     </Select>
                                   </div>
@@ -671,11 +686,16 @@ export default function CampaignsPage() {
                                       </SelectTrigger>
                                       <SelectContent>
                                         <SelectItem value="skip">-- Skip --</SelectItem>
-                                        {csvData[0]?.map((header, index) => (
-                                          <SelectItem key={index} value={header}>
-                                            {header}
-                                          </SelectItem>
-                                        ))}
+                                        {csvData[0]?.map((header, index) => {
+                                          if (!header || header.trim() === '') {
+                                            return null;
+                                          }
+                                          return (
+                                            <SelectItem key={index} value={header}>
+                                              {header}
+                                            </SelectItem>
+                                          );
+                                        }).filter(Boolean)}
                                       </SelectContent>
                                     </Select>
                                   </div>
@@ -705,11 +725,16 @@ export default function CampaignsPage() {
                                         </SelectTrigger>
                                         <SelectContent>
                                           <SelectItem value="skip">-- Skip --</SelectItem>
-                                          {csvData[0]?.map((header, index) => (
-                                            <SelectItem key={index} value={header}>
-                                              {header}
-                                            </SelectItem>
-                                          ))}
+                                          {csvData[0]?.map((header, index) => {
+                                            if (!header || header.trim() === '') {
+                                              return null;
+                                            }
+                                            return (
+                                              <SelectItem key={index} value={header}>
+                                                {header}
+                                              </SelectItem>
+                                            );
+                                          }).filter(Boolean)}
                                         </SelectContent>
                                       </Select>
                                     </div>
@@ -1081,17 +1106,17 @@ export default function CampaignsPage() {
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {campaigns.map((campaign) => (
+          {campaigns.map((campaign: Campaign) => (
             <Card key={campaign.id} className="overflow-hidden">
-              <CardHeader className="pb-3">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <CardTitle>{campaign.name}</CardTitle>
-                    <CardDescription className="mt-1">{campaign.description}</CardDescription>
+              <CardHeader className="pb-4">
+                <div className="flex justify-between items-start gap-4">
+                  <div className="flex-1 min-w-0">
+                    <CardTitle className="truncate">{campaign.name}</CardTitle>
+                    <CardDescription className="mt-2 line-clamp-2">{campaign.description}</CardDescription>
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
+                      <Button variant="ghost" size="icon" className="shrink-0">
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -1105,7 +1130,7 @@ export default function CampaignsPage() {
                   </DropdownMenu>
                 </div>
               </CardHeader>
-              <CardContent className="pb-3">
+              <CardContent className="pb-4">
                 <div className="flex flex-wrap gap-2 mb-4">
                   <Badge
                     variant={
@@ -1114,11 +1139,11 @@ export default function CampaignsPage() {
                   >
                     {campaign.status === "running" ? "Running" : campaign.status === "paused" ? "Paused" : "Draft"}
                   </Badge>
-                  {campaign.channels.map((channel) => (
+                  {campaign.channels.map((channel: string) => (
                     <Badge
                       key={channel}
                       variant="outline"
-                      className={`flex items-center gap-1 ${getChannelColor(channel)}`}
+                      className={`flex items-center gap-1.5 ${getChannelColor(channel)}`}
                     >
                       {getChannelIcon(channel)}
                       <span>{channel.toUpperCase()}</span>
@@ -1126,14 +1151,14 @@ export default function CampaignsPage() {
                   ))}
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between text-sm">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <Users className="h-4 w-4 text-gray-500" />
                       <span>{campaign.leadsCount} leads</span>
                     </div>
                     {campaign.startDate && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <Calendar className="h-4 w-4 text-gray-500" />
                         <span>{new Date(campaign.startDate).toLocaleDateString()}</span>
                       </div>
@@ -1141,7 +1166,7 @@ export default function CampaignsPage() {
                   </div>
 
                   {campaign.sequencerId && (
-                    <div className="flex items-center gap-1.5 text-sm">
+                    <div className="flex items-center gap-2 text-sm">
                       <Workflow className="h-4 w-4 text-emerald-500" />
                       <span className="text-emerald-600">
                         {sequencerOptions.find(s => s.id === campaign.sequencerId)?.name || 'Custom Sequencer'}
@@ -1150,14 +1175,14 @@ export default function CampaignsPage() {
                   )}
 
                   {campaign.status !== "draft" && (
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                       <div className="flex justify-between text-sm">
                         <span>Progress</span>
                         <span>{campaign.progress}%</span>
                       </div>
                       <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-emerald-600 rounded-full"
+                          className="h-full bg-emerald-600 rounded-full transition-all duration-300"
                           style={{ width: `${campaign.progress}%` }}
                         ></div>
                       </div>
@@ -1165,40 +1190,42 @@ export default function CampaignsPage() {
                   )}
                 </div>
               </CardContent>
-              <CardFooter className="pt-0 space-y-2">
-                <Button variant="outline" className="w-full" asChild>
-                  <Link href={`/campaigns/${campaign.id}/dashboard`}>View Campaign Dashboard</Link>
-                </Button>
-                {campaign.status === "running" ? (
-                  <Button 
-                    variant="outline" 
-                    className="w-full"
-                    onClick={() => handleStatusChange(campaign.id, CampaignStatus.PAUSED)}
-                    disabled={updateStatusMutation.isPending}
-                  >
-                    <Pause className="mr-2 h-4 w-4" />
-                    Pause Campaign
+              <CardFooter className="pt-4 pb-6">
+                <div className="flex flex-col gap-3 w-full">
+                  <Button variant="outline" className="w-full" asChild>
+                    <Link href={`/campaigns/${campaign.id}/dashboard`}>View Campaign Dashboard</Link>
                   </Button>
-                ) : campaign.status === "paused" ? (
-                  <Button 
-                    variant="outline" 
-                    className="w-full"
-                    onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-                    disabled={updateStatusMutation.isPending}
-                  >
-                    <Play className="mr-2 h-4 w-4" />
-                    Resume Campaign
-                  </Button>
-                ) : (
-                  <Button 
-                    className="w-full"
-                    onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-                    disabled={updateStatusMutation.isPending}
-                  >
-                    <Play className="mr-2 h-4 w-4" />
-                    Launch Campaign
-                  </Button>
-                )}
+                  {campaign.status === "running" ? (
+                    <Button 
+                      variant="outline" 
+                      className="w-full"
+                      onClick={() => handleStatusChange(campaign.id, CampaignStatus.PAUSED)}
+                      disabled={updateStatusMutation.isPending}
+                    >
+                      <Pause className="mr-2 h-4 w-4" />
+                      Pause Campaign
+                    </Button>
+                  ) : campaign.status === "paused" ? (
+                    <Button 
+                      variant="outline" 
+                      className="w-full"
+                      onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
+                      disabled={updateStatusMutation.isPending}
+                    >
+                      <Play className="mr-2 h-4 w-4" />
+                      Resume Campaign
+                    </Button>
+                  ) : (
+                    <Button 
+                      className="w-full"
+                      onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
+                      disabled={updateStatusMutation.isPending}
+                    >
+                      <Play className="mr-2 h-4 w-4" />
+                      Launch Campaign
+                    </Button>
+                  )}
+                </div>
               </CardFooter>
             </Card>
           ))}

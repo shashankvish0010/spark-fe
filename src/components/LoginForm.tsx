@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLogin } from '../hooks/useAuth';
+import { useLogin } from '@/features/auth/hooks';
 
 export const LoginForm: React.FC = () => {
   const [email, setEmail] = useState('');

@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useLogout } from "@/src/hooks/useAuth"
+import { useLogout } from "@/src/features/auth"
 import { getUser } from "@/src/utils/auth"
 
 export function Navbar() {
@@ -58,7 +58,7 @@ export function Navbar() {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-red-600 focus:text-red-600"
-                onClick={() => logout()}
+                onClick={() => logout.mutate()}
               >
                 Logout
               </DropdownMenuItem>

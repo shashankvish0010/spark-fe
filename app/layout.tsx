@@ -1,7 +1,6 @@
 "use client"
 
 import { Inter } from "next/font/google"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { Toaster } from "sonner"
@@ -10,13 +9,13 @@ import { AuthCheck } from "@/src/components/auth/AuthCheck"
 import Sidebar from "@/components/sidebar"
 import Header from "@/components/header"
 import { ThemeProvider } from "@/components/theme-provider"
+import { QueryProvider } from "@/src/lib/query-provider"
 import { cn } from "@/lib/utils"
 import { isAuthenticated } from "@/src/utils/auth"
 
 import "./globals.css"
 
 const inter = Inter({ subsets: ["latin"] })
-const queryClient = new QueryClient()
 
 const publicPaths = ["/auth/login", "/auth/signup"]
 
@@ -44,7 +43,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={cn(inter.className, "min-h-screen bg-background")}>
-        <QueryClientProvider client={queryClient}>
+        <QueryProvider>
           <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
             <AuthCheck>
               {isAuthPage ? (
@@ -65,7 +64,7 @@ export default function RootLayout({
             </AuthCheck>
           </ThemeProvider>
           <Toaster />
-        </QueryClientProvider>
+        </QueryProvider>
       </body>
     </html>
   )

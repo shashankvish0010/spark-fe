@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { loginSchema, type LoginFormData } from "@/src/schemas/auth"
-import { useLogin } from "@/src/hooks/useAuth"
+import { useLogin } from "@/src/features/auth"
 
 export default function LoginPage() {
   const router = useRouter()
