@@ -52,7 +52,7 @@ export default function LoginPage() {
               {login.isError && (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    {login.error?.message || "Invalid email or password"}
+                    {login.error?.message || "Login failed. Please check your credentials."}
                   </AlertDescription>
                 </Alert>
               )}

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useCallback, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -50,13 +50,27 @@ import {
   useCreateCampaign, 
   useUpdateCampaignStatus, 
   useDeleteCampaign,
+  useSyncCampaignConfig,
   CreateCampaignRequest,
   CampaignChannel,
   CampaignStatus,
-  Campaign
+  Campaign,
+  useSyncCampaignChannels
 } from "@/features/campaigns"
+import { useConnectedAccounts } from "@/features/user-accounts"
 import { useDropzone } from "react-dropzone"
 import { Table, TableHeader, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table"
+import { 
+  useUploadCSV, 
+  useUploadProcessedCSV, 
+  useCSVProcessor,
+  parseCSV,
+  processCSVData,
+  validateCSVFile,
+  type ColumnMapping
+} from "@/features/uploads"
+import { toast } from "sonner"
+import { Pill } from "@/components/ui/pill"
 
 // Mock sequencer options
 const sequencerOptions = [
@@ -66,18 +80,43 @@ const sequencerOptions = [
   { id: "seq_4", name: "SMS + Email Hybrid", description: "Text and email combination" },
 ]
 
+// Extended form data interface for UI state management
+interface CampaignFormData {
+  name: string
+  description: string
+  channels: CampaignChannel[]
+  connectedChannels: { email: boolean; linkedin: boolean; sms: boolean }
+  dailyLimit: number
+  timeZone: string
+  sendingWindow: string
+  startDate: string
+  advancedSettings: {
+    autoStopOnReply: boolean
+    channelSpacing: boolean
+    personalization: boolean
+    trackEngagement: boolean
+  }
+  sequences: Array<{ id: string; name: string; description: string }>
+  uploadResults?: {
+    originalFileUrl?: string
+    processedFileUrl?: string
+    totalLeads: number
+    validLeads: number
+    invalidLeads: number
+  }
+}
+
 export default function CampaignsPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [isMounted, setIsMounted] = useState(false)
   
   const [activeTab, setActiveTab] = useState("all")
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [campaignStep, setCampaignStep] = useState(1)
-  const [connectedChannels, setConnectedChannels] = useState({
-    email: false,
-    linkedin: false,
-    sms: false,
-  })
+  const [isProcessingStep, setIsProcessingStep] = useState(false)
+  const [processingMessage, setProcessingMessage] = useState("")
+  const [createdCampaignId, setCreatedCampaignId] = useState<string | null>(null)
 
   // CSV Upload state
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
@@ -95,8 +134,19 @@ export default function CampaignsPage() {
     processedFileUrl?: string
   } | null>(null)
 
+  // Selected channels state for pills
+  const [selectedChannels, setSelectedChannels] = useState<{
+    email: string[]
+    linkedin: string[]
+    sms: string[]
+  }>({
+    email: [],
+    linkedin: [],
+    sms: []
+  })
+
   // Form state
-  const [formData, setFormData] = useState<CreateCampaignRequest>({
+  const [formData, setFormData] = useState<CampaignFormData>({
     name: "",
     description: "",
     channels: [],
@@ -111,23 +161,402 @@ export default function CampaignsPage() {
       personalization: true,
       trackEngagement: true,
     },
+    sequences: [],
+    uploadResults: undefined,
   })
 
   // API hooks
   const { data: campaignsData, isLoading, error } = useCampaigns({
     status: activeTab === "all" ? undefined : activeTab,
   })
+
+  // Log campaigns data when it changes
+  useEffect(() => {
+    console.log('📤 CAMPAIGNS API: Fetching campaigns with filter:', {
+      status: activeTab === "all" ? undefined : activeTab,
+    })
+    if (campaignsData) {
+      console.log('✅ CAMPAIGNS API: Campaigns data received:', campaignsData)
+    }
+    if (error) {
+      console.error('❌ CAMPAIGNS API: Error loading campaigns:', error)
+    }
+    if (isLoading) {
+      console.log('⏳ CAMPAIGNS API: Loading campaigns...')
+    }
+  }, [campaignsData, error, isLoading, activeTab])
   
+  const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts } = useConnectedAccounts()
   const createCampaignMutation = useCreateCampaign()
+  const syncCampaignConfig = useSyncCampaignConfig()
   const updateStatusMutation = useUpdateCampaignStatus()
   const deleteCampaignMutation = useDeleteCampaign()
+  const syncCampaignChannels = useSyncCampaignChannels()
+  // CSV Upload hooks
+  const uploadCSV = useUploadCSV()
+  const uploadProcessedCSV = useUploadProcessedCSV()
+  const csvProcessor = useCSVProcessor()
 
-  const campaigns = campaignsData || []
+  const campaigns = (campaignsData || []).filter(campaign => {
+    if (!campaign || !campaign.id) {
+      console.warn('Invalid campaign data:', campaign)
+      return false
+    }
+    return true
+  })
 
   // Handle client-side mounting
   useEffect(() => {
+    console.log('🚀 CAMPAIGNS PAGE: Component mounted, initializing...')
     setIsMounted(true)
   }, [])
+
+  // Handle URL parameters for modal reopening
+  useEffect(() => {
+    if (!isMounted) return
+
+    const campaignId = searchParams.get('campaignId')
+    const step = searchParams.get('step')
+
+    if (campaignId && step) {
+      console.log('🔗 URL PARAMS: Detected campaignId and step in URL:', { campaignId, step })
+      
+      // Set the campaign ID and step
+      setCreatedCampaignId(campaignId)
+      setCampaignStep(parseInt(step))
+      
+      // Open the modal
+      setIsCreateDialogOpen(true)
+      
+      // Clear URL parameters
+      router.replace('/campaigns', { scroll: false })
+      
+      console.log('✅ URL PARAMS: Modal reopened to step', step, 'with campaignId', campaignId)
+    }
+  }, [isMounted, searchParams, router])
+
+  // Refetch connected accounts when step 2 is reached
+  useEffect(() => {
+    if (campaignStep === 2 && isCreateDialogOpen) {
+      console.log('📤 STEP 2: Refetching connected accounts...')
+      refetchConnectedAccounts()
+    }
+  }, [campaignStep, isCreateDialogOpen, refetchConnectedAccounts])
+
+  // Initialize connected channels based on fetched data
+  useEffect(() => {
+    if (connectedAccounts && !isLoadingAccounts) {
+      console.log('✅ API RESPONSE: Connected accounts received:', connectedAccounts)
+      console.log('📊 CONNECTED ACCOUNTS: Email accounts:', connectedAccounts.email)
+      console.log('📊 CONNECTED ACCOUNTS: LinkedIn accounts:', connectedAccounts.linkedin)
+      console.log('📊 CONNECTED ACCOUNTS: SMS accounts:', connectedAccounts.sms)
+      
+      setFormData(prev => ({
+        ...prev,
+        connectedChannels: {
+          email: (connectedAccounts.email?.length ?? 0) > 0,
+          linkedin: (connectedAccounts.linkedin?.length ?? 0) > 0,
+          sms: (connectedAccounts.sms?.length ?? 0) > 0,
+        },
+        channels: [
+          ...(connectedAccounts.email?.length ? [CampaignChannel.EMAIL] : []),
+          ...(connectedAccounts.linkedin?.length ? [CampaignChannel.LINKEDIN] : []),
+          ...(connectedAccounts.sms?.length ? [CampaignChannel.SMS] : []),
+        ]
+      }))
+      
+      // Initialize selected channels with all connected accounts
+      setSelectedChannels({
+        email: connectedAccounts.email || [],
+        linkedin: connectedAccounts.linkedin || [],
+        sms: connectedAccounts.sms || []
+      })
+      
+      console.log('💾 CONNECTED ACCOUNTS: Form data and selected channels updated')
+    }
+  }, [connectedAccounts, isLoadingAccounts])
+
+  // Centralized campaign ID validation
+  const validateCampaignId = (): boolean => {
+    if (!createdCampaignId) {
+      console.error('❌ VALIDATION: Campaign ID not found')
+      toast.error('Campaign ID not found. Please start over.')
+      resetCampaignData()
+      return false
+    }
+    return true
+  }
+
+  // Reset only campaign data (not dialog state)
+  const resetCampaignData = () => {
+    console.log('🔄 RESET: Resetting campaign data')
+    setCampaignStep(1)
+    setCreatedCampaignId(null)
+    setIsProcessingStep(false)
+    setProcessingMessage("")
+    
+    // Reset form
+    setFormData({
+      name: "",
+      description: "",
+      channels: [],
+      connectedChannels: { email: false, linkedin: false, sms: false },
+      dailyLimit: 50,
+      timeZone: "est",
+      sendingWindow: "business-hours",
+      startDate: new Date().toISOString().split('T')[0],
+      advancedSettings: {
+        autoStopOnReply: true,
+        channelSpacing: true,
+        personalization: true,
+        trackEngagement: true,
+      },
+      sequences: [],
+      uploadResults: undefined,
+    })
+    
+    // Reset selected channels
+    setSelectedChannels({
+      email: [],
+      linkedin: [],
+      sms: []
+    })
+    
+    // Reset upload state
+    resetUploadDialog()
+    console.log('✅ RESET: Campaign data reset complete')
+  }
+
+  // Reset campaign creation state (including dialog)
+  const resetCampaignCreation = () => {
+    console.log('🔄 RESET: Resetting campaign creation state')
+    setIsCreateDialogOpen(false)
+    resetCampaignData()
+  }
+
+  // Centralized step navigation
+  const goToNextStep = () => {
+    const nextStep = campaignStep + 1
+    console.log(`➡️ NAVIGATION: Moving from step ${campaignStep} to step ${nextStep}`)
+    setCampaignStep(nextStep)
+  }
+
+  const goToPreviousStep = () => {
+    const prevStep = campaignStep - 1
+    console.log(`⬅️ NAVIGATION: Moving from step ${campaignStep} to step ${prevStep}`)
+    setCampaignStep(prevStep)
+  }
+
+  // Enhanced step handlers with better organization
+  const stepHandlers = {
+    // Step 1: Create Campaign
+    step1: async () => {
+      console.log('🚀 STEP 1: Starting campaign creation...')
+      
+      if (!formData.name.trim()) {
+        console.log('❌ STEP 1: Validation failed - no campaign name')
+        toast.error('Please enter a campaign name')
+        return
+      }
+
+      setIsProcessingStep(true)
+      setProcessingMessage("Creating campaign...")
+
+      try {
+        const campaignData: CreateCampaignRequest = {
+          name: formData.name,
+          description: formData.description,
+        }
+
+        console.log('📤 STEP 1: Sending API request to create campaign with data:', campaignData)
+        const response = await createCampaignMutation.mutateAsync(campaignData)
+        console.log('✅ STEP 1: Campaign created successfully')
+        
+        // Handle backend/frontend type mismatch - backend returns 'campaignId', types expect 'id'
+        const responseData = response?.data as any
+        const campaignId = responseData?.campaignId || responseData?.id
+        
+        if (!campaignId) {
+          console.error('❌ STEP 1: Campaign ID not found in response:', response)
+          throw new Error('Campaign ID not received from server')
+        }
+
+        setCreatedCampaignId(campaignId)
+        console.log('💾 STEP 1: Campaign ID saved:', campaignId)
+        
+        toast.success('Campaign created successfully!')
+        goToNextStep()
+      } catch (error) {
+        console.error('❌ STEP 1: Error creating campaign:', error)
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
+        toast.error(`Failed to create campaign: ${errorMessage}`)
+      } finally {
+        setIsProcessingStep(false)
+        setProcessingMessage("")
+        console.log('🏁 STEP 1: Processing completed')
+      }
+    },
+
+    // Step 2: Save Channel Configuration
+    step2: async () => {
+      console.log('🚀 STEP 2: Starting channel configuration...')
+      
+      if (!validateCampaignId()) return
+
+      const hasSelectedChannels = 
+        selectedChannels.email.length > 0 || 
+        selectedChannels.linkedin.length > 0 || 
+        selectedChannels.sms.length > 0
+
+      console.log('📊 STEP 2: Has selected channels:', hasSelectedChannels)
+
+      if (!hasSelectedChannels) {
+        console.log('❌ STEP 2: Validation failed - no channels selected')
+        toast.error('Please select at least one channel account')
+        return
+      }
+
+      setIsProcessingStep(true)
+      setProcessingMessage("Saving channel configuration...")
+
+      try {
+        // Create channels array with enum values
+        const channels: CampaignChannel[] = []
+        if (selectedChannels.email.length > 0) channels.push(CampaignChannel.EMAIL)
+        if (selectedChannels.linkedin.length > 0) channels.push(CampaignChannel.LINKEDIN)
+        if (selectedChannels.sms.length > 0) channels.push(CampaignChannel.SMS)
+
+        const configData = {
+          channels: channels,
+          selectedChannelAccounts: {
+            email: selectedChannels.email,
+            linkedin: selectedChannels.linkedin,
+            sms: selectedChannels.sms,
+          },
+        }
+
+        console.log('📤 STEP 2: Sending API request to sync campaign config with data:', {
+          id: createdCampaignId,
+          data: configData
+        })
+
+        await syncCampaignChannels.mutateAsync({
+          id: createdCampaignId!,
+          data: {
+            emails: configData.selectedChannelAccounts.email,
+            sms: configData.selectedChannelAccounts.sms,
+            linkedinAccounts: configData.selectedChannelAccounts.linkedin,
+          }
+        })
+
+        console.log('✅ STEP 2: Channel configuration saved successfully')
+        
+        toast.success('Channel configuration saved!')
+        goToNextStep()
+      } catch (error) {
+        console.error('❌ STEP 2: Error saving channel configuration:', error)
+        toast.error('Failed to save channel configuration. Please try again.')
+      } finally {
+        setIsProcessingStep(false)
+        setProcessingMessage("")
+        console.log('🏁 STEP 2: Processing completed')
+      }
+    },
+
+    // Step 3: Validate CSV Upload (now optional)
+    step3: () => {
+      console.log('🚀 STEP 3: Starting step 3 validation...')
+      
+      if (!validateCampaignId()) return
+      
+      console.log('✅ STEP 3: Validation passed, moving to step 4')
+      goToNextStep()
+    },
+
+    // Step 4: Save Final Configuration and Launch
+    step4: async (isDraft: boolean = false) => {
+      console.log('🚀 STEP 4: Starting final campaign setup...')
+      console.log('📊 STEP 4: Is draft:', isDraft)
+      
+      if (!validateCampaignId()) return
+
+      setIsProcessingStep(true)
+      setProcessingMessage(isDraft ? "Saving campaign as draft..." : "Launching campaign...")
+
+      try {
+        const channelTypes = []
+        if (selectedChannels.email.length > 0) channelTypes.push(CampaignChannel.EMAIL)
+        if (selectedChannels.linkedin.length > 0) channelTypes.push(CampaignChannel.LINKEDIN)
+        if (selectedChannels.sms.length > 0) channelTypes.push(CampaignChannel.SMS)
+
+        const configData = {
+          channels: channelTypes,
+          emailConnected: selectedChannels.email.length > 0,
+          linkedinConnected: selectedChannels.linkedin.length > 0,
+          smsConnected: selectedChannels.sms.length > 0,
+          selectedChannelAccounts: selectedChannels,
+          dailyLimit: formData.dailyLimit,
+          startDate: formData.startDate,
+          timeZone: formData.timeZone,
+          sendingWindow: formData.sendingWindow,
+          autoStopOnReply: formData.advancedSettings.autoStopOnReply,
+          channelSpacing: formData.advancedSettings.channelSpacing,
+          personalization: formData.advancedSettings.personalization,
+          trackEngagement: formData.advancedSettings.trackEngagement,
+          sequences: formData.sequences,
+          uploadResults: formData.uploadResults,
+          status: isDraft ? CampaignStatus.DRAFT : CampaignStatus.RUNNING,
+        }
+
+        console.log('📤 STEP 4: Sending final API request to sync campaign config with data:', {
+          id: createdCampaignId,
+          data: configData
+        })
+
+        await syncCampaignConfig.mutateAsync({ 
+          id: createdCampaignId!, 
+          data: configData 
+        })
+
+        console.log('✅ STEP 4: Final campaign configuration saved successfully')
+
+        toast.success(`Campaign ${isDraft ? 'saved as draft' : 'created and launched'} successfully!`)
+        resetCampaignCreation()
+        console.log('🎉 STEP 4: Campaign setup completed successfully')
+      } catch (error) {
+        console.error('❌ STEP 4: Error completing campaign setup:', error)
+        toast.error('Failed to complete campaign setup. Please try again.')
+      } finally {
+        setIsProcessingStep(false)
+        setProcessingMessage("")
+        console.log('🏁 STEP 4: Processing completed')
+      }
+    }
+  }
+
+  // Unified step handler
+  const handleNextStep = () => {
+    switch (campaignStep) {
+      case 1:
+        stepHandlers.step1()
+        break
+      case 2:
+        stepHandlers.step2()
+        break
+      case 3:
+        stepHandlers.step3()
+        break
+      default:
+        console.warn('Invalid step:', campaignStep)
+        break
+    }
+  }
+
+  // Legacy handlers for backward compatibility (can be removed once all references are updated)
+  const handleStep1Next = stepHandlers.step1
+  const handleStep2Next = stepHandlers.step2
+  const handleStep3Next = stepHandlers.step3
+  const handleStep4Complete = stepHandlers.step4
 
   const getChannelIcon = (channel: string) => {
     switch (channel) {
@@ -156,57 +585,80 @@ export default function CampaignsPage() {
   }
 
   const handleConnectChannel = (channel: string) => {
-    setConnectedChannels((prev) => ({
-      ...prev,
-      [channel]: true,
-    }))
+    // Add all available accounts for this channel type
+    const channelType = channel as 'email' | 'linkedin' | 'sms'
+    const availableAccounts = connectedAccounts?.[channelType] || []
     
-    // Update form data
-    setFormData(prev => ({
-      ...prev,
-      connectedChannels: {
-        ...prev.connectedChannels,
-        [channel]: true,
-      },
-      channels: prev.connectedChannels[channel as keyof typeof prev.connectedChannels] 
-        ? prev.channels 
-        : [...prev.channels, channel as CampaignChannel]
-    }))
+    if (availableAccounts.length > 0) {
+      setSelectedChannels(prev => ({
+        ...prev,
+        [channelType]: [...new Set([...prev[channelType], ...availableAccounts])]
+      }))
+      
+      // Update form data
+      setFormData(prev => ({
+        ...prev,
+        connectedChannels: {
+          ...prev.connectedChannels,
+          [channel]: true,
+        },
+        channels: prev.channels.includes(channel as CampaignChannel) 
+          ? prev.channels 
+          : [...prev.channels, channel as CampaignChannel]
+      }))
+    } else {
+      // If no accounts available, show a message or redirect to connect
+      toast.error(`No ${channel} accounts found. Please connect your ${channel} account first.`)
+    }
   }
 
-  const handleCreateCampaign = (isDraft?: boolean) => {
-    const campaignData: CreateCampaignRequest = {
-      ...formData,
-      status: (isDraft ?? false) ? 'draft' : 'running',
-      connectedChannels,
-    }
-
-    createCampaignMutation.mutate(campaignData, {
-      onSuccess: () => {
-        setIsCreateDialogOpen(false)
-        setCampaignStep(1)
-        // Reset form
-        setFormData({
-          name: "",
-          description: "",
-          channels: [],
-          connectedChannels: { email: false, linkedin: false, sms: false },
-          dailyLimit: 50,
-          timeZone: "est",
-          sendingWindow: "business-hours",
-          startDate: new Date().toISOString().split('T')[0],
-          advancedSettings: {
-            autoStopOnReply: true,
-            channelSpacing: true,
-            personalization: true,
-            trackEngagement: true,
-          },
-        })
-        setConnectedChannels({ email: false, linkedin: false, sms: false })
-        // Reset upload state
-        resetUploadDialog()
+  // Handle removing a specific channel account
+  const handleRemoveChannelAccount = (channelType: 'email' | 'linkedin' | 'sms', account: string) => {
+    setSelectedChannels(prev => {
+      const updated = {
+        ...prev,
+        [channelType]: prev[channelType].filter(acc => acc !== account)
       }
+      
+      // Update form data to reflect if channel should be enabled/disabled
+      const hasChannelAccounts = updated[channelType].length > 0
+      setFormData(formPrev => ({
+        ...formPrev,
+        connectedChannels: {
+          ...formPrev.connectedChannels,
+          [channelType]: hasChannelAccounts,
+        },
+        channels: hasChannelAccounts 
+          ? (formPrev.channels.includes(channelType as CampaignChannel) 
+              ? formPrev.channels 
+              : [...formPrev.channels, channelType as CampaignChannel])
+          : formPrev.channels.filter(ch => ch !== channelType)
+      }))
+      
+      return updated
     })
+  }
+
+  // Handle adding a channel account back
+  const handleAddChannelAccount = (channelType: 'email' | 'linkedin' | 'sms', account: string) => {
+    if (!selectedChannels[channelType].includes(account)) {
+      setSelectedChannels(prev => ({
+        ...prev,
+        [channelType]: [...prev[channelType], account]
+      }))
+      
+      // Update form data
+      setFormData(prev => ({
+        ...prev,
+        connectedChannels: {
+          ...prev.connectedChannels,
+          [channelType]: true,
+        },
+        channels: prev.channels.includes(channelType as CampaignChannel) 
+          ? prev.channels 
+          : [...prev.channels, channelType as CampaignChannel]
+      }))
+    }
   }
 
   const handleStatusChange = (campaignId: string, newStatus: CampaignStatus) => {
@@ -224,29 +676,6 @@ export default function CampaignsPage() {
   }
 
   // CSV Upload functions
-  const parseCSV = (text: string): string[][] => {
-    const lines = text.split('\n').filter(line => line.trim())
-    return lines.map(line => {
-      const result: string[] = []
-      let current = ''
-      let inQuotes = false
-      
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i]
-        if (char === '"') {
-          inQuotes = !inQuotes
-        } else if (char === ',' && !inQuotes) {
-          result.push(current.trim())
-          current = ''
-        } else {
-          current += char
-        }
-      }
-      result.push(current.trim())
-      return result
-    })
-  }
-
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const file = acceptedFiles[0]
     if (file) {
@@ -277,13 +706,25 @@ export default function CampaignsPage() {
   }
 
   const handleProcessLeads = async () => {
-    if (!uploadedFile || !csvData.length) return
+    console.log('🚀 CSV PROCESSING: Starting lead processing...')
+    console.log('📊 CSV PROCESSING: Uploaded file:', uploadedFile?.name)
+    console.log('📊 CSV PROCESSING: CSV data rows:', csvData.length)
+    console.log('📊 CSV PROCESSING: Column mapping:', columnMapping)
+    
+    if (!uploadedFile || !csvData.length) {
+      console.log('❌ CSV PROCESSING: Missing file or data')
+      return
+    }
 
     // Check if required mappings exist
     const hasNameMapping = Object.values(columnMapping).includes('name')
     const hasEmailMapping = Object.values(columnMapping).includes('email')
     
+    console.log('📊 CSV PROCESSING: Has name mapping:', hasNameMapping)
+    console.log('📊 CSV PROCESSING: Has email mapping:', hasEmailMapping)
+    
     if (!hasNameMapping || !hasEmailMapping) {
+      console.log('❌ CSV PROCESSING: Validation failed - missing required mappings')
       alert('Please map both Name and Email fields before processing.')
       return
     }
@@ -293,87 +734,76 @@ export default function CampaignsPage() {
     setUploadProgress(0)
 
     try {
-      // Upload original CSV file
-      const formData = new FormData()
-      formData.append('file', uploadedFile)
+      // Validate file first
+      console.log('🔍 CSV PROCESSING: Validating file...')
+      const validation = validateCSVFile(uploadedFile)
+      console.log('📊 CSV PROCESSING: File validation result:', validation)
       
-      const uploadResponse = await fetch('/api/upload/csv', {
-        method: 'POST',
-        body: formData,
-      })
-
-      if (!uploadResponse.ok) {
-        throw new Error('Failed to upload file')
+      if (!validation.isValid) {
+        throw new Error(validation.error)
       }
 
-      const uploadData = await uploadResponse.json()
-      
-      // Process CSV data locally
-      const results = {
-        total: csvData.length - 1, // Exclude header
-        valid: 0,
-        invalid: 0,
-        issues: [] as string[],
-        originalFileUrl: uploadData.fileUrl,
-        processedFileUrl: '',
-      }
-
-      const processedData: string[][] = [csvData[0]] // Include header
-
-      // Find column indexes for mapped fields
-      const nameColumnIndex = csvData[0].findIndex(header => columnMapping[header] === 'name')
-      const emailColumnIndex = csvData[0].findIndex(header => columnMapping[header] === 'email')
-
-      for (let i = 1; i < csvData.length; i++) {
-        const row = csvData[i]
-        setUploadProgress((i / (csvData.length - 1)) * 100)
-        
-        // Validate required fields
-        const name = nameColumnIndex >= 0 ? row[nameColumnIndex]?.trim() : ''
-        const email = emailColumnIndex >= 0 ? row[emailColumnIndex]?.trim() : ''
-        
-        if (!name || !email) {
-          results.invalid++
-          if (!name) results.issues.push(`Row ${i + 1}: Missing name`)
-          if (!email) results.issues.push(`Row ${i + 1}: Missing email`)
-        } else {
-          results.valid++
-          processedData.push(row)
+      // Create column mapping object
+      const mappingForProcessing: ColumnMapping = {}
+      Object.entries(columnMapping).forEach(([csvColumn, field]) => {
+        if (field && field !== 'skip') {
+          mappingForProcessing[csvColumn] = field
         }
-        
-        // Simulate processing delay
-        await new Promise(resolve => setTimeout(resolve, 50))
-      }
-
-      // Upload processed data
-      const processedCsv = processedData.map(row => row.join(',')).join('\n')
-      const processedBlob = new Blob([processedCsv], { type: 'text/csv' })
-      const processedFormData = new FormData()
-      processedFormData.append('file', processedBlob, `processed_${uploadedFile.name}`)
-      
-      const processedUploadResponse = await fetch('/api/upload/csv/processed', {
-        method: 'POST',
-        body: processedFormData,
       })
 
-      if (processedUploadResponse.ok) {
-        const processedUploadData = await processedUploadResponse.json()
-        results.processedFileUrl = processedUploadData.fileUrl
-      }
+      console.log('📤 CSV PROCESSING: Starting API call to process CSV file...')
+      console.log('📊 CSV PROCESSING: Processing mapping:', mappingForProcessing)
 
-      setUploadResults(results)
+      // Use the CSV processor hook for comprehensive upload and processing
+      const result = await csvProcessor.processCSVFile(
+        uploadedFile,
+        mappingForProcessing,
+        (progress) => {
+          console.log('📊 CSV PROCESSING: Progress update:', progress + '%')
+          setUploadProgress(progress)
+        }
+      )
+
+      console.log('✅ CSV PROCESSING: API call completed successfully')
+      console.log('📊 CSV PROCESSING: Result summary:', result.summary)
+
+      // Set results from the processor
+      setUploadResults({
+        total: result.summary.totalRows,
+        valid: result.summary.validLeads,
+        invalid: result.summary.invalidLeads,
+        issues: result.summary.issues,
+        originalFileUrl: result.original?.data?.fileUrl,
+        processedFileUrl: result.processed?.data?.fileUrl,
+      })
+
+      // Update form data with upload results for campaign creation
+      setFormData(prev => ({
+        ...prev,
+        uploadResults: {
+          originalFileUrl: result.original?.data?.fileUrl,
+          processedFileUrl: result.processed?.data?.fileUrl,
+          totalLeads: result.summary.totalRows,
+          validLeads: result.summary.validLeads,
+          invalidLeads: result.summary.invalidLeads,
+        }
+      }))
+
+      console.log('💾 CSV PROCESSING: Form data updated with upload results')
       setUploadStep(4)
+      console.log('➡️ CSV PROCESSING: Moving to upload step 4')
     } catch (error) {
-      console.error('Error processing leads:', error)
+      console.error('❌ CSV PROCESSING: Error processing leads:', error)
       setUploadResults({
         total: csvData.length - 1,
         valid: 0,
         invalid: csvData.length - 1,
-        issues: ['Failed to process leads. Please try again.'],
+        issues: [error instanceof Error ? error.message : 'Failed to process leads. Please try again.'],
       })
       setUploadStep(4)
     } finally {
       setIsProcessing(false)
+      console.log('🏁 CSV PROCESSING: Processing completed')
     }
   }
 
@@ -403,7 +833,20 @@ export default function CampaignsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold">Campaigns</h2>
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+        <Dialog 
+          open={isCreateDialogOpen} 
+          onOpenChange={(open) => {
+            // Prevent closing while processing
+            if (!isProcessingStep) {
+              setIsCreateDialogOpen(open)
+              // Reset campaign data when dialog closes
+              if (!open) {
+                console.log('🔄 DIALOG: Dialog closed, resetting campaign data')
+                resetCampaignData()
+              }
+            }
+          }}
+        >
           <DialogTrigger asChild>
             <Button>
               <Plus className="mr-2 h-4 w-4" />
@@ -411,41 +854,81 @@ export default function CampaignsPage() {
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto overflow-x-hidden">
+            {/* Loader overlay */}
+            {isProcessingStep && (
+              <div className="absolute inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center">
+                <div className="text-center">
+                  <Loader2 className="h-12 w-12 animate-spin mx-auto text-blue-600 mb-4" />
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-medium">Processing...</h3>
+                    <p className="text-gray-600">
+                      {processingMessage || 'Please wait while we process your request...'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+            
             <DialogHeader>
               <DialogTitle>Create New Campaign</DialogTitle>
               <DialogDescription>Set up your multi-channel outreach campaign.</DialogDescription>
             </DialogHeader>
 
-            {campaignStep === 1 && (
-              <div className="grid gap-4 py-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Campaign Name</Label>
-                  <Input 
-                    id="name" 
-                    placeholder="E.g., Q3 Enterprise Outreach" 
-                    value={formData.name}
-                    onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  />
+            {/* Scrollable content area with custom scrollbar */}
+            <div className="flex-1 overflow-y-auto min-h-0 pr-2 -mr-2 mt-4 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-gray-100 [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb:hover]:bg-gray-400">
+              {campaignStep === 1 && (
+                <div className="grid gap-4 py-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Campaign Name</Label>
+                    <Input 
+                      id="name" 
+                      placeholder="E.g., Q3 Enterprise Outreach" 
+                      value={formData.name}
+                      onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="description">Description</Label>
+                    <Textarea 
+                      id="description" 
+                      placeholder="Brief description of campaign goals and target audience"
+                      value={formData.description}
+                      onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="description">Description</Label>
-                  <Textarea 
-                    id="description" 
-                    placeholder="Brief description of campaign goals and target audience"
-                    value={formData.description}
-                    onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                  />
-                </div>
-              </div>
-            )}
+              )}
 
             {campaignStep === 2 && (
               <div className="grid gap-6 py-4">
                 <div className="space-y-4">
-                  <Label className="text-base font-medium">Connect Your Channels</Label>
-                  <p className="text-sm text-gray-600">
-                    Connect the channels you want to use for this campaign. You can use any combination.
-                  </p>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label className="text-base font-medium">Connect Your Channels</Label>
+                      <p className="text-sm text-gray-600">
+                        Connect the channels you want to use for this campaign. You can use any combination.
+                      </p>
+                    </div>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => refetchConnectedAccounts()}
+                      disabled={isLoadingAccounts}
+                    >
+                      {isLoadingAccounts ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Refresh"
+                      )}
+                    </Button>
+                  </div>
+
+                  {isLoadingAccounts && (
+                    <div className="flex items-center justify-center py-4">
+                      <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                      <span className="text-sm text-gray-600">Loading connected accounts...</span>
+                    </div>
+                  )}
 
                   {/* Email Connection */}
                   <Card className="border-2">
@@ -461,7 +944,7 @@ export default function CampaignsPage() {
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
-                          {connectedChannels.email ? (
+                          {selectedChannels.email.length > 0 ? (
                             <div className="flex items-center space-x-2 text-green-600">
                               <CheckCircle className="h-4 w-4" />
                               <span className="text-sm">Connected</span>
@@ -472,13 +955,24 @@ export default function CampaignsPage() {
                               Connect
                             </Button>
                           )}
-                          <Switch checked={connectedChannels.email} />
+                          <Switch checked={selectedChannels.email.length > 0} />
                         </div>
                       </div>
-                      {connectedChannels.email && (
+                      {selectedChannels.email.length > 0 && (
                         <div className="mt-3 pt-3 border-t">
-                          <div className="text-sm text-gray-600">
-                            <strong>Connected accounts:</strong> john@wealthtree.com, sales@wealthtree.com
+                          <div className="space-y-2">
+                            <div className="text-sm font-medium text-gray-700">Connected accounts:</div>
+                            <div className="flex flex-wrap gap-2">
+                              {selectedChannels.email.map((account) => (
+                                <Pill
+                                  key={account}
+                                  variant="email"
+                                  onRemove={() => handleRemoveChannelAccount('email', account)}
+                                >
+                                  {account}
+                                </Pill>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       )}
@@ -499,7 +993,7 @@ export default function CampaignsPage() {
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
-                          {connectedChannels.linkedin ? (
+                          {selectedChannels.linkedin.length > 0 ? (
                             <div className="flex items-center space-x-2 text-green-600">
                               <CheckCircle className="h-4 w-4" />
                               <span className="text-sm">Connected</span>
@@ -510,13 +1004,24 @@ export default function CampaignsPage() {
                               Connect
                             </Button>
                           )}
-                          <Switch checked={connectedChannels.linkedin} />
+                          <Switch checked={selectedChannels.linkedin.length > 0} />
                         </div>
                       </div>
-                      {connectedChannels.linkedin && (
+                      {selectedChannels.linkedin.length > 0 && (
                         <div className="mt-3 pt-3 border-t">
-                          <div className="text-sm text-gray-600">
-                            <strong>Connected account:</strong> John Doe (Wealth Tree)
+                          <div className="space-y-2">
+                            <div className="text-sm font-medium text-gray-700">Connected accounts:</div>
+                            <div className="flex flex-wrap gap-2">
+                              {selectedChannels.linkedin.map((account) => (
+                                <Pill
+                                  key={account}
+                                  variant="linkedin"
+                                  onRemove={() => handleRemoveChannelAccount('linkedin', account)}
+                                >
+                                  {account}
+                                </Pill>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       )}
@@ -537,7 +1042,7 @@ export default function CampaignsPage() {
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
-                          {connectedChannels.sms ? (
+                          {selectedChannels.sms.length > 0 ? (
                             <div className="flex items-center space-x-2 text-green-600">
                               <CheckCircle className="h-4 w-4" />
                               <span className="text-sm">Connected</span>
@@ -548,20 +1053,31 @@ export default function CampaignsPage() {
                               Connect
                             </Button>
                           )}
-                          <Switch checked={connectedChannels.sms} />
+                          <Switch checked={selectedChannels.sms.length > 0} />
                         </div>
                       </div>
-                      {connectedChannels.sms && (
+                      {selectedChannels.sms.length > 0 && (
                         <div className="mt-3 pt-3 border-t">
-                          <div className="text-sm text-gray-600">
-                            <strong>Connected number:</strong> +1 (555) 123-4567
+                          <div className="space-y-2">
+                            <div className="text-sm font-medium text-gray-700">Connected numbers:</div>
+                            <div className="flex flex-wrap gap-2">
+                              {selectedChannels.sms.map((account) => (
+                                <Pill
+                                  key={account}
+                                  variant="sms"
+                                  onRemove={() => handleRemoveChannelAccount('sms', account)}
+                                >
+                                  {account}
+                                </Pill>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       )}
                     </CardContent>
                   </Card>
 
-                  {Object.values(connectedChannels).some((connected) => !connected) && (
+                  {(selectedChannels.email.length === 0 || selectedChannels.linkedin.length === 0 || selectedChannels.sms.length === 0) && (
                     <div className="flex items-start space-x-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
                       <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5" />
                       <div className="text-sm text-amber-800">
@@ -576,13 +1092,20 @@ export default function CampaignsPage() {
 
             {campaignStep === 3 && (
               <div className="grid gap-4 py-4">
-                <div className="space-y-4">
-                  <Label className="text-base font-medium">Upload Lead List</Label>
-                  <p className="text-sm text-gray-600">
-                    Upload a CSV file with your leads. Make sure it includes Name and Email columns.
-                  </p>
+                                  <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label className="text-base font-medium">Upload Lead List</Label>
+                      <p className="text-sm text-gray-600">
+                        Upload a CSV file with your leads. Make sure it includes Name and Email columns.
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-200">
+                      Optional
+                    </Badge>
+                  </div>
                   
-                  <div className="space-y-4 max-w-full overflow-hidden">
+                  <div className="space-y-4 max-w-full overflow-hidden p-4 rounded-lg border-2 border-gray-200">
                     {uploadStep === 1 && (
                       <div className="space-y-4">
                         {isMounted ? (
@@ -885,6 +1408,34 @@ export default function CampaignsPage() {
 
                 <Separator />
 
+                {formData.uploadResults && (
+                  <div className="space-y-2">
+                    <Label>Upload Summary</Label>
+                    <Card className="border-green-200 bg-green-50">
+                      <CardContent className="p-4">
+                        <div className="flex items-center space-x-2 mb-2">
+                          <CheckCircle className="h-5 w-5 text-green-600" />
+                          <span className="font-medium text-green-800">CSV Upload Complete</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-4 text-sm">
+                          <div>
+                            <div className="font-medium text-green-700">Total Leads</div>
+                            <div className="text-green-600">{formData.uploadResults.totalLeads}</div>
+                          </div>
+                          <div>
+                            <div className="font-medium text-green-700">Valid Leads</div>
+                            <div className="text-green-600">{formData.uploadResults.validLeads}</div>
+                          </div>
+                          <div>
+                            <div className="font-medium text-green-700">Invalid Leads</div>
+                            <div className="text-green-600">{formData.uploadResults.invalidLeads}</div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <Label>Select Sequencer</Label>
                   <div className="space-y-3">
@@ -892,9 +1443,9 @@ export default function CampaignsPage() {
                       <Card 
                         key={sequencer.id} 
                         className={`cursor-pointer hover:bg-gray-50 transition-colors ${
-                          formData.sequencerId === sequencer.id ? 'ring-2 ring-emerald-500' : ''
+                          formData && formData.sequences && formData.sequences.length > 0 && formData.sequences[0]?.id === sequencer.id ? 'ring-2 ring-emerald-500' : ''
                         }`}
-                        onClick={() => setFormData(prev => ({ ...prev, sequencerId: sequencer.id }))}
+                        onClick={() => setFormData(prev => ({ ...prev, sequences: [{ id: sequencer.id ?? '', name: sequencer.name ?? '', description: sequencer.description ?? '' }] }))}
                       >
                         <CardContent className="p-4">
                           <div className="flex items-center justify-between">
@@ -909,14 +1460,23 @@ export default function CampaignsPage() {
                               type="radio" 
                               name="sequencer" 
                               value={sequencer.id}
-                              checked={formData.sequencerId === sequencer.id}
+                              checked={formData.sequences && formData.sequences.length > 0 && formData.sequences[0]?.id === sequencer.id}
                               onChange={() => {}}
                             />
                           </div>
                         </CardContent>
                       </Card>
                     ))}
-                    <Card className="cursor-pointer hover:bg-gray-50 transition-colors border-dashed">
+                    <Card 
+                      className="cursor-pointer hover:bg-gray-50 transition-colors border-dashed"
+                      onClick={() => {
+                        if (createdCampaignId) {
+                          router.push(`/sequencer?campaignId=${createdCampaignId}`)
+                        } else {
+                          router.push('/sequencer')
+                        }
+                      }}
+                    >
                       <CardContent className="p-4">
                         <div className="flex items-center space-x-3">
                           <Plus className="h-5 w-5 text-gray-400" />
@@ -1039,11 +1599,21 @@ export default function CampaignsPage() {
                       </div>
                     </div>
                   </div>
+
+                  {!formData.uploadResults && (
+                    <div className="flex items-start space-x-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5" />
+                      <div className="text-sm text-blue-800">
+                        <strong>Note:</strong> You can upload a lead list in Step 3 or add leads later from the campaign dashboard.
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
+            </div>
 
-            <DialogFooter>
+            <DialogFooter className="flex-shrink-0 mt-4 pt-4 border-t">
               <div className="flex justify-between w-full">
                 <div className="flex space-x-1">
                   {[1, 2, 3, 4].map((step) => (
@@ -1055,29 +1625,41 @@ export default function CampaignsPage() {
                 </div>
                 <div className="flex space-x-2">
                   {campaignStep > 1 && (
-                    <Button variant="outline" onClick={() => setCampaignStep(campaignStep - 1)}>
+                    <Button 
+                      variant="outline" 
+                      onClick={goToPreviousStep}
+                      disabled={isProcessingStep}
+                    >
                       Back
                     </Button>
                   )}
                   {campaignStep < 4 ? (
-                    <Button onClick={() => setCampaignStep(campaignStep + 1)}>Next</Button>
+                    <Button 
+                      onClick={handleNextStep}
+                      disabled={isProcessingStep}
+                    >
+                      {isProcessingStep ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : null}
+                      Next
+                    </Button>
                   ) : (
                     <div className="flex space-x-2">
                       <Button 
                         variant="outline" 
-                        onClick={() => handleCreateCampaign(true)}
-                        disabled={createCampaignMutation.isPending}
+                        onClick={() => stepHandlers.step4(true)}
+                        disabled={isProcessingStep}
                       >
-                        {createCampaignMutation.isPending ? (
+                        {isProcessingStep ? (
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : null}
                         Save as Draft
                       </Button>
                       <Button 
-                        onClick={() => handleCreateCampaign(false)}
-                        disabled={createCampaignMutation.isPending}
+                        onClick={() => stepHandlers.step4(false)}
+                        disabled={isProcessingStep}
                       >
-                        {createCampaignMutation.isPending ? (
+                        {isProcessingStep ? (
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : null}
                         Create & Launch
@@ -1139,55 +1721,77 @@ export default function CampaignsPage() {
                   >
                     {campaign.status === "running" ? "Running" : campaign.status === "paused" ? "Paused" : "Draft"}
                   </Badge>
-                  {campaign.channels.map((channel: string) => (
-                    <Badge
-                      key={channel}
-                      variant="outline"
-                      className={`flex items-center gap-1.5 ${getChannelColor(channel)}`}
-                    >
-                      {getChannelIcon(channel)}
-                      <span>{channel.toUpperCase()}</span>
+                  {campaign.config?.channels && campaign.config.channels.length > 0 ? (
+                    campaign.config.channels.map((channel: string) => (
+                      <Badge
+                        key={channel}
+                        variant="outline"
+                        className={`flex items-center gap-1.5 ${getChannelColor(channel)}`}
+                      >
+                        {getChannelIcon(channel)}
+                        <span>{channel.toUpperCase()}</span>
+                      </Badge>
+                    ))
+                  ) : (
+                    <Badge variant="outline" className="text-gray-500">
+                      No Channels
                     </Badge>
-                  ))}
+                  )}
                 </div>
 
                 <div className="space-y-4">
                   <div className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2">
                       <Users className="h-4 w-4 text-gray-500" />
-                      <span>{campaign.leadsCount} leads</span>
+                      <span>{campaign.metrics?.sentCount ?? 0} leads</span>
                     </div>
-                    {campaign.startDate && (
-                      <div className="flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-gray-500" />
-                        <span>{new Date(campaign.startDate).toLocaleDateString()}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {campaign.sequencerId && (
-                    <div className="flex items-center gap-2 text-sm">
-                      <Workflow className="h-4 w-4 text-emerald-500" />
-                      <span className="text-emerald-600">
-                        {sequencerOptions.find(s => s.id === campaign.sequencerId)?.name || 'Custom Sequencer'}
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-gray-500" />
+                      <span>
+                        {campaign.config?.startDate 
+                          ? new Date(campaign.config.startDate).toLocaleDateString()
+                          : "N/A"
+                        }
                       </span>
                     </div>
-                  )}
+                  </div>
 
-                  {campaign.status !== "draft" && (
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span>Progress</span>
-                        <span>{campaign.progress}%</span>
-                      </div>
-                      <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-600 rounded-full transition-all duration-300"
-                          style={{ width: `${campaign.progress}%` }}
-                        ></div>
-                      </div>
+                  {/* Sequencer - Always show this row */}
+                  <div className="flex items-center gap-2 text-sm">
+                    <Workflow className="h-4 w-4 text-gray-500" />
+                    <span className={campaign.sequences && campaign.sequences.length > 0 ? "text-emerald-600" : "text-gray-500"}>
+                      {campaign.sequences && campaign.sequences.length > 0
+                        ? (sequencerOptions.find(s => s.id === campaign.sequences?.[0]?.id)?.name || 'Custom Sequencer')
+                        : 'N/A'
+                      }
+                    </span>
+                  </div>
+
+                  {/* Progress - Always show this row */}
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span>Progress</span>
+                      <span>{campaign.metrics?.progress ?? 0}%</span>
                     </div>
-                  )}
+                    <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                        style={{ width: `${campaign.metrics?.progress ?? 0}%` }}
+                      ></div>
+                    </div>
+                  </div>
+
+                  {/* Additional metrics row */}
+                  <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
+                    <div className="flex items-center gap-1">
+                      <span>Daily Limit:</span>
+                      <span>{campaign.config?.dailyLimit ?? "N/A"}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span>Time Zone:</span>
+                      <span className="uppercase">{campaign.config?.timeZone || "N/A"}</span>
+                    </div>
+                  </div>
                 </div>
               </CardContent>
               <CardFooter className="pt-4 pb-6">

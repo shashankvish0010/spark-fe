@@ -27,57 +27,143 @@ export interface AdvancedSettings {
   trackEngagement: boolean;
 }
 
+export interface User {
+  id: string;
+  // ... other user fields
+}
+
+export interface CampaignConfig {
+  channels?: CampaignChannel[];
+  emailConnected?: boolean;
+  linkedinConnected?: boolean;
+  smsConnected?: boolean;
+  dailyLimit?: number;
+  startDate?: string; // ISO date string
+  timeZone?: string;
+  sendingWindow?: string;
+  autoStopOnReply?: boolean;
+  channelSpacing?: boolean;
+  personalization?: boolean;
+  trackEngagement?: boolean;
+}
+
+export interface CampaignMetrics {
+  totalLeads: number;
+  progress: number;
+  sentCount: number;
+  repliesCount: number;
+  openRate: number;
+  replyRate: string;
+  dailyAverage: number;
+  channelsActive: number;
+  isActive: boolean;
+  daysRunning: number;
+  estimatedCompletion: number;
+}
+
 export interface Campaign {
   id: string;
   name: string;
   description?: string;
   status: CampaignStatus;
-  channels: CampaignChannel[];
-  connectedChannels: ConnectedChannels;
-  leadListId?: string;
-  sequencerId?: string;
-  dailyLimit: number;
-  startDate?: string;
-  timeZone: string;
-  sendingWindow: string;
-  advancedSettings: AdvancedSettings;
-  leadsCount: number;
-  progress: number;
-  sentCount: number;
-  repliesCount: number;
-  openRate: number;
-  userId: string;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string; // datetime string from API
+  config?: CampaignConfig;
+  metrics?: CampaignMetrics;
+  sequences?: any[];
+}
+
+export interface Sequence {
+  id: string;
+  name?: string;
+  description?: string;
+}
+
+export interface CreateSequenceRequest {
+  id?: string;
+  name: string;
+  description?: string;
+  payload?: {
+    steps: any[];
+    config: {
+      startTrigger: string;
+      maxExecutionTime?: number;
+      timezone?: string;
+      allowWeekends?: boolean;
+      allowedHours?: {
+        start: string;
+        end: string;
+      };
+    };
+  };
+}
+
+export interface SequenceResponse {
+  message: string;
+  data: {
+    id: string;
+    name: string;
+    description?: string;
+    payload?: any;
+    createdAt: string;
+  };
+}
+
+export interface CreateUserScriptsRequest {
+  message: string;
+  messageType?: 'custom' | 'ai_generated';
+  channel?: 'email' | 'linkedin' | 'sms';
+  subject?: string;
+}
+
+export interface UserScriptsResponse {
+  message: string;
+  data: {
+    id: string;
+    messageId: string;
+    message: string;
+    messageType: 'custom' | 'ai_generated';
+    channel?: 'email' | 'linkedin' | 'sms';
+    subject?: string;
+    createdAt: string;
+  };
 }
 
 export interface CreateCampaignRequest {
   name: string;
   description?: string;
-  channels: CampaignChannel[];
-  connectedChannels: ConnectedChannels;
-  leadListId?: string;
-  sequencerId?: string;
+}
+
+export interface UpdateCampaignRequest {
+  name?: string;
+  description?: string;
+  channels?: CampaignChannel[];
+  connectedChannels?: {
+    email: boolean;
+    linkedin: boolean;
+    sms: boolean;
+  };
   dailyLimit?: number;
-  startDate?: string;
+  startDate?: string; // ISO date
   timeZone?: string;
   sendingWindow?: string;
-  advancedSettings: AdvancedSettings;
-  leadsCount?: number;
-  status?: 'draft' | 'running';
+  advancedSettings?: {
+    autoStopOnReply: boolean;
+    channelSpacing: boolean;
+    personalization: boolean;
+    trackEngagement: boolean;
+  };
+  sequences?: any[];
+  status?: string;
+  leadListUrl?: string;
 }
 
-export interface UpdateCampaignRequest extends Partial<CreateCampaignRequest> {
-  id: string;
-}
-
+// Response interfaces matching backend structure
 export interface CampaignResponse {
   message: string;
   data: Campaign;
 }
 
 export interface CampaignsResponse {
-  message: string;
   data: Campaign[];
   pagination: {
     page: number;
@@ -87,22 +173,38 @@ export interface CampaignsResponse {
   };
 }
 
-export interface CampaignMetrics {
-  totalSent: number;
-  totalReplies: number;
-  totalOpens: number;
-  totalClicks: number;
+export interface CampaignDetailResponse {
+  data: Campaign;
+}
+
+export interface DeleteCampaignResponse {
+  message: string;
+}
+
+export interface UpdateCampaignStatusResponse {
+  message: string;
+  data: Campaign;
+}
+
+export interface CampaignMetricsData {
+  totalLeads: number;
+  progress: number;
+  sentCount: number;
+  repliesCount: number;
   openRate: number;
-  replyRate: number;
-  clickRate: number;
-  bounceRate: number;
+  replyRate: string;
+  dailyAverage: number;
+  channelsActive: number;
+  isActive: boolean;
+  daysRunning: number;
+  estimatedCompletion: number;
 }
 
 export interface CampaignMetricsResponse {
-  message: string;
   data: {
     campaign: Campaign;
-    metrics: CampaignMetrics;
+    metrics: CampaignMetricsData;
+    config: CampaignConfig;
   };
 }
 
@@ -111,6 +213,23 @@ export const campaignCalls = {
   // Create a new campaign
   createCampaign: async (data: CreateCampaignRequest): Promise<CampaignResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.BASE, data);
+    return response.data;
+  },
+
+  // Create a new sequence (as part of campaigns)
+  createCampaignSequence: async (data: CreateSequenceRequest): Promise<SequenceResponse> => {
+    const response = await apiClient.post(`${API_ENDPOINTS.CAMPAIGNS.BASE}/${data.id}/sequence`, data);
+    return response.data;
+  },
+
+  createSequence: async (data: CreateSequenceRequest): Promise<SequenceResponse> => {
+    const response = await apiClient.post(`${API_ENDPOINTS.CAMPAIGNS.BASE}/sequences`, data);
+    return response.data;
+  },
+
+  // Create user scripts
+  createUserScripts: async (data: CreateUserScriptsRequest): Promise<UserScriptsResponse> => {
+    const response = await apiClient.post(`${API_ENDPOINTS.CAMPAIGNS.BASE}/scripts`, data);
     return response.data;
   },
 
@@ -125,7 +244,7 @@ export const campaignCalls = {
   },
 
   // Get a specific campaign by ID
-  getCampaignById: async (id: string): Promise<CampaignResponse> => {
+  getCampaignById: async (id: string): Promise<CampaignDetailResponse> => {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.BY_ID(id));
     return response.data;
   },
@@ -137,13 +256,13 @@ export const campaignCalls = {
   },
 
   // Delete a campaign
-  deleteCampaign: async (id: string): Promise<{ message: string }> => {
+  deleteCampaign: async (id: string): Promise<DeleteCampaignResponse> => {
     const response = await apiClient.delete(API_ENDPOINTS.CAMPAIGNS.BY_ID(id));
     return response.data;
   },
 
   // Update campaign status (play/pause/stop)
-  updateCampaignStatus: async (id: string, status: CampaignStatus): Promise<CampaignResponse> => {
+  updateCampaignStatus: async (id: string, status: CampaignStatus): Promise<UpdateCampaignStatusResponse> => {
     const response = await apiClient.patch(API_ENDPOINTS.CAMPAIGNS.STATUS(id), { status });
     return response.data;
   },
@@ -154,9 +273,43 @@ export const campaignCalls = {
     return response.data;
   },
 
-  // Duplicate a campaign
-  duplicateCampaign: async (id: string, name?: string): Promise<CampaignResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.DUPLICATE(id), { name });
+  // Sync campaign channels
+  syncCampaignChannels: async (id: string, data: {
+    emails: string[];
+    sms: string[];
+    linkedinAccounts: string[];
+  }): Promise<{
+    message: string;
+    data: {
+      campaignId: string;
+      emails: string[];
+      sms: string[];
+      linkedin: string[];
+    };
+  }> => {
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.CHANNELS(id), data);
     return response.data;
-  }
+  },
+
+  // Sync campaign config
+  syncCampaignConfig: async (id: string, data: {
+    channels?: CampaignChannel[];
+    emailConnected?: boolean;
+    linkedinConnected?: boolean;
+    smsConnected?: boolean;
+    dailyLimit?: number;
+    startDate?: string;
+    timeZone?: string;
+    sendingWindow?: string;
+    autoStopOnReply?: boolean;
+    channelSpacing?: boolean;
+    personalization?: boolean;
+    trackEngagement?: boolean;
+  }): Promise<{
+    message: string;
+    data: any; // campaign config object
+  }> => {
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.CONFIG(id), data);
+    return response.data;
+  },
 }; 

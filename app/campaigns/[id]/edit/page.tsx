@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import React, { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -46,9 +46,10 @@ import { toast } from "sonner"
 import { Slider } from "@/components/ui/slider"
 import ChatbotSimulator from "@/components/ChatbotSimulator"
 
-export default function EditCampaignPage({ params }: { params: { id: string } }) {
+export default function EditCampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
-  const { data: campaignResponse, isLoading, error } = useCampaign(params.id)
+  const resolvedParams = React.use(params)
+  const { data: campaignResponse, isLoading, error } = useCampaign(resolvedParams.id)
   const updateCampaignMutation = useUpdateCampaign()
   const deleteCampaignMutation = useDeleteCampaign()
   const updateStatusMutation = useUpdateCampaignStatus()
@@ -78,28 +79,28 @@ export default function EditCampaignPage({ params }: { params: { id: string } })
   })
 
   const campaign = campaignResponse
-
+  
   // Populate form when campaign data loads
   useEffect(() => {
     if (campaign) {
       setFormData({
         name: campaign.name || "",
         description: campaign.description || "",
-        channels: campaign.channels || [],
-        connectedChannels: campaign.connectedChannels || {
-          email: false,
-          linkedin: false,
-          sms: false,
+        channels: campaign.config?.channels || [],
+        connectedChannels: {
+          email: campaign.config?.emailConnected || false,
+          linkedin: campaign.config?.linkedinConnected || false,
+          sms: campaign.config?.smsConnected || false,
         },
-        dailyLimit: campaign.dailyLimit || 50,
-        startDate: campaign.startDate ? campaign.startDate.split('T')[0] : "",
-        timeZone: campaign.timeZone || "est",
-        sendingWindow: campaign.sendingWindow || "business-hours",
-        advancedSettings: campaign.advancedSettings || {
-          autoStopOnReply: true,
-          channelSpacing: true,
-          personalization: true,
-          trackEngagement: true,
+        dailyLimit: campaign.config?.dailyLimit || 50,
+        startDate: campaign.config?.startDate ? campaign.config.startDate.split('T')[0] : "",
+        timeZone: campaign.config?.timeZone || "est",
+        sendingWindow: campaign.config?.sendingWindow || "business-hours",
+        advancedSettings: {
+          autoStopOnReply: campaign.config?.autoStopOnReply ?? true,
+          channelSpacing: campaign.config?.channelSpacing ?? true,
+          personalization: campaign.config?.personalization ?? true,
+          trackEngagement: campaign.config?.trackEngagement ?? true,
         },
       })
     }
@@ -154,16 +155,41 @@ export default function EditCampaignPage({ params }: { params: { id: string } })
     setIsSaving(true)
     
     const updateData: UpdateCampaignRequest = {
-      id: campaign.id,
-      ...formData,
+      name: formData.name,
+      description: formData.description,
+      channels: formData.channels,
+      connectedChannels: formData.connectedChannels,
+      dailyLimit: formData.dailyLimit,
+      startDate: formData.startDate,
+      timeZone: formData.timeZone,
+      sendingWindow: formData.sendingWindow,
+      advancedSettings: formData.advancedSettings,
     }
 
+    console.log("🔍 DEBUG: Attempting to update campaign with data:", {
+      campaignId: campaign.id,
+      updateData: JSON.stringify(updateData, null, 2),
+      formData: JSON.stringify(formData, null, 2),
+      originalCampaign: JSON.stringify(campaign, null, 2)
+    })
+
     try {
-      await updateCampaignMutation.mutateAsync({ id: campaign.id, data: updateData })
+      const result = await updateCampaignMutation.mutateAsync({ id: campaign.id, data: updateData })
+      console.log("✅ SUCCESS: Campaign updated successfully:", result)
       toast.success("Campaign updated successfully!")
       router.push(`/campaigns/${campaign.id}/dashboard`)
     } catch (error) {
-      toast.error("Failed to update campaign")
+      console.error("❌ ERROR: Update campaign failed:", {
+        error,
+        message: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+        campaignId: campaign.id,
+        updateData
+      })
+      
+      // More detailed error message
+      const errorMessage = error instanceof Error ? error.message : "Failed to update campaign"
+      toast.error(`Update failed: ${errorMessage}`)
     } finally {
       setIsSaving(false)
     }

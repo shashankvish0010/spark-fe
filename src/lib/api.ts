@@ -10,6 +10,14 @@ const API_CONFIG = {
   },
 } as const;
 
+// Log API configuration for debugging
+console.log('🔧 API Configuration:', {
+  baseURL: API_CONFIG.baseURL,
+  timeout: API_CONFIG.timeout,
+  env: process.env.NEXT_PUBLIC_API_URL,
+  isClient: typeof window !== 'undefined'
+});
+
 // Error types
 export interface ApiError {
   message: string;
@@ -24,6 +32,25 @@ export interface ApiResponse<T = any> {
   success: boolean;
 }
 
+// Helper function to safely get localStorage token
+const getToken = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('token');
+};
+
+// Helper function to safely clear auth data
+const clearAuth = (): void => {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+};
+
+// Helper function to safely redirect
+const redirectToLogin = (): void => {
+  if (typeof window === 'undefined') return;
+  window.location.href = '/auth/login';
+};
+
 // Create axios instance
 const createApiClient = (): AxiosInstance => {
   const client = axios.create(API_CONFIG);
@@ -31,12 +58,10 @@ const createApiClient = (): AxiosInstance => {
   // Request interceptor
   client.interceptors.request.use(
     (config) => {
-      // Add auth token
-      if (typeof window !== 'undefined') {
-        const token = localStorage.getItem('token');
-        if (token) {
-          config.headers.Authorization = `Bearer ${token}`;
-        }
+      // Add auth token if available
+      const token = getToken();
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
       }
       return config;
     },
@@ -54,39 +79,69 @@ const createApiClient = (): AxiosInstance => {
       // Handle different error scenarios
       if (error.response) {
         const { status, data } = error.response;
+        const isLoginRequest = error.config?.url?.includes('/auth/login');
         
         // Handle authentication errors
         if (status === 401) {
-          if (typeof window !== 'undefined') {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            window.location.href = '/auth/login';
+          // Don't redirect on login page - let the login form handle the error
+          if (isLoginRequest) {
+            // Preserve the original error message from backend
+            const errorMessage = data?.message || 'Invalid credentials';
+            return Promise.reject(new Error(errorMessage));
           }
+
+          // For other authenticated routes, clear auth and redirect
+          clearAuth();
+          redirectToLogin();
           return Promise.reject(new Error('Authentication required'));
         }
 
         // Handle server errors
         if (status >= 500) {
-          toast.error('Server error. Please try again later.');
-          return Promise.reject(new Error('Server error'));
+          const message = data?.message || 'Server error. Please try again later.';
+          
+          // Log detailed error info for debugging
+          console.error('🚨 SERVER ERROR (500+):', {
+            status,
+            url: error.config?.url,
+            method: error.config?.method?.toUpperCase(),
+            data: error.config?.data,
+            responseData: data,
+            headers: error.config?.headers,
+            fullError: error
+          });
+          
+          // Only show toast on client side
+          if (typeof window !== 'undefined') {
+            toast.error(message);
+          }
+          return Promise.reject(new Error(message));
         }
 
-        // Handle client errors
+        // Handle client errors (but not login errors which we want to handle specifically)
         if (status >= 400) {
           const message = data?.message || 'Request failed';
-          toast.error(message);
+          // Don't show toast for login errors - let the login form handle it
+          // Only show toast on client side
+          if (!isLoginRequest && typeof window !== 'undefined') {
+            toast.error(message);
+          }
           return Promise.reject(new Error(message));
         }
       }
 
       // Handle network errors
       if (error.code === 'ECONNABORTED') {
-        toast.error('Request timeout. Please try again.');
+        if (typeof window !== 'undefined') {
+          toast.error('Request timeout. Please try again.');
+        }
         return Promise.reject(new Error('Request timeout'));
       }
 
       if (!error.response) {
-        toast.error('Network error. Please check your connection.');
+        if (typeof window !== 'undefined') {
+          toast.error('Network error. Please check your connection.');
+        }
         return Promise.reject(new Error('Network error'));
       }
 
@@ -105,16 +160,15 @@ export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
     SIGNUP: '/api/v1/auth/signup',
-    LOGOUT: '/api/v1/auth/logout',
-    ME: '/api/v1/auth/me',
-    REFRESH: '/api/v1/auth/refresh',
   },
   CAMPAIGNS: {
     BASE: '/api/v1/campaigns',
     BY_ID: (id: string) => `/api/v1/campaigns/${id}`,
     STATUS: (id: string) => `/api/v1/campaigns/${id}/status`,
     METRICS: (id: string) => `/api/v1/campaigns/${id}/metrics`,
-    DUPLICATE: (id: string) => `/api/v1/campaigns/${id}/duplicate`,
+    CHANNELS: (id: string) => `/api/v1/campaigns/${id}/channels`,
+    CONFIG: (id: string) => `/api/v1/campaigns/${id}/config`,
+    USER_CONNECTED_ACCOUNTS: '/api/v1/campaigns/user/connected-accounts',
   },
   UPLOAD: {
     CSV: '/api/v1/upload/csv',

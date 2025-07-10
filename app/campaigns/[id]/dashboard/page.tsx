@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import React, { useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -126,8 +126,9 @@ const combinedMetrics = {
   overallPositiveReplyRate: ((sendGridAnalytics.positiveReplies + heyReachAnalytics.positiveReplies + twilioAnalytics.positiveReplies) / (sendGridAnalytics.totalSent + heyReachAnalytics.totalSent + twilioAnalytics.totalSent) * 100).toFixed(1),
 }
 
-export default function CampaignDashboardPage({ params }: { params: { id: string } }) {
+export default function CampaignDashboardPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
+  const resolvedParams = React.use(params)
   
   // Upload leads state
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false)
@@ -286,7 +287,7 @@ export default function CampaignDashboardPage({ params }: { params: { id: string
             <Upload className="mr-2 h-4 w-4" />
             Upload New Leads
           </Button>
-          <Link href={`/campaigns/${params.id}/edit`}>
+          <Link href={`/campaigns/${resolvedParams.id}/edit`}>
             <Button variant="outline">
               <Settings className="mr-2 h-4 w-4" />
               Edit Campaign

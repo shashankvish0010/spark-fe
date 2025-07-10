@@ -5,7 +5,17 @@ import {
   type CreateCampaignRequest, 
   type UpdateCampaignRequest, 
   type CampaignStatus,
-  type Campaign 
+  type Campaign,
+  type CampaignsResponse,
+  type CampaignDetailResponse,
+  type CampaignResponse,
+  type UpdateCampaignStatusResponse,
+  type CampaignMetricsResponse,
+  type CreateSequenceRequest,
+  type SequenceResponse,
+  type CreateUserScriptsRequest,
+  type UserScriptsResponse,
+  CampaignChannel
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 
@@ -22,7 +32,7 @@ export const useCampaigns = (params?: {
     queryKey: campaignKeys.list(params || {}),
     queryFn: () => campaignCalls.getCampaigns(params),
     enabled: true,
-    select: (data) => data.data, // Extract campaigns array from response
+    select: (data: CampaignsResponse) => data.data, // Extract campaigns array from response
   });
 };
 
@@ -32,7 +42,7 @@ export const useCampaign = (id: string) => {
     queryKey: campaignKeys.detail(id),
     queryFn: () => campaignCalls.getCampaignById(id),
     enabled: !!id,
-    select: (data) => data.data, // Extract campaign from response
+    select: (data: CampaignDetailResponse) => data.data, // Extract campaign from response
   });
 };
 
@@ -42,7 +52,7 @@ export const useCreateCampaign = () => {
 
   return useMutation({
     mutationFn: campaignCalls.createCampaign,
-    onSuccess: (response) => {
+    onSuccess: (response: CampaignResponse) => {
       // Invalidate campaigns list to refetch
       invalidateQueries(queryClient, campaignKeys.lists());
       
@@ -52,6 +62,55 @@ export const useCreateCampaign = () => {
     },
     onError: (error: any) => {
       toast.error(error?.message || 'Failed to create campaign');
+    },
+  });
+};
+
+export const useCreateCampaignSequence = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: CreateSequenceRequest) => campaignCalls.createCampaignSequence(data),
+    onSuccess: (response: SequenceResponse) => {
+      // Invalidate campaigns list to refetch
+      invalidateQueries(queryClient, campaignKeys.lists());
+      
+      toast.success('Sequence created successfully!');
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to create sequence');
+    },
+  });
+};
+
+export const useCreateSequence = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: CreateSequenceRequest) => campaignCalls.createSequence(data),
+    onSuccess: (response: SequenceResponse) => {
+      // Invalidate campaigns list to refetch
+      invalidateQueries(queryClient, campaignKeys.lists());
+      
+      toast.success('Sequence created successfully!');
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to create sequence');
+    },
+  });
+}; 
+
+export const useCreateUserScripts = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: CreateUserScriptsRequest) => campaignCalls.createUserScripts(data),
+    onSuccess: (response: UserScriptsResponse) => {
+      toast.success('Message saved successfully!');
+      return response.data.messageId; // Return messageId for use in the component
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to save message');
     },
   });
 };
@@ -71,10 +130,13 @@ export const useUpdateCampaign = () => {
       const previousCampaign = queryClient.getQueryData(campaignKeys.detail(id));
 
       // Optimistically update to the new value
-      optimisticUpdate(queryClient, campaignKeys.detail(id), (old: any) => ({
-        ...old,
-        data: { ...old?.data, ...data }
-      }));
+      optimisticUpdate(queryClient, campaignKeys.detail(id), (old: CampaignDetailResponse | undefined) => {
+        if (!old) return { data: {} as Campaign };
+        return {
+          ...old,
+          data: { ...old.data, ...data } as Campaign
+        };
+      });
 
       // Return a context object with the snapshotted value
       return { previousCampaign };
@@ -86,11 +148,11 @@ export const useUpdateCampaign = () => {
       }
       toast.error(err?.message || 'Failed to update campaign');
     },
-    onSuccess: (response) => {
+    onSuccess: (response: CampaignResponse) => {
       // Update the specific campaign in cache with server response
       queryClient.setQueryData(
         campaignKeys.detail(response.data.id),
-        response
+        { data: response.data }
       );
       
       // Invalidate campaigns list
@@ -158,10 +220,13 @@ export const useUpdateCampaignStatus = () => {
       const previousCampaigns = queryClient.getQueryData(campaignKeys.lists());
 
       // Optimistically update the campaign detail
-      optimisticUpdate(queryClient, campaignKeys.detail(id), (old: any) => ({
-        ...old,
-        data: { ...old?.data, status }
-      }));
+      optimisticUpdate(queryClient, campaignKeys.detail(id), (old: CampaignDetailResponse | undefined) => {
+        if (!old) return { data: {} as Campaign };
+        return {
+          ...old,
+          data: { ...old.data, status } as Campaign
+        };
+      });
 
       // Optimistically update the campaigns list
       optimisticUpdate(queryClient, campaignKeys.lists(), (old: Campaign[] | undefined) =>
@@ -183,11 +248,11 @@ export const useUpdateCampaignStatus = () => {
       }
       toast.error(err?.message || 'Failed to update campaign status');
     },
-    onSuccess: (response) => {
+    onSuccess: (response: UpdateCampaignStatusResponse) => {
       // Update the specific campaign in cache with server response
       queryClient.setQueryData(
         campaignKeys.detail(response.data.id),
-        response
+        { data: response.data }
       );
       
       // Update campaigns list cache with server response
@@ -197,7 +262,9 @@ export const useUpdateCampaignStatus = () => {
           if (!oldData) return oldData;
           
           return oldData.map((campaign: Campaign) =>
-            campaign.id === response.data.id ? response.data : campaign
+            campaign.id === response.data.id 
+              ? { ...campaign, ...response.data }
+              : campaign
           );
         }
       );
@@ -215,26 +282,68 @@ export const useCampaignMetrics = (id: string) => {
     queryKey: campaignKeys.metrics(id),
     queryFn: () => campaignCalls.getCampaignMetrics(id),
     enabled: !!id,
-    select: (data) => data.data, // Extract metrics data from response
+    select: (data: CampaignMetricsResponse) => data.data, // Extract metrics data from response
     staleTime: 30 * 1000, // 30 seconds
   });
 };
 
-// Duplicate campaign mutation
-export const useDuplicateCampaign = () => {
+// Sync campaign channels mutation
+export const useSyncCampaignChannels = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, name }: { id: string; name?: string }) => 
-      campaignCalls.duplicateCampaign(id, name),
-    onSuccess: () => {
-      // Invalidate campaigns list to refetch
+    mutationFn: ({ id, data }: { 
+      id: string; 
+      data: {
+        emails: string[];
+        sms: string[];
+        linkedinAccounts: string[];
+      };
+    }) => campaignCalls.syncCampaignChannels(id, data),
+    onSuccess: (response, { id }) => {
+      // Invalidate campaigns to refetch updated data
+      invalidateQueries(queryClient, campaignKeys.detail(id));
       invalidateQueries(queryClient, campaignKeys.lists());
       
-      toast.success('Campaign duplicated successfully!');
+      toast.success('Campaign channels synced successfully!');
     },
     onError: (error: any) => {
-      toast.error(error?.message || 'Failed to duplicate campaign');
+      toast.error(error?.message || 'Failed to sync campaign channels');
+    },
+  });
+};
+
+// Sync campaign config mutation
+export const useSyncCampaignConfig = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { 
+      id: string; 
+      data: {
+        channels?: CampaignChannel[];
+        emailConnected?: boolean;
+        linkedinConnected?: boolean;
+        smsConnected?: boolean;
+        dailyLimit?: number;
+        startDate?: string;
+        timeZone?: string;
+        sendingWindow?: string;
+        autoStopOnReply?: boolean;
+        channelSpacing?: boolean;
+        personalization?: boolean;
+        trackEngagement?: boolean;
+      };
+    }) => campaignCalls.syncCampaignConfig(id, data),
+    onSuccess: (response, { id }) => {
+      // Invalidate campaigns to refetch updated data
+      invalidateQueries(queryClient, campaignKeys.detail(id));
+      invalidateQueries(queryClient, campaignKeys.lists());
+      
+      toast.success('Campaign config synced successfully!');
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to sync campaign config');
     },
   });
 }; 
