@@ -1,25 +1,74 @@
 "use client"
 
-import { useEffect } from "react"
-import { useRouter, usePathname } from "next/navigation"
-import { isAuthenticated } from "@/src/utils/auth"
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useIsAuthenticated } from "@/src/features/auth"
 
-const publicPaths = ["/auth/login", "/auth/signup"]
+interface AuthCheckProps {
+  children: React.ReactNode
+  fallback?: React.ReactNode
+  redirectTo?: string
+}
 
-export function AuthCheck({ children }: { children: React.ReactNode }) {
+export default function AuthCheck({ 
+  children, 
+  fallback = null, 
+  redirectTo = "/auth/login" 
+}: AuthCheckProps) {
+  const { isAuthenticated, isLoading } = useIsAuthenticated()
   const router = useRouter()
-  const pathname = usePathname()
-  
+  const [isMounted, setIsMounted] = useState(false)
+
   useEffect(() => {
-    const isPublicPath = publicPaths.includes(pathname)
-    const isAuthed = isAuthenticated()
+    setIsMounted(true)
+  }, [])
 
-    if (!isAuthed && !isPublicPath) {
-      router.push("/auth/login")
-    } else if (isAuthed && isPublicPath) {
-      router.push("/")
+  useEffect(() => {
+    if (isMounted && !isLoading && !isAuthenticated) {
+      router.push(redirectTo)
     }
-  }, [pathname, router])
+  }, [isMounted, isAuthenticated, isLoading, router, redirectTo])
 
-  return <>{children}</>
+  // Show nothing during SSR and initial hydration
+  if (!isMounted || isLoading) {
+    return fallback
+  }
+
+  // Show children only if authenticated
+  return isAuthenticated ? <>{children}</> : fallback
+}
+
+// Component to redirect authenticated users away from auth pages
+interface GuestOnlyProps {
+  children: React.ReactNode
+  fallback?: React.ReactNode
+  redirectTo?: string
+}
+
+export function GuestOnly({ 
+  children, 
+  fallback = null, 
+  redirectTo = "/" 
+}: GuestOnlyProps) {
+  const { isAuthenticated, isLoading } = useIsAuthenticated()
+  const router = useRouter()
+  const [isMounted, setIsMounted] = useState(false)
+
+  useEffect(() => {
+    setIsMounted(true)
+  }, [])
+
+  useEffect(() => {
+    if (isMounted && !isLoading && isAuthenticated) {
+      router.push(redirectTo)
+    }
+  }, [isMounted, isAuthenticated, isLoading, router, redirectTo])
+
+  // Show nothing during SSR and initial hydration
+  if (!isMounted || isLoading) {
+    return fallback
+  }
+
+  // Show children only if NOT authenticated
+  return !isAuthenticated ? <>{children}</> : fallback
 } 

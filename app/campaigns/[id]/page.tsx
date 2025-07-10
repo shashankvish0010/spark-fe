@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState, useCallback } from "react"
+import React, { useState, useCallback } from "react"
 import { useDropzone } from "react-dropzone"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -103,8 +103,9 @@ const campaignData = {
   ],
 }
 
-export default function CampaignDetailPage({ params }: { params: { id: string } }) {
+export default function CampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
+  const resolvedParams = React.use(params)
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false)
   const [uploadStep, setUploadStep] = useState(1)
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
@@ -245,7 +246,7 @@ export default function CampaignDetailPage({ params }: { params: { id: string } 
             phone: phone || '',
             company: company || '',
             title: title || '',
-            campaignId: params.id,
+            campaignId: resolvedParams.id,
             status: 'new',
             source: 'csv_upload',
             uploadedAt: new Date().toISOString(),

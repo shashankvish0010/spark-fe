@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { authCalls, type LoginCredentials, type SignupCredentials, type User } from './calls';
 
@@ -7,6 +8,17 @@ import { authCalls, type LoginCredentials, type SignupCredentials, type User } f
 export const authKeys = {
   all: ['auth'] as const,
   user: () => [...authKeys.all, 'user'] as const,
+};
+
+// Custom hook to safely access localStorage
+const useLocalStorage = (key: string): string | null => {
+  const [value, setValue] = useState<string | null>(null);
+  
+  useEffect(() => {
+    setValue(localStorage.getItem(key));
+  }, [key]);
+  
+  return value;
 };
 
 // Login mutation
@@ -18,8 +30,10 @@ export const useLogin = () => {
     mutationFn: authCalls.login,
     onSuccess: (data) => {
       // Store token and user data
-      localStorage.setItem('token', data.data.token);
-      localStorage.setItem('user', JSON.stringify(data.data.user));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('token', data.data.token);
+        localStorage.setItem('user', JSON.stringify(data.data.user));
+      }
       
       // Update auth state
       queryClient.invalidateQueries({ queryKey: authKeys.user() });
@@ -31,7 +45,13 @@ export const useLogin = () => {
       router.push('/');
     },
     onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Login failed. Please try again.');
+      // The API interceptor now provides the error message directly
+      const errorMessage = error?.message || 'Login failed. Please try again.';
+      
+      // Don't show toast for login errors - let the login page handle display
+      // toast.error(errorMessage);
+      
+      console.error('Login error:', error);
     },
   });
 };
@@ -45,8 +65,10 @@ export const useSignup = () => {
     mutationFn: authCalls.signup,
     onSuccess: (data) => {
       // Store token and user data
-      localStorage.setItem('token', data.data.token);
-      localStorage.setItem('user', JSON.stringify(data.data.user));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('token', data.data.token);
+        localStorage.setItem('user', JSON.stringify(data.data.user));
+      }
       
       // Update auth state
       queryClient.invalidateQueries({ queryKey: authKeys.user() });
@@ -58,58 +80,59 @@ export const useSignup = () => {
       router.push('/');
     },
     onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to create account. Please try again.');
+      // The API interceptor now provides the error message directly
+      const errorMessage = error?.message || 'Failed to create account. Please try again.';
+      
+      // Don't show toast for signup errors - let the signup page handle display
+      // toast.error(errorMessage);
+      
+      console.error('Signup error:', error);
     },
   });
 };
 
-// Logout mutation
+// Logout function (client-side only since no server endpoint)
 export const useLogout = () => {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  return useMutation({
-    mutationFn: authCalls.logout,
-    onSuccess: () => {
-      // Clear auth data
+  const logout = () => {
+    // Clear auth data
+    if (typeof window !== 'undefined') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      
-      // Clear cached queries
-      queryClient.clear();
-      
-      // Show success message
-      toast.success('Logged out successfully!');
-      
-      // Redirect to login
-      router.push('/auth/login');
-    },
-    onError: () => {
-      // Even if logout fails on server, clear local data
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      queryClient.clear();
-      router.push('/auth/login');
-    },
-  });
+    }
+    
+    // Clear cached queries
+    queryClient.clear();
+    
+    // Show success message
+    toast.success('Logged out successfully!');
+    
+    // Redirect to login
+    router.push('/auth/login');
+  };
+
+  return { logout };
 };
 
-// Get current user query
-export const useCurrentUser = () => {
-  return useQuery({
-    queryKey: authKeys.user(),
-    queryFn: authCalls.getCurrentUser,
-    enabled: !!localStorage.getItem('token'),
-    select: (data) => data.data,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
-};
+// Get current user query - removed to avoid API call to non-existent endpoint
+// Authentication state is now managed through localStorage only
 
 // Check if user is authenticated
 export const useIsAuthenticated = () => {
-  const { data: user, isLoading } = useCurrentUser();
-  const token = localStorage.getItem('token');
-  
+  const token = useLocalStorage('token');
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const storedUser = localStorage.getItem('user');
+      setUser(storedUser ? JSON.parse(storedUser) : null);
+      setIsLoading(false);
+    }
+  }, []);
+
   return {
     isAuthenticated: !!token && !!user,
     isLoading,

@@ -10,7 +10,16 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Bot, Edit, Loader2 } from "lucide-react"
+import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Bot, Edit, Loader2, ChevronLeft, ChevronRight } from "lucide-react"
+import { CampaignPayload } from "@/src/types/campaign"
+import { 
+  convertVisualSequencerToPayload, 
+  convertPayloadToVisualSequencer,
+  loadCampaignFromDatabase 
+} from "@/src/utils/campaign"
+import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts } from "@/src/features/campaigns/hooks"
+import { useSearchParams, useRouter } from "next/navigation"
+import { toast } from "sonner"
 
 // Types for visual sequencer
 interface Position {
@@ -28,6 +37,7 @@ interface SequencerNode {
     description?: string
     subject?: string
     message?: string
+    messageId?: string
     messageType?: "custom" | "ai_generated"
     aiPrompt?: string
     aiResponse?: string
@@ -170,6 +180,92 @@ export default function SequencerPage() {
   const [connectingFromNodeId, setConnectingFromNodeId] = useState<string | null>(null)
   const [mousePosition, setMousePosition] = useState<{ x: number; y: number } | null>(null)
   const [isGeneratingAI, setIsGeneratingAI] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [lastSavedPayload, setLastSavedPayload] = useState<CampaignPayload | null>(null)
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
+  const [isSavingScript, setIsSavingScript] = useState(false)
+  
+  // Get campaign ID from URL params
+  const campaignId = useSearchParams().get('campaignId')
+  const router = useRouter()
+  
+  // Conditionally use hooks based on whether we have a campaign ID
+  const createCampaignSequenceMutation = useCreateCampaignSequence()
+  const createStandaloneSequenceMutation = useCreateSequence()
+  const createUserScriptsMutation = useCreateUserScripts()
+
+  console.log('Sequencer mode:', campaignId ? 'Campaign Sequence' : 'Standalone Sequence')
+  console.log(selectedSequencer)
+
+  // Save sequence function - handles both campaign and standalone modes
+  const handleSaveSequence = async () => {
+    try {
+      setIsSaving(true)
+      
+      // Convert visual sequencer to database payload
+      const payload = convertVisualSequencerToPayload(selectedSequencer)
+      
+      if (campaignId) {
+        // Mode 1: Save as part of campaign sequence
+        console.log('💾 Saving campaign sequence for campaign:', campaignId)
+        await createCampaignSequenceMutation.mutateAsync({
+          id: campaignId,
+          name: payload.name,
+          description: payload.description,
+          payload: {
+            steps: payload.steps,
+            config: payload.config
+          }
+        })
+        
+        console.log('✅ Campaign sequence saved successfully!')
+        toast.success('Campaign sequence saved! Redirecting to next step...')
+        
+        // Redirect to step 4 of campaign creation
+        router.push(`/campaigns?campaignId=${campaignId}&step=4`)
+      } else {
+        // Mode 2: Save as standalone sequence
+        console.log('💾 Saving standalone sequence')
+        await createStandaloneSequenceMutation.mutateAsync({
+          name: payload.name,
+          description: payload.description,
+          payload: {
+            steps: payload.steps,
+            config: payload.config
+          }
+        })
+        
+        console.log('✅ Standalone sequence saved successfully!')
+        toast.success('Sequence saved successfully!')
+        
+        // Redirect to campaigns page or sequences page
+        router.push('/campaigns')
+      }
+      
+      setLastSavedPayload(payload)
+    } catch (error) {
+      console.error('❌ Error saving sequence:', error)
+      
+      // Show context-aware error message
+      const errorMessage = campaignId 
+        ? 'Failed to save campaign sequence. Please try again.'
+        : 'Failed to save standalone sequence. Please try again.'
+      
+      toast.error(errorMessage)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const debugPayload = () => {
+    try {
+      const payload = convertVisualSequencerToPayload(selectedSequencer)
+      console.log('Generated Campaign Payload:', JSON.stringify(payload, null, 2))
+      setLastSavedPayload(payload)
+    } catch (error) {
+      console.error('Error generating payload:', error)
+    }
+  }
 
   // AI Generation function
   const generateAIMessage = async (prompt: string, channel: string) => {
@@ -246,6 +342,38 @@ export default function SequencerPage() {
           : n
       ),
     }))
+  }
+
+  const handleSaveScript = async () => {
+    if (!selectedNode || selectedNode.type !== 'action') return
+    
+    const { message, subject, messageType } = selectedNode.data
+    const { channel } = selectedNode
+    
+    if (!message) {
+      console.error('No message to save')
+      return
+    }
+    
+    try {
+      setIsSavingScript(true)
+      
+      const result = await createUserScriptsMutation.mutateAsync({
+        message,
+        messageType: messageType || 'custom',
+        channel: channel as any,
+        subject
+      })
+      
+      updateNodeData('messageId', result.data.messageId)
+      
+      updateNodeData('message', '')
+      
+    } catch (error) {
+      console.error('Error saving script:', error)
+    } finally {
+      setIsSavingScript(false)
+    }
   }
 
   const handleNodeDragStart = (nodeType: string) => {
@@ -388,13 +516,42 @@ export default function SequencerPage() {
       {/* Header */}
       <div className="flex items-center justify-between p-6 border-b bg-white">
         <div>
-          <h1 className="text-2xl font-semibold">Visual Sequencer</h1>
-          <p className="text-gray-500">{selectedSequencer.name}</p>
+          <h1 className="text-2xl font-semibold">
+            Visual Sequencer
+            {campaignId && (
+              <span className="text-sm font-normal text-blue-600 ml-2">
+                (Campaign Mode)
+              </span>
+            )}
+          </h1>
+          <p className="text-gray-500">
+            {campaignId 
+              ? `Creating sequence for campaign • ${selectedSequencer.name}`
+              : `Standalone sequence • ${selectedSequencer.name}`
+            }
+          </p>
         </div>
         <div className="flex space-x-3">
-          <Button variant="outline">
-            <Save className="h-4 w-4 mr-2" />
-            Save
+          <Button variant="outline" onClick={debugPayload}>
+            <Settings className="h-4 w-4 mr-2" />
+            Debug Payload
+          </Button>
+          <Button 
+            variant="outline" 
+            onClick={handleSaveSequence}
+            disabled={isSaving}
+          >
+            {isSaving ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <Save className="h-4 w-4 mr-2" />
+                {campaignId ? 'Save & Continue' : 'Save Sequence'}
+              </>
+            )}
           </Button>
           <Button>
             <Play className="h-4 w-4 mr-2" />
@@ -548,8 +705,27 @@ export default function SequencerPage() {
         </div>
 
         {/* Right Sidebar - Properties */}
-        <div className="w-80 bg-white border-l p-4 overflow-y-auto">
-          <h3 className="font-semibold mb-4">Properties</h3>
+        <div className={`${isSidebarCollapsed ? 'w-12' : 'w-80'} bg-white border-l transition-all duration-300 ease-in-out overflow-hidden`}>
+          <div className="p-4 h-full overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              {!isSidebarCollapsed && <h3 className="font-semibold">Properties</h3>}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+                className="p-2"
+                title={isSidebarCollapsed ? "Expand Properties" : "Collapse Properties"}
+              >
+                {isSidebarCollapsed ? (
+                  <ChevronLeft className="h-4 w-4" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+
+            {isSidebarCollapsed ? null : (
+              <div className="space-y-4">
 
           {selectedNode && (
             <div className="space-y-4">
@@ -717,9 +893,32 @@ export default function SequencerPage() {
                   )}
 
                   <div>
-                    <Label htmlFor="message">
-                      {selectedNode.data.messageType === "ai_generated" ? "Final Message" : "Message"}
-                    </Label>
+                    <div className="flex items-center justify-between mb-2">
+                      <Label htmlFor="message">
+                        {selectedNode.data.messageType === "ai_generated" ? "Final Message" : "Message"}
+                      </Label>
+                      {selectedNode.data.message && !selectedNode.data.messageId && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleSaveScript}
+                          disabled={isSavingScript}
+                          className="h-auto py-1 px-2"
+                        >
+                          {isSavingScript ? (
+                            <>
+                              <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                              Saving...
+                            </>
+                          ) : (
+                            <>
+                              <Save className="h-3 w-3 mr-1" />
+                              Save Script
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </div>
                     <Textarea
                       id="message"
                       value={selectedNode.data.message || ""}
@@ -735,6 +934,13 @@ export default function SequencerPage() {
                       <p className="text-xs text-gray-500 mt-1">
                         You can edit the AI-generated message or write your own
                       </p>
+                    )}
+                    {selectedNode.data.messageId && (
+                      <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
+                        <p className="text-xs text-green-700">
+                          <strong>Script saved!</strong> Message ID: {selectedNode.data.messageId}
+                        </p>
+                      </div>
                     )}
                   </div>
                 </>
@@ -799,11 +1005,46 @@ export default function SequencerPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label htmlFor="delay">Delay</Label>
-                  <Input id="delay" type="number" value={selectedConnection.delay || 0} min="0" />
+                  <Input 
+                    id="delay" 
+                    type="number" 
+                    value={selectedConnection.delay || 0} 
+                    min="0"
+                    onChange={(e) => {
+                      const delay = parseInt(e.target.value) || 0;
+                      setSelectedConnection((prev) =>
+                        prev ? { ...prev, delay } : null
+                      );
+                      setSelectedSequencer((prev) => ({
+                        ...prev,
+                        connections: prev.connections.map((c) =>
+                          c.id === selectedConnection.id
+                            ? { ...c, delay }
+                            : c
+                        ),
+                      }));
+                    }}
+                  />
                 </div>
                 <div>
                   <Label htmlFor="delay-unit">Unit</Label>
-                  <Select value={selectedConnection.delayUnit || "minutes"}>
+                  <Select 
+                    value={selectedConnection.delayUnit || "minutes"}
+                    onValueChange={(value) => {
+                      const delayUnit = value as "minutes" | "hours" | "days";
+                      setSelectedConnection((prev) =>
+                        prev ? { ...prev, delayUnit } : null
+                      );
+                      setSelectedSequencer((prev) => ({
+                        ...prev,
+                        connections: prev.connections.map((c) =>
+                          c.id === selectedConnection.id
+                            ? { ...c, delayUnit }
+                            : c
+                        ),
+                      }));
+                    }}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -837,11 +1078,39 @@ export default function SequencerPage() {
           )}
 
           {!selectedNode && !selectedConnection && (
-            <div className="text-center text-gray-500 py-8">
-              <Settings className="h-8 w-8 mx-auto mb-2 opacity-50" />
-              <p>Select a node or connection to edit its properties</p>
+            <div className="space-y-6">
+              <div className="text-center text-gray-500 py-8">
+                <Settings className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p>Select a node or connection to edit its properties</p>
+              </div>
+              
+              {lastSavedPayload && (
+                <Card className="border-blue-200 bg-blue-50">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-medium text-blue-800 flex items-center gap-2">
+                      <Settings className="h-4 w-4" />
+                      Generated Campaign Payload
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="bg-white rounded-md p-3 max-h-96 overflow-auto">
+                      <pre className="text-xs text-gray-700 whitespace-pre-wrap">
+                        {JSON.stringify(lastSavedPayload, null, 2)}
+                      </pre>
+                    </div>
+                    <div className="mt-3 text-xs text-blue-700">
+                      <p><strong>Steps:</strong> {lastSavedPayload.steps.length}</p>
+                      <p><strong>Status:</strong> {lastSavedPayload.status}</p>
+                      <p><strong>Trigger:</strong> {lastSavedPayload.config.startTrigger}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
             </div>
           )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
