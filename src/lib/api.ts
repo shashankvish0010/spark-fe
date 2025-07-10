@@ -168,11 +168,13 @@ export const API_ENDPOINTS = {
     METRICS: (id: string) => `/api/v1/campaigns/${id}/metrics`,
     CHANNELS: (id: string) => `/api/v1/campaigns/${id}/channels`,
     CONFIG: (id: string) => `/api/v1/campaigns/${id}/config`,
+    LEAD_LIST: (id: string) => `/api/v1/campaigns/${id}/lead-list`,
     USER_CONNECTED_ACCOUNTS: '/api/v1/campaigns/user/connected-accounts',
   },
   UPLOAD: {
     CSV: '/api/v1/upload/csv',
-    PROCESSED_CSV: '/api/v1/upload/csv/processed',
+    PROCESSED_CSV: (campaignId: string) => `/api/v1/upload/csv/processed/${campaignId}`,
+    PRESIGNED_URL: (fileName: string) => `/api/v1/upload/presigned-url/${fileName}`,
     LEAD_LIST: '/api/v1/upload/lead-list',
   },
 } as const;

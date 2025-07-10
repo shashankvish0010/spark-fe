@@ -1,13 +1,15 @@
 import { useMutation } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { createQueryKeys } from '../../lib/query-client';
 import { 
   uploadCalls, 
-  type ProcessCSVRequest,
-  type ColumnMapping,
-  parseCSV,
-  processCSVData,
-  validateCSVFile
+  parseCSV, 
+  processCSVData, 
+  validateCSVFile,
+  UploadCSVWithValidationParams,
+  EmailValidationSummary
 } from './calls';
+import type { ColumnMapping } from './calls';
+import { toast } from 'sonner';
 
 // Upload original CSV file
 export const useUploadCSV = () => {
@@ -22,7 +24,8 @@ export const useUploadCSV = () => {
 // Upload processed CSV file
 export const useUploadProcessedCSV = () => {
   return useMutation({
-    mutationFn: uploadCalls.uploadProcessedCSV,
+    mutationFn: ({ data, campaignId }: { data: { csvData: any[]; originalFileName: string }; campaignId: string }) => 
+      uploadCalls.uploadProcessedCSV(data, campaignId),
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || 'Failed to upload processed CSV file');
     },
@@ -43,15 +46,39 @@ export const useUploadLeadList = () => {
   });
 };
 
-// Custom hook for CSV processing workflow
+// Hook for CSV upload with email/phone validation
+export const useUploadCSVWithValidation = () => {
+  return useMutation({
+    mutationFn: async (params: UploadCSVWithValidationParams) => {
+      return await uploadCalls.uploadCSVWithValidation(params);
+    },
+    onSuccess: (data) => {
+      if (data.validation) {
+        toast.success(`CSV uploaded and validated: ${data.validation.valid}/${data.validation.total} valid emails`);
+      } else {
+        toast.success('CSV uploaded successfully');
+      }
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to upload CSV with validation');
+    },
+  });
+};
+
+// Enhanced CSV processor with email validation
 export const useCSVProcessor = () => {
   const uploadCSV = useUploadCSV();
+  const uploadCSVWithValidation = useUploadCSVWithValidation();
   const uploadProcessedCSV = useUploadProcessedCSV();
 
   const processCSVFile = async (
     file: File,
     columnMapping: ColumnMapping,
-    onProgress?: (progress: number) => void
+    onProgress?: (progress: number) => void,
+    enableEmailValidation: boolean = true,
+    enablePhoneValidation: boolean = false,
+    defaultCountry?: string,
+    campaignId?: string
   ) => {
     // Validate file first
     const validation = validateCSVFile(file);
@@ -60,11 +87,80 @@ export const useCSVProcessor = () => {
     }
 
     try {
-      // Step 1: Upload original CSV
       onProgress?.(10);
-      const uploadResult = await uploadCSV.mutateAsync(file);
-      
-      // Step 2: Read and parse CSV
+
+      // Determine email and phone columns from mapping
+      const emailColumn = Object.entries(columnMapping).find(([_, field]) => field === 'email')?.[0];
+      const phoneColumn = Object.entries(columnMapping).find(([_, field]) => field === 'phone')?.[0];
+
+      let uploadResult;
+
+      // Use validation-enabled upload if email validation is requested and email column is mapped
+      if (enableEmailValidation && emailColumn) {
+        uploadResult = await uploadCSVWithValidation.mutateAsync({
+          file,
+          emailColumn,
+          validateEmails: true,
+          phoneColumn: enablePhoneValidation ? phoneColumn : undefined,
+          validatePhones: enablePhoneValidation,
+          defaultCountry
+        });
+
+        onProgress?.(80);
+
+        // If validation was successful and we have a processed file URL, use that
+        if (uploadResult.processed?.fileUrl) {
+          onProgress?.(100);
+          
+          return {
+            original: uploadResult,
+            processed: uploadResult.processed ? {
+              data: {
+                fileName: uploadResult.processed.fileName,
+                fileUrl: uploadResult.processed.fileUrl,
+                size: uploadResult.processed.size,
+                processedRows: uploadResult.processed.processedRows
+              }
+            } : undefined,
+            summary: {
+              totalRows: uploadResult.validation?.total || 0,
+              validLeads: uploadResult.validation?.valid || 0,
+              invalidLeads: uploadResult.validation?.invalid || 0,
+              issues: uploadResult.validation ? 
+                Object.entries(uploadResult.validation.validationReasons)
+                  .filter(([reason]) => reason !== 'valid')
+                  .map(([reason, count]) => `${count} rows: ${reason}`) : []
+            },
+            validation: uploadResult.validation
+          };
+        }
+        
+        // If email validation was successful but no processed file, 
+        // still return the validation results without fallback processing
+        if (uploadResult.validation) {
+          onProgress?.(100);
+          
+          return {
+            original: uploadResult,
+            processed: undefined,
+            summary: {
+              totalRows: uploadResult.validation.total,
+              validLeads: uploadResult.validation.valid,
+              invalidLeads: uploadResult.validation.invalid,
+              issues: uploadResult.validation ? 
+                Object.entries(uploadResult.validation.validationReasons)
+                  .filter(([reason]) => reason !== 'valid')
+                  .map(([reason, count]) => `${count} rows: ${reason}`) : []
+            },
+            validation: uploadResult.validation
+          };
+        }
+      } else {
+        // Fallback to original upload method without validation
+        uploadResult = await uploadCSV.mutateAsync(file);
+      }
+
+      // If no processed file from backend, fall back to client-side processing
       onProgress?.(30);
       const fileText = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -73,21 +169,23 @@ export const useCSVProcessor = () => {
         reader.readAsText(file);
       });
 
-      // Step 3: Parse CSV data
       onProgress?.(50);
       const csvData = parseCSV(fileText);
       
-      // Step 4: Process and validate data
       onProgress?.(70);
       const processedResult = processCSVData(csvData, columnMapping);
       
-      // Step 5: Upload processed data if there are valid leads
       onProgress?.(90);
       let processedUploadResult;
-      if (processedResult.validLeads > 0) {
+      
+      // Only upload processed CSV if we have a campaignId and valid leads
+      if (processedResult.validLeads > 0 && campaignId) {
         processedUploadResult = await uploadProcessedCSV.mutateAsync({
-          csvData: processedResult.processedData,
-          originalFileName: file.name,
+          data: {
+            csvData: processedResult.processedData,
+            originalFileName: file.name,
+          },
+          campaignId
         });
       }
 
@@ -102,6 +200,7 @@ export const useCSVProcessor = () => {
           invalidLeads: processedResult.flaggedLeads,
           issues: processedResult.issues,
         },
+        validation: uploadResult.validation
       };
     } catch (error) {
       throw error;
@@ -110,8 +209,8 @@ export const useCSVProcessor = () => {
 
   return {
     processCSVFile,
-    isProcessing: uploadCSV.isPending || uploadProcessedCSV.isPending,
-    error: uploadCSV.error || uploadProcessedCSV.error,
+    isProcessing: uploadCSV.isPending || uploadCSVWithValidation.isPending || uploadProcessedCSV.isPending,
+    error: uploadCSV.error || uploadCSVWithValidation.error || uploadProcessedCSV.error,
   };
 };
 

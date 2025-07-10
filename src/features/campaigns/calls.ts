@@ -49,6 +49,7 @@ export interface CampaignConfig {
 
 export interface CampaignMetrics {
   totalLeads: number;
+  leadsCount: number; // Backend returns this field
   progress: number;
   sentCount: number;
   repliesCount: number;
@@ -157,6 +158,14 @@ export interface UpdateCampaignRequest {
   leadListUrl?: string;
 }
 
+export interface UpdateCampaignLeadListRequest {
+  processedFileUrl?: string;
+  originalFileUrl?: string;
+  totalLeads?: number;
+  validLeads?: number;
+  invalidLeads?: number;
+}
+
 // Response interfaces matching backend structure
 export interface CampaignResponse {
   message: string;
@@ -186,8 +195,26 @@ export interface UpdateCampaignStatusResponse {
   data: Campaign;
 }
 
+export interface UpdateCampaignLeadListResponse {
+  message: string;
+  data: {
+    campaignId: string;
+    leadListUrl: string;
+    uploadResults: {
+      originalFileUrl?: string;
+      processedFileUrl?: string;
+      totalLeads: number;
+      validLeads: number;
+      invalidLeads: number;
+    };
+    config?: CampaignConfig;
+    metrics?: CampaignMetrics;
+  };
+}
+
 export interface CampaignMetricsData {
   totalLeads: number;
+  leadsCount: number; // Backend returns this field
   progress: number;
   sentCount: number;
   repliesCount: number;
@@ -310,6 +337,12 @@ export const campaignCalls = {
     data: any; // campaign config object
   }> => {
     const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.CONFIG(id), data);
+    return response.data;
+  },
+
+  // Update campaign lead list
+  updateCampaignLeadList: async (id: string, data: UpdateCampaignLeadListRequest): Promise<UpdateCampaignLeadListResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.LEAD_LIST(id), data);
     return response.data;
   },
 }; 

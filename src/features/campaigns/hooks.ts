@@ -4,6 +4,8 @@ import {
   campaignCalls, 
   type CreateCampaignRequest, 
   type UpdateCampaignRequest, 
+  type UpdateCampaignLeadListRequest,
+  type UpdateCampaignLeadListResponse,
   type CampaignStatus,
   type Campaign,
   type CampaignsResponse,
@@ -272,6 +274,54 @@ export const useUpdateCampaignStatus = () => {
       const actionText = response.data.status === 'running' ? 'started' : 
                         response.data.status === 'paused' ? 'paused' : 'stopped';
       toast.success(`Campaign ${actionText} successfully!`);
+    },
+  });
+};
+
+// Update campaign lead list mutation with optimistic updates
+export const useUpdateCampaignLeadList = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdateCampaignLeadListRequest }) => 
+      campaignCalls.updateCampaignLeadList(id, data),
+    onMutate: async ({ id, data }) => {
+      // Cancel any outgoing refetches
+      await queryClient.cancelQueries({ queryKey: campaignKeys.detail(id) });
+
+      // Snapshot the previous value
+      const previousCampaign = queryClient.getQueryData(campaignKeys.detail(id));
+
+      // Optimistically update to the new value
+      optimisticUpdate(queryClient, campaignKeys.detail(id), (old: CampaignDetailResponse | undefined) => {
+        if (!old) return { data: {} as Campaign };
+        return {
+          ...old,
+          data: { ...old.data, ...data } as Campaign
+        };
+      });
+
+      // Return a context object with the snapshotted value
+      return { previousCampaign };
+    },
+    onError: (err, { id }, context) => {
+      // If the mutation fails, use the context returned from onMutate to roll back
+      if (context?.previousCampaign) {
+        queryClient.setQueryData(campaignKeys.detail(id), context.previousCampaign);
+      }
+      toast.error(err?.message || 'Failed to update campaign lead list');
+    },
+    onSuccess: (response: UpdateCampaignLeadListResponse) => {
+      // Update the specific campaign in cache with server response
+      queryClient.setQueryData(
+        campaignKeys.detail(response.data.campaignId),
+        { data: response.data }
+      );
+      
+      // Invalidate campaigns list
+      invalidateQueries(queryClient, campaignKeys.lists());
+      
+      toast.success('Campaign lead list updated successfully!');
     },
   });
 };
