@@ -8,6 +8,8 @@ export type {
   ProcessCSVRequest,
   CSVProcessingResult,
   ColumnMapping,
+  EmailValidationSummary,
+  UploadCSVWithValidationParams
 } from './calls';
 
 // Re-export utility functions

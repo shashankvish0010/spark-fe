@@ -51,6 +51,7 @@ import {
   useUpdateCampaignStatus, 
   useDeleteCampaign,
   useSyncCampaignConfig,
+  useUpdateCampaignLeadList,
   CreateCampaignRequest,
   CampaignChannel,
   CampaignStatus,
@@ -65,12 +66,13 @@ import {
   useUploadProcessedCSV, 
   useCSVProcessor,
   parseCSV,
-  processCSVData,
   validateCSVFile,
-  type ColumnMapping
-} from "@/features/uploads"
+  EmailValidationSummary,
+  ColumnMapping
+} from '@/src/features/uploads'
 import { toast } from "sonner"
 import { Pill } from "@/components/ui/pill"
+import { apiClient, API_ENDPOINTS } from '@/src/lib/api'
 
 // Mock sequencer options
 const sequencerOptions = [
@@ -132,6 +134,7 @@ export default function CampaignsPage() {
     issues: string[]
     originalFileUrl?: string
     processedFileUrl?: string
+    validation?: EmailValidationSummary
   } | null>(null)
 
   // Selected channels state for pills
@@ -192,6 +195,7 @@ export default function CampaignsPage() {
   const updateStatusMutation = useUpdateCampaignStatus()
   const deleteCampaignMutation = useDeleteCampaign()
   const syncCampaignChannels = useSyncCampaignChannels()
+  const updateCampaignLeadList = useUpdateCampaignLeadList()
   // CSV Upload hooks
   const uploadCSV = useUploadCSV()
   const uploadProcessedCSV = useUploadProcessedCSV()
@@ -464,13 +468,64 @@ export default function CampaignsPage() {
     },
 
     // Step 3: Validate CSV Upload (now optional)
-    step3: () => {
-      console.log('🚀 STEP 3: Starting step 3 validation...')
+    step3: async () => {
+      console.log('🚀 STEP 3: Starting lead list update...')
       
       if (!validateCampaignId()) return
       
-      console.log('✅ STEP 3: Validation passed, moving to step 4')
+      // Check if CSV has been processed and we have upload results
+      const hasProcessedCSV = formData.uploadResults?.processedFileUrl
+      const hasOriginalCSV = formData.uploadResults?.originalFileUrl
+      
+      console.log('📊 STEP 3: Upload results check:', {
+        hasUploadResults: !!formData.uploadResults,
+        hasProcessedFileUrl: !!hasProcessedCSV,
+        hasOriginalFileUrl: !!hasOriginalCSV,
+        uploadResults: formData.uploadResults
+      })
+      
+      if (!hasProcessedCSV && !hasOriginalCSV) {
+        console.log("hasProcessed and original : ", hasOriginalCSV , hasProcessedCSV)
+        console.log('❌ STEP 3: Validation failed - no CSV URL found')
+        toast.error('Please upload and process a CSV file before proceeding to the next step')
+        return
+      }
+    
+      setIsProcessingStep(true)
+      setProcessingMessage("Updating campaign lead list...")
+    
+      try {
+        const leadListData = {
+          processedFileUrl: formData.uploadResults?.processedFileUrl,
+          originalFileUrl: formData.uploadResults?.originalFileUrl,
+          totalLeads: formData.uploadResults?.totalLeads || 0,
+          validLeads: formData.uploadResults?.validLeads || 0,
+          invalidLeads: formData.uploadResults?.invalidLeads || 0,
+        }
+    
+        console.log('📤 STEP 3: Sending API request to update campaign lead list with data:', {
+          id: createdCampaignId,
+          data: leadListData
+        })
+    
+        await updateCampaignLeadList.mutateAsync({
+          id: createdCampaignId!,
+          data: leadListData
+        })
+    
+        console.log('✅ STEP 3: Campaign lead list updated successfully')
+        
+        toast.success('Campaign lead list updated successfully!')
       goToNextStep()
+      } catch (error) {
+        console.error('❌ STEP 3: Error updating campaign lead list:', error)
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
+        toast.error(`Failed to update campaign lead list: ${errorMessage}`)
+      } finally {
+        setIsProcessingStep(false)
+        setProcessingMessage("")
+        console.log('🏁 STEP 3: Processing completed')
+      }
     },
 
     // Step 4: Save Final Configuration and Launch
@@ -706,78 +761,80 @@ export default function CampaignsPage() {
   }
 
   const handleProcessLeads = async () => {
-    console.log('🚀 CSV PROCESSING: Starting lead processing...')
-    console.log('📊 CSV PROCESSING: Uploaded file:', uploadedFile?.name)
-    console.log('📊 CSV PROCESSING: CSV data rows:', csvData.length)
-    console.log('📊 CSV PROCESSING: Column mapping:', columnMapping)
-    
-    if (!uploadedFile || !csvData.length) {
-      console.log('❌ CSV PROCESSING: Missing file or data')
-      return
-    }
+    if (!uploadedFile || !csvData.length) return
 
-    // Check if required mappings exist
-    const hasNameMapping = Object.values(columnMapping).includes('name')
-    const hasEmailMapping = Object.values(columnMapping).includes('email')
-    
-    console.log('📊 CSV PROCESSING: Has name mapping:', hasNameMapping)
-    console.log('📊 CSV PROCESSING: Has email mapping:', hasEmailMapping)
-    
-    if (!hasNameMapping || !hasEmailMapping) {
-      console.log('❌ CSV PROCESSING: Validation failed - missing required mappings')
-      alert('Please map both Name and Email fields before processing.')
-      return
-    }
-
+    console.log('🚀 CSV PROCESSING: Starting to process leads...')
     setIsProcessing(true)
-    setUploadStep(3)
     setUploadProgress(0)
 
     try {
-      // Validate file first
-      console.log('🔍 CSV PROCESSING: Validating file...')
-      const validation = validateCSVFile(uploadedFile)
-      console.log('📊 CSV PROCESSING: File validation result:', validation)
-      
-      if (!validation.isValid) {
-        throw new Error(validation.error)
-      }
+      const formData = new FormData()
+      formData.append('file', uploadedFile)
+      formData.append('emailColumn', columnMapping.email || 'email')
+      formData.append('validateEmails', 'true')
 
-      // Create column mapping object
-      const mappingForProcessing: ColumnMapping = {}
-      Object.entries(columnMapping).forEach(([csvColumn, field]) => {
-        if (field && field !== 'skip') {
-          mappingForProcessing[csvColumn] = field
-        }
+      console.log('📤 CSV PROCESSING: Uploading file for processing...', {
+        fileName: uploadedFile.name,
+        emailColumn: columnMapping.email || 'email',
+        validateEmails: true
       })
 
-      console.log('📤 CSV PROCESSING: Starting API call to process CSV file...')
-      console.log('📊 CSV PROCESSING: Processing mapping:', mappingForProcessing)
+      const progressInterval = setInterval(() => {
+        setUploadProgress(prev => Math.min(prev + 10, 90))
+      }, 200)
 
-      // Use the CSV processor hook for comprehensive upload and processing
-      const result = await csvProcessor.processCSVFile(
-        uploadedFile,
-        mappingForProcessing,
-        (progress) => {
-          console.log('📊 CSV PROCESSING: Progress update:', progress + '%')
-          setUploadProgress(progress)
+      const response = await apiClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      })
+
+      clearInterval(progressInterval)
+      setUploadProgress(100)
+
+      console.log('✅ CSV PROCESSING: File processed successfully:', response.data)
+
+      // Determine the result structure based on response
+      let result
+      if (response.data.data.processed) {
+        // Validation was performed
+        result = {
+          original: { data: response.data.data.original },
+          processed: { data: response.data.data.processed },
+          summary: {
+            totalRows: response.data.data.validation.total,
+            validLeads: response.data.data.validation.valid,
+            invalidLeads: response.data.data.validation.invalid
+          },
+          validation: response.data.data.validation
         }
-      )
+      } else {
+        // No validation, only original file
+        result = {
+          original: { data: response.data.data },
+          processed: null,
+          summary: {
+            totalRows: csvData.length - 1, // Subtract header row
+            validLeads: csvData.length - 1,
+            invalidLeads: 0
+          },
+          validation: null
+        }
+      }
 
-      console.log('✅ CSV PROCESSING: API call completed successfully')
       console.log('📊 CSV PROCESSING: Result summary:', result.summary)
+      console.log('📧 CSV PROCESSING: Email validation summary:', result.validation)
 
-      // Set results from the processor
       setUploadResults({
         total: result.summary.totalRows,
         valid: result.summary.validLeads,
         invalid: result.summary.invalidLeads,
-        issues: result.summary.issues,
+        issues: [],
         originalFileUrl: result.original?.data?.fileUrl,
         processedFileUrl: result.processed?.data?.fileUrl,
+        validation: result.validation
       })
 
-      // Update form data with upload results for campaign creation
       setFormData(prev => ({
         ...prev,
         uploadResults: {
@@ -790,8 +847,7 @@ export default function CampaignsPage() {
       }))
 
       console.log('💾 CSV PROCESSING: Form data updated with upload results')
-      setUploadStep(4)
-      console.log('➡️ CSV PROCESSING: Moving to upload step 4')
+      console.log('✅ CSV PROCESSING: Processing completed successfully - user can now review results')
     } catch (error) {
       console.error('❌ CSV PROCESSING: Error processing leads:', error)
       setUploadResults({
@@ -800,7 +856,7 @@ export default function CampaignsPage() {
         invalid: csvData.length - 1,
         issues: [error instanceof Error ? error.message : 'Failed to process leads. Please try again.'],
       })
-      setUploadStep(4)
+      console.log('⚠️ CSV PROCESSING: Error occurred - user can review error and retry')
     } finally {
       setIsProcessing(false)
       console.log('🏁 CSV PROCESSING: Processing completed')
@@ -1229,7 +1285,7 @@ export default function CampaignsPage() {
                               <div className="space-y-3">
                                 <h4 className="font-medium text-sm text-gray-600">Optional Fields</h4>
                                 <div className="space-y-3">
-                                  {['phone', 'company', 'title', 'location', 'linkedin', 'notes'].map((field) => (
+                                  {['phone', 'linkedin', 'country'].map((field) => (
                                     <div key={field} className="space-y-2">
                                       <Label className="text-sm font-medium capitalize">{field}</Label>
                                       <Select 
@@ -1265,52 +1321,33 @@ export default function CampaignsPage() {
                                 </div>
                               </div>
                             </div>
-                          </CardContent>
-                        </Card>
-
-                        <Card>
-                          <CardHeader>
-                            <CardTitle className="text-lg">CSV Preview</CardTitle>
-                            <CardDescription>
-                              Preview of your CSV data (showing first 5 rows)
-                            </CardDescription>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="w-full overflow-x-auto border rounded-md">
-                              <Table className="table-fixed w-full min-w-[500px]">
-                                <TableHeader>
-                                  <TableRow>
-                                    {csvData[0]?.slice(0, 4).map((header, index) => (
-                                      <TableHead key={index} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={header}>
-                                        {header.length > 12 ? header.substring(0, 12) + '...' : header}
-                                      </TableHead>
-                                    ))}
-                                    {csvData[0]?.length > 4 && (
-                                      <TableHead className="w-16 text-xs text-gray-400">+{csvData[0].length - 4} more</TableHead>
-                                    )}
-                                  </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                  {csvData.slice(1, 6).map((row, rowIndex) => (
-                                    <TableRow key={rowIndex}>
-                                      {row.slice(0, 4).map((cell, cellIndex) => (
-                                        <TableCell key={cellIndex} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={cell}>
-                                          {cell.length > 15 ? cell.substring(0, 15) + '...' : cell}
-                                        </TableCell>
-                                      ))}
-                                      {row.length > 4 && (
-                                        <TableCell className="w-16 text-xs text-gray-400">...</TableCell>
-                                      )}
-                                    </TableRow>
-                                  ))}
-                                </TableBody>
-                              </Table>
+                            
+                            {/* Process Button */}
+                            <div className="pt-4 border-t">
+                              <Button 
+                                onClick={handleProcessLeads} 
+                                className="w-full"
+                                disabled={
+                                  !Object.values(columnMapping).includes('name') || 
+                                  !Object.values(columnMapping).includes('email') ||
+                                  isProcessing
+                                }
+                              >
+                                {isProcessing ? (
+                                  <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Processing...
+                                  </>
+                                ) : (
+                                  'Process Leads'
+                                )}
+                              </Button>
+                              {(!Object.values(columnMapping).includes('name') || !Object.values(columnMapping).includes('email')) && (
+                                <p className="text-sm text-red-600 mt-2 text-center">
+                                  Please map both Name and Email fields to continue
+                                </p>
+                              )}
                             </div>
-                            {csvData[0]?.length > 4 && (
-                              <div className="text-xs text-gray-500 mt-2">
-                                Showing first 4 columns. All {csvData[0].length} columns will be processed.
-                              </div>
-                            )}
                           </CardContent>
                         </Card>
                       </div>
@@ -1354,6 +1391,104 @@ export default function CampaignsPage() {
                             <div className="text-sm text-gray-600">Invalid Rows</div>
                           </div>
                         </div>
+
+                        {/* Email Validation Summary */}
+                        {uploadResults.validation && (
+                          <Card>
+                            <CardHeader>
+                              <CardTitle className="text-lg">Email Validation Results</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                              <div className="grid gap-4 md:grid-cols-2">
+                                <div className="space-y-2">
+                                  <div className="flex justify-between">
+                                    <span className="text-sm text-gray-600">Total Emails:</span>
+                                    <span className="font-medium">{uploadResults.validation.total}</span>
+                                  </div>
+                                  <div className="flex justify-between">
+                                    <span className="text-sm text-green-600">Valid Emails:</span>
+                                    <span className="font-medium text-green-600">{uploadResults.validation.valid}</span>
+                                  </div>
+                                  <div className="flex justify-between">
+                                    <span className="text-sm text-red-600">Invalid Emails:</span>
+                                    <span className="font-medium text-red-600">{uploadResults.validation.invalid}</span>
+                                  </div>
+                                </div>
+                                {Object.keys(uploadResults.validation.validationReasons).length > 0 && (
+                                  <div className="space-y-2">
+                                    <div className="text-sm font-medium text-gray-700">Validation Breakdown:</div>
+                                    {Object.entries(uploadResults.validation.validationReasons).map(([reason, count]) => (
+                                      <div key={reason} className="flex justify-between text-sm">
+                                        <span className="text-gray-600 capitalize">{reason.replace(/([A-Z])/g, ' $1')}:</span>
+                                        <span className="font-medium">{count}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        )}
+
+                        {/* CSV Preview - Only show after successful processing */}
+                        <Card>
+                          <CardHeader>
+                            <CardTitle className="text-lg">Processed Data Preview</CardTitle>
+                            <CardDescription>
+                              Preview of your processed and validated CSV data (showing first 5 rows)
+                            </CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="w-full overflow-x-auto border rounded-md">
+                              <Table className="table-fixed w-full min-w-[500px]">
+                                <TableHeader>
+                                  <TableRow>
+                                    {/* Show headers based on what was mapped */}
+                                    {Object.entries(columnMapping)
+                                      .filter(([_, field]) => field && field !== 'skip')
+                                      .slice(0, 4)
+                                      .map(([csvColumn, field], index) => (
+                                        <TableHead key={index} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={field}>
+                                          {field.charAt(0).toUpperCase() + field.slice(1)}
+                                        </TableHead>
+                                      ))}
+                                    {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length > 4 && (
+                                      <TableHead className="w-16 text-xs text-gray-400">
+                                        +{Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length - 4} more
+                                      </TableHead>
+                                    )}
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {csvData.slice(1, 6).map((row, rowIndex) => (
+                                    <TableRow key={rowIndex}>
+                                      {Object.entries(columnMapping)
+                                        .filter(([_, field]) => field && field !== 'skip')
+                                        .slice(0, 4)
+                                        .map(([csvColumn, field], cellIndex) => {
+                                          const columnIndex = csvData[0].indexOf(csvColumn);
+                                          const cellValue = columnIndex !== -1 ? row[columnIndex] || '' : '';
+                                          return (
+                                            <TableCell key={cellIndex} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={cellValue}>
+                                              {cellValue.length > 15 ? cellValue.substring(0, 15) + '...' : cellValue}
+                                            </TableCell>
+                                          );
+                                        })}
+                                      {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length > 4 && (
+                                        <TableCell className="w-16 text-xs text-gray-400">...</TableCell>
+                                      )}
+                                    </TableRow>
+                                  ))}
+                                </TableBody>
+                              </Table>
+                            </div>
+                            {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length > 4 && (
+                              <div className="text-xs text-gray-500 mt-2">
+                                Showing first 4 columns. All {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length} mapped columns were processed.
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
 
                         {uploadResults.issues.length > 0 && (
                           <div className="space-y-2">
@@ -1743,7 +1878,7 @@ export default function CampaignsPage() {
                   <div className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2">
                       <Users className="h-4 w-4 text-gray-500" />
-                      <span>{campaign.metrics?.sentCount ?? 0} leads</span>
+                      <span>{campaign.metrics?.leadsCount ?? 0} total leads</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Calendar className="h-4 w-4 text-gray-500" />
@@ -1755,6 +1890,24 @@ export default function CampaignsPage() {
                       </span>
                     </div>
                   </div>
+
+                  {/* Campaign Stats */}
+                  {campaign.metrics?.leadsCount && campaign.metrics.leadsCount > 0 && (
+                    <div className="flex items-center justify-between text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded">
+                      <div className="flex items-center gap-1">
+                        <span>Sent:</span>
+                        <span className="font-medium">{campaign.metrics?.sentCount ?? 0}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span>Replies:</span>
+                        <span className="font-medium">{campaign.metrics?.repliesCount ?? 0}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span>Open Rate:</span>
+                        <span className="font-medium">{campaign.metrics?.openRate ?? 0}%</span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Sequencer - Always show this row */}
                   <div className="flex items-center gap-2 text-sm">

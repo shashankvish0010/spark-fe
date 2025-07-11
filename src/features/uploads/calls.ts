@@ -10,6 +10,21 @@ export interface UploadResponse {
     mimetype: string;
     originalName: string;
   };
+  // Add email validation response fields
+  validation?: EmailValidationSummary;
+  processed?: {
+    fileName: string;
+    fileUrl: string;
+    size: number;
+    processedRows: number;
+  };
+}
+
+export interface EmailValidationSummary {
+  total: number;
+  valid: number;
+  invalid: number;
+  validationReasons: Record<string, number>;
 }
 
 export interface ProcessedUploadResponse {
@@ -38,9 +53,18 @@ export interface ColumnMapping {
   [field: string]: string;
 }
 
+export interface UploadCSVWithValidationParams {
+  file: File;
+  emailColumn?: string;
+  validateEmails?: boolean;
+  phoneColumn?: string;
+  validatePhones?: boolean;
+  defaultCountry?: string;
+}
+
 // API Calls
 export const uploadCalls = {
-  // Upload original CSV file
+  // Upload original CSV file with optional email validation
   uploadCSV: async (file: File): Promise<UploadResponse> => {
     const formData = new FormData();
     formData.append('file', file);
@@ -54,9 +78,40 @@ export const uploadCalls = {
     return response.data;
   },
 
+  // Upload CSV with email and phone validation
+  uploadCSVWithValidation: async (params: UploadCSVWithValidationParams): Promise<UploadResponse> => {
+    const formData = new FormData();
+    formData.append('file', params.file);
+    
+    // Add validation parameters
+    if (params.emailColumn) {
+      formData.append('emailColumn', params.emailColumn);
+    }
+    if (params.validateEmails !== undefined) {
+      formData.append('validateEmails', params.validateEmails.toString());
+    }
+    if (params.phoneColumn) {
+      formData.append('phoneColumn', params.phoneColumn);
+    }
+    if (params.validatePhones !== undefined) {
+      formData.append('validatePhones', params.validatePhones.toString());
+    }
+    if (params.defaultCountry) {
+      formData.append('defaultCountry', params.defaultCountry);
+    }
+    
+    const response = await apiClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    
+    return response.data;
+  },
+
   // Upload processed CSV file
-  uploadProcessedCSV: async ({ csvData, originalFileName }: ProcessCSVRequest): Promise<ProcessedUploadResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.UPLOAD.PROCESSED_CSV, {
+  uploadProcessedCSV: async ({ csvData, originalFileName }: ProcessCSVRequest, campaignId: string): Promise<ProcessedUploadResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.UPLOAD.PROCESSED_CSV(campaignId), {
       csvData,
       originalFileName,
     }, {
