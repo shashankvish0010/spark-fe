@@ -514,7 +514,7 @@ export default function SequencerPage() {
   return (
     <div className="h-screen flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between p-6 border-b bg-white">
+      <div className="flex items-center justify-between pl-6 py-4 border-b bg-white">
         <div>
           <h1 className="text-2xl font-semibold">
             Visual Sequencer
@@ -531,7 +531,7 @@ export default function SequencerPage() {
             }
           </p>
         </div>
-        <div className="flex space-x-3">
+        <div className="flex items-center space-x-3">
           <Button variant="outline" onClick={debugPayload}>
             <Settings className="h-4 w-4 mr-2" />
             Debug Payload

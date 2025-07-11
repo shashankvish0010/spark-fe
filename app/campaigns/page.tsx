@@ -734,11 +734,18 @@ export default function CampaignsPage() {
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const file = acceptedFiles[0]
     if (file) {
+      console.log('📁 [FILE_UPLOAD] File selected:', file.name)
       setUploadedFile(file)
       const reader = new FileReader()
       reader.onload = (e) => {
         const text = e.target?.result as string
+        console.log('📄 [FILE_CONTENT] Raw CSV text (first 200 chars):', text.substring(0, 200))
         const parsed = parseCSV(text)
+        console.log('📊 [CSV_PARSED] Parsed CSV data:', {
+          totalRows: parsed.length,
+          headers: parsed[0],
+          sampleRows: parsed.slice(1, 3)
+        })
         setCsvData(parsed)
         setUploadStep(2)
       }
@@ -757,26 +764,55 @@ export default function CampaignsPage() {
   })
 
   const handleColumnMapping = (field: string, value: string) => {
-    setColumnMapping(prev => ({ ...prev, [field]: value }))
+    console.log('🗂️ [COLUMN_MAPPING] Mapping changed:', { field, value, previousMapping: columnMapping })
+    setColumnMapping(prev => {
+      const newMapping = { ...prev, [field]: value }
+      console.log('🗂️ [COLUMN_MAPPING] New mapping state:', newMapping)
+      return newMapping
+    })
   }
 
   const handleProcessLeads = async () => {
     if (!uploadedFile || !csvData.length) return
 
     console.log('🚀 CSV PROCESSING: Starting to process leads...')
+    console.log('📊 CSV PROCESSING: Current column mapping:', columnMapping)
+    console.log('📊 CSV PROCESSING: CSV headers:', csvData[0])
+    
     setIsProcessing(true)
     setUploadProgress(0)
 
     try {
+      // Validate required field mappings
+      const hasNameMapping = Object.values(columnMapping).includes('name')
+      const hasEmailMapping = Object.values(columnMapping).includes('email')
+      
+      if (!hasNameMapping || !hasEmailMapping) {
+        throw new Error('Please map both Name and Email fields before processing.')
+      }
+
+      // Find the email column name from the mapping
+      const emailColumnName = Object.entries(columnMapping).find(([_, field]) => field === 'email')?.[0]
+      
+      if (!emailColumnName) {
+        throw new Error('Email column mapping not found.')
+      }
+
+      console.log('📧 CSV PROCESSING: Email column identified:', emailColumnName)
+
       const formData = new FormData()
       formData.append('file', uploadedFile)
-      formData.append('emailColumn', columnMapping.email || 'email')
+      formData.append('emailColumn', emailColumnName)
       formData.append('validateEmails', 'true')
+      
+      // Add all column mappings for backend processing
+      formData.append('columnMapping', JSON.stringify(columnMapping))
 
       console.log('📤 CSV PROCESSING: Uploading file for processing...', {
         fileName: uploadedFile.name,
-        emailColumn: columnMapping.email || 'email',
-        validateEmails: true
+        emailColumn: emailColumnName,
+        validateEmails: true,
+        columnMapping: columnMapping
       })
 
       const progressInterval = setInterval(() => {
@@ -848,6 +884,9 @@ export default function CampaignsPage() {
 
       console.log('💾 CSV PROCESSING: Form data updated with upload results')
       console.log('✅ CSV PROCESSING: Processing completed successfully - user can now review results')
+      
+      // Move to results step
+      setUploadStep(4)
     } catch (error) {
       console.error('❌ CSV PROCESSING: Error processing leads:', error)
       setUploadResults({
@@ -857,6 +896,9 @@ export default function CampaignsPage() {
         issues: [error instanceof Error ? error.message : 'Failed to process leads. Please try again.'],
       })
       console.log('⚠️ CSV PROCESSING: Error occurred - user can review error and retry')
+      
+      // Move to results step to show error
+      setUploadStep(4)
     } finally {
       setIsProcessing(false)
       console.log('🏁 CSV PROCESSING: Processing completed')
@@ -933,7 +975,7 @@ export default function CampaignsPage() {
             {/* Scrollable content area with custom scrollbar */}
             <div className="flex-1 overflow-y-auto min-h-0 pr-2 -mr-2 mt-4 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-gray-100 [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb:hover]:bg-gray-400">
               {campaignStep === 1 && (
-                <div className="grid gap-4 py-4">
+                <div className="grid gap-4 py-4 pl-1">
                   <div className="space-y-2">
                     <Label htmlFor="name">Campaign Name</Label>
                     <Input 
@@ -941,6 +983,7 @@ export default function CampaignsPage() {
                       placeholder="E.g., Q3 Enterprise Outreach" 
                       value={formData.name}
                       onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                      className="ml-0.5"
                     />
                   </div>
                   <div className="space-y-2">
@@ -950,6 +993,7 @@ export default function CampaignsPage() {
                       placeholder="Brief description of campaign goals and target audience"
                       value={formData.description}
                       onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                      className="ml-0.5"
                     />
                   </div>
                 </div>
@@ -995,7 +1039,7 @@ export default function CampaignsPage() {
                             <Mail className="h-5 w-5 text-blue-600" />
                           </div>
                           <div>
-                            <div className="font-medium">Email (Instantly)</div>
+                            <div className="font-medium">Email</div>
                             <div className="text-sm text-gray-500">Connect your email accounts for outreach</div>
                           </div>
                         </div>
@@ -1044,7 +1088,7 @@ export default function CampaignsPage() {
                             <MessageSquare className="h-5 w-5 text-blue-700" />
                           </div>
                           <div>
-                            <div className="font-medium">LinkedIn (HeyReach)</div>
+                            <div className="font-medium">LinkedIn</div>
                             <div className="text-sm text-gray-500">Automate LinkedIn outreach and connections</div>
                           </div>
                         </div>
@@ -1093,7 +1137,7 @@ export default function CampaignsPage() {
                             <Smartphone className="h-5 w-5 text-green-600" />
                           </div>
                           <div>
-                            <div className="font-medium">SMS (Twilio)</div>
+                            <div className="font-medium">SMS</div>
                             <div className="text-sm text-gray-500">Send text messages for direct outreach</div>
                           </div>
                         </div>
@@ -1148,7 +1192,7 @@ export default function CampaignsPage() {
 
             {campaignStep === 3 && (
               <div className="grid gap-4 py-4">
-                                  <div className="space-y-4">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
                       <Label className="text-base font-medium">Upload Lead List</Label>
@@ -1156,9 +1200,6 @@ export default function CampaignsPage() {
                         Upload a CSV file with your leads. Make sure it includes Name and Email columns.
                       </p>
                     </div>
-                    <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-200">
-                      Optional
-                    </Badge>
                   </div>
                   
                   <div className="space-y-4 max-w-full overflow-hidden p-4 rounded-lg border-2 border-gray-200">
@@ -1430,66 +1471,6 @@ export default function CampaignsPage() {
                           </Card>
                         )}
 
-                        {/* CSV Preview - Only show after successful processing */}
-                        <Card>
-                          <CardHeader>
-                            <CardTitle className="text-lg">Processed Data Preview</CardTitle>
-                            <CardDescription>
-                              Preview of your processed and validated CSV data (showing first 5 rows)
-                            </CardDescription>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="w-full overflow-x-auto border rounded-md">
-                              <Table className="table-fixed w-full min-w-[500px]">
-                                <TableHeader>
-                                  <TableRow>
-                                    {/* Show headers based on what was mapped */}
-                                    {Object.entries(columnMapping)
-                                      .filter(([_, field]) => field && field !== 'skip')
-                                      .slice(0, 4)
-                                      .map(([csvColumn, field], index) => (
-                                        <TableHead key={index} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={field}>
-                                          {field.charAt(0).toUpperCase() + field.slice(1)}
-                                        </TableHead>
-                                      ))}
-                                    {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length > 4 && (
-                                      <TableHead className="w-16 text-xs text-gray-400">
-                                        +{Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length - 4} more
-                                      </TableHead>
-                                    )}
-                                  </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                  {csvData.slice(1, 6).map((row, rowIndex) => (
-                                    <TableRow key={rowIndex}>
-                                      {Object.entries(columnMapping)
-                                        .filter(([_, field]) => field && field !== 'skip')
-                                        .slice(0, 4)
-                                        .map(([csvColumn, field], cellIndex) => {
-                                          const columnIndex = csvData[0].indexOf(csvColumn);
-                                          const cellValue = columnIndex !== -1 ? row[columnIndex] || '' : '';
-                                          return (
-                                            <TableCell key={cellIndex} className="w-28 min-w-20 max-w-32 truncate px-2 text-xs" title={cellValue}>
-                                              {cellValue.length > 15 ? cellValue.substring(0, 15) + '...' : cellValue}
-                                            </TableCell>
-                                          );
-                                        })}
-                                      {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length > 4 && (
-                                        <TableCell className="w-16 text-xs text-gray-400">...</TableCell>
-                                      )}
-                                    </TableRow>
-                                  ))}
-                                </TableBody>
-                              </Table>
-                            </div>
-                            {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length > 4 && (
-                              <div className="text-xs text-gray-500 mt-2">
-                                Showing first 4 columns. All {Object.entries(columnMapping).filter(([_, field]) => field && field !== 'skip').length} mapped columns were processed.
-                              </div>
-                            )}
-                          </CardContent>
-                        </Card>
-
                         {uploadResults.issues.length > 0 && (
                           <div className="space-y-2">
                             <Label className="flex items-center space-x-2">
@@ -1509,28 +1490,6 @@ export default function CampaignsPage() {
                           </div>
                         )}
 
-                        <div className="space-y-2">
-                          <Label>Download Files</Label>
-                          <div className="flex space-x-2">
-                            {uploadResults.originalFileUrl && (
-                              <Button variant="outline" size="sm" asChild>
-                                <a href={uploadResults.originalFileUrl} download>
-                                  <Download className="h-4 w-4 mr-1" />
-                                  Original CSV
-                                </a>
-                              </Button>
-                            )}
-                            {uploadResults.processedFileUrl && (
-                              <Button variant="outline" size="sm" asChild>
-                                <a href={uploadResults.processedFileUrl} download>
-                                  <Download className="h-4 w-4 mr-1" />
-                                  Processed Leads
-                                </a>
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-
                         <div className="flex justify-center">
                           <Button onClick={resetUploadDialog} variant="outline">
                             Upload Another File
@@ -1540,36 +1499,6 @@ export default function CampaignsPage() {
                     )}
                   </div>
                 </div>
-
-                <Separator />
-
-                {formData.uploadResults && (
-                  <div className="space-y-2">
-                    <Label>Upload Summary</Label>
-                    <Card className="border-green-200 bg-green-50">
-                      <CardContent className="p-4">
-                        <div className="flex items-center space-x-2 mb-2">
-                          <CheckCircle className="h-5 w-5 text-green-600" />
-                          <span className="font-medium text-green-800">CSV Upload Complete</span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-4 text-sm">
-                          <div>
-                            <div className="font-medium text-green-700">Total Leads</div>
-                            <div className="text-green-600">{formData.uploadResults.totalLeads}</div>
-                          </div>
-                          <div>
-                            <div className="font-medium text-green-700">Valid Leads</div>
-                            <div className="text-green-600">{formData.uploadResults.validLeads}</div>
-                          </div>
-                          <div>
-                            <div className="font-medium text-green-700">Invalid Leads</div>
-                            <div className="text-green-600">{formData.uploadResults.invalidLeads}</div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-                )}
 
                 <div className="space-y-2">
                   <Label>Select Sequencer</Label>
