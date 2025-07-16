@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { Upload, MessageSquare, Users, Calendar, Settings, Home, Database, Workflow } from "lucide-react"
+import { Upload, MessageSquare, Users, Calendar, Settings, Home, Database, Workflow, Bot } from "lucide-react"
 import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -28,6 +28,11 @@ const routes = [
     name: "Sequencer",
     path: "/sequencer",
     icon: Workflow,
+  },
+  {
+    name: "Inbound Agent",
+    path: "/inbound-agent",
+    icon: Bot,
   },
   {
     name: "Qualified Leads",
