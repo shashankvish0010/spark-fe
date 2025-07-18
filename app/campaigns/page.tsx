@@ -56,7 +56,9 @@ import {
   CampaignChannel,
   CampaignStatus,
   Campaign,
-  useSyncCampaignChannels
+  useSyncCampaignChannels,
+  useSendCampaigns,
+  useStartCampaign
 } from "@/features/campaigns"
 import { useConnectedAccounts } from "@/features/user-accounts"
 import { useDropzone } from "react-dropzone"
@@ -73,6 +75,7 @@ import {
 import { toast } from "sonner"
 import { Pill } from "@/components/ui/pill"
 import { apiClient, API_ENDPOINTS } from '@/src/lib/api'
+import { useConfirmationDialog } from "@/components/ui/confirmation-dialog"
 
 // Mock sequencer options
 const sequencerOptions = [
@@ -113,6 +116,9 @@ export default function CampaignsPage() {
   const searchParams = useSearchParams()
   const [isMounted, setIsMounted] = useState(false)
   
+  // Confirmation dialog hook
+  const { openDialog, ConfirmationDialogComponent } = useConfirmationDialog()
+  
   const [activeTab, setActiveTab] = useState("all")
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [campaignStep, setCampaignStep] = useState(1)
@@ -136,6 +142,7 @@ export default function CampaignsPage() {
     processedFileUrl?: string
     validation?: EmailValidationSummary
   } | null>(null)
+  const [csvDataSaved, setCsvDataSaved] = useState(false)
 
   // Selected channels state for pills
   const [selectedChannels, setSelectedChannels] = useState<{
@@ -188,6 +195,28 @@ export default function CampaignsPage() {
       console.log('⏳ CAMPAIGNS API: Loading campaigns...')
     }
   }, [campaignsData, error, isLoading, activeTab])
+
+  // Handle return from sequencer - ensure CSV data is saved
+  useEffect(() => {
+    const checkForPendingCSVData = async () => {
+      // Check if we have upload results but haven't saved them to backend yet
+      if (formData.uploadResults && createdCampaignId && campaignStep === 3) {
+        console.log('🔄 SEQUENCER_RETURN: Checking for pending CSV data to save...')
+        
+        try {
+          await saveCSVDataToBackend(formData.uploadResults)
+          console.log('✅ SEQUENCER_RETURN: Pending CSV data saved successfully')
+        } catch (error) {
+          console.error('❌ SEQUENCER_RETURN: Error saving pending CSV data:', error)
+        }
+      }
+    }
+
+    // Check when component mounts or when we return to step 3
+    if (isMounted && campaignStep === 3) {
+      checkForPendingCSVData()
+    }
+  }, [isMounted, campaignStep, formData.uploadResults, createdCampaignId])
   
   const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts } = useConnectedAccounts()
   const createCampaignMutation = useCreateCampaign()
@@ -196,6 +225,8 @@ export default function CampaignsPage() {
   const deleteCampaignMutation = useDeleteCampaign()
   const syncCampaignChannels = useSyncCampaignChannels()
   const updateCampaignLeadList = useUpdateCampaignLeadList()
+  const sendCampaignsMutation = useSendCampaigns()
+  const startCampaignMutation = useStartCampaign()
   // CSV Upload hooks
   const uploadCSV = useUploadCSV()
   const uploadProcessedCSV = useUploadProcessedCSV()
@@ -473,21 +504,24 @@ export default function CampaignsPage() {
       
       if (!validateCampaignId()) return
       
-      // Check if CSV has been processed and we have upload results
+      // Check if we have either CSV data or a sequencer selected
       const hasProcessedCSV = formData.uploadResults?.processedFileUrl
       const hasOriginalCSV = formData.uploadResults?.originalFileUrl
+      const hasSequencer = formData.sequences && formData.sequences.length > 0
       
-      console.log('📊 STEP 3: Upload results check:', {
+      console.log('📊 STEP 3: Validation check:', {
         hasUploadResults: !!formData.uploadResults,
         hasProcessedFileUrl: !!hasProcessedCSV,
         hasOriginalFileUrl: !!hasOriginalCSV,
-        uploadResults: formData.uploadResults
+        hasSequencer: hasSequencer,
+        uploadResults: formData.uploadResults,
+        sequences: formData.sequences
       })
       
-      if (!hasProcessedCSV && !hasOriginalCSV) {
-        console.log("hasProcessed and original : ", hasOriginalCSV , hasProcessedCSV)
-        console.log('❌ STEP 3: Validation failed - no CSV URL found')
-        toast.error('Please upload and process a CSV file before proceeding to the next step')
+      // If no CSV data and no sequencer, require at least one
+      if (!hasProcessedCSV && !hasOriginalCSV && !hasSequencer) {
+        console.log('❌ STEP 3: Validation failed - no CSV data or sequencer found')
+        toast.error('Please upload and process a CSV file or select a sequencer before proceeding to the next step')
         return
       }
     
@@ -495,28 +529,33 @@ export default function CampaignsPage() {
       setProcessingMessage("Updating campaign lead list...")
     
       try {
-        const leadListData = {
-          processedFileUrl: formData.uploadResults?.processedFileUrl,
-          originalFileUrl: formData.uploadResults?.originalFileUrl,
-          totalLeads: formData.uploadResults?.totalLeads || 0,
-          validLeads: formData.uploadResults?.validLeads || 0,
-          invalidLeads: formData.uploadResults?.invalidLeads || 0,
+        // Only save CSV data if we have it
+        if (hasProcessedCSV || hasOriginalCSV) {
+          const leadListData = {
+            processedFileUrl: formData.uploadResults?.processedFileUrl,
+            originalFileUrl: formData.uploadResults?.originalFileUrl,
+            totalLeads: formData.uploadResults?.totalLeads || 0,
+            validLeads: formData.uploadResults?.validLeads || 0,
+            invalidLeads: formData.uploadResults?.invalidLeads || 0,
+          }
+      
+          console.log('📤 STEP 3: Sending API request to update campaign lead list with data:', {
+            id: createdCampaignId,
+            data: leadListData
+          })
+      
+          await updateCampaignLeadList.mutateAsync({
+            id: createdCampaignId!,
+            data: leadListData
+          })
+      
+          console.log('✅ STEP 3: Campaign lead list updated successfully')
+        } else {
+          console.log('📝 STEP 3: No CSV data to save, proceeding to next step')
         }
-    
-        console.log('📤 STEP 3: Sending API request to update campaign lead list with data:', {
-          id: createdCampaignId,
-          data: leadListData
-        })
-    
-        await updateCampaignLeadList.mutateAsync({
-          id: createdCampaignId!,
-          data: leadListData
-        })
-    
-        console.log('✅ STEP 3: Campaign lead list updated successfully')
         
-        toast.success('Campaign lead list updated successfully!')
-      goToNextStep()
+        toast.success('Step 3 completed successfully!')
+        goToNextStep()
       } catch (error) {
         console.error('❌ STEP 3: Error updating campaign lead list:', error)
         const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
@@ -721,9 +760,17 @@ export default function CampaignsPage() {
   }
 
   const handleDeleteCampaign = (campaignId: string) => {
-    if (window.confirm('Are you sure you want to delete this campaign?')) {
-      deleteCampaignMutation.mutate(campaignId)
-    }
+    openDialog({
+      title: "Delete Campaign",
+      message: "Are you sure you want to delete this campaign? This action cannot be undone.",
+      confirmText: "Delete",
+      cancelText: "Cancel",
+      variant: "danger",
+      onConfirm: () => {
+        deleteCampaignMutation.mutate(campaignId)
+        toast.success("Campaign deleted successfully")
+      }
+    })
   }
 
   const handleEditCampaign = (campaignId: string) => {
@@ -770,6 +817,42 @@ export default function CampaignsPage() {
       console.log('🗂️ [COLUMN_MAPPING] New mapping state:', newMapping)
       return newMapping
     })
+  }
+
+  // New function to automatically save CSV data to backend
+  const saveCSVDataToBackend = async (uploadResults: any) => {
+    if (!createdCampaignId || !uploadResults) {
+      console.log('❌ SAVE_CSV: No campaign ID or upload results available')
+      return
+    }
+
+    console.log('💾 SAVE_CSV: Automatically saving CSV data to backend...')
+    
+    try {
+      const leadListData = {
+        processedFileUrl: uploadResults.processedFileUrl,
+        originalFileUrl: uploadResults.originalFileUrl,
+        totalLeads: uploadResults.totalLeads || 0,
+        validLeads: uploadResults.validLeads || 0,
+        invalidLeads: uploadResults.invalidLeads || 0,
+      }
+
+      console.log('📤 SAVE_CSV: Sending API request to update campaign lead list:', {
+        id: createdCampaignId,
+        data: leadListData
+      })
+
+      await updateCampaignLeadList.mutateAsync({
+        id: createdCampaignId,
+        data: leadListData
+      })
+
+      console.log('✅ SAVE_CSV: CSV data saved to backend successfully')
+      setCsvDataSaved(true)
+    } catch (error) {
+      console.error('❌ SAVE_CSV: Error saving CSV data to backend:', error)
+      // Don't show error toast here as this is automatic saving
+    }
   }
 
   const handleProcessLeads = async () => {
@@ -861,7 +944,7 @@ export default function CampaignsPage() {
       console.log('📊 CSV PROCESSING: Result summary:', result.summary)
       console.log('📧 CSV PROCESSING: Email validation summary:', result.validation)
 
-      setUploadResults({
+      const uploadResultsData = {
         total: result.summary.totalRows,
         valid: result.summary.validLeads,
         invalid: result.summary.invalidLeads,
@@ -869,7 +952,9 @@ export default function CampaignsPage() {
         originalFileUrl: result.original?.data?.fileUrl,
         processedFileUrl: result.processed?.data?.fileUrl,
         validation: result.validation
-      })
+      }
+
+      setUploadResults(uploadResultsData)
 
       setFormData(prev => ({
         ...prev,
@@ -883,7 +968,17 @@ export default function CampaignsPage() {
       }))
 
       console.log('💾 CSV PROCESSING: Form data updated with upload results')
-      console.log('✅ CSV PROCESSING: Processing completed successfully - user can now review results')
+      
+      // Automatically save CSV data to backend
+      await saveCSVDataToBackend({
+        processedFileUrl: result.processed?.data?.fileUrl,
+        originalFileUrl: result.original?.data?.fileUrl,
+        totalLeads: result.summary.totalRows,
+        validLeads: result.summary.validLeads,
+        invalidLeads: result.summary.invalidLeads,
+      })
+
+      console.log('✅ CSV PROCESSING: Processing completed successfully - data saved to backend')
       
       // Move to results step
       setUploadStep(4)
@@ -913,6 +1008,7 @@ export default function CampaignsPage() {
     setIsProcessing(false)
     setUploadProgress(0)
     setUploadResults(null)
+    setCsvDataSaved(false)
   }
 
   if (error) {
@@ -1195,9 +1291,9 @@ export default function CampaignsPage() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <Label className="text-base font-medium">Upload Lead List</Label>
+                      <Label className="text-base font-medium">Upload Lead List (Optional)</Label>
                       <p className="text-sm text-gray-600">
-                        Upload a CSV file with your leads. Make sure it includes Name and Email columns.
+                        Upload a CSV file with your leads, or select a sequencer below. You can do either or both.
                       </p>
                     </div>
                   </div>
@@ -1416,6 +1512,12 @@ export default function CampaignsPage() {
                         <div className="text-center">
                           <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4" />
                           <h3 className="text-lg font-medium text-green-900">Upload Complete!</h3>
+                          {csvDataSaved && (
+                            <div className="flex items-center justify-center gap-2 mt-2 text-sm text-green-600">
+                              <CheckCircle className="h-4 w-4" />
+                              <span>Data saved to campaign</span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="grid gap-4 md:grid-cols-3">
@@ -1501,7 +1603,16 @@ export default function CampaignsPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Select Sequencer</Label>
+                  <Label>Select Sequencer (Optional)</Label>
+                  <p className="text-sm text-gray-600">
+                    Choose a pre-built sequencer or create a custom one. This is independent of the CSV upload above.
+                  </p>
+                  {formData.sequences && formData.sequences.length > 0 && (
+                    <div className="flex items-center gap-2 text-sm text-green-600 bg-green-50 p-2 rounded">
+                      <CheckCircle className="h-4 w-4" />
+                      <span>Sequencer selected: {formData.sequences[0]?.name || 'Custom Sequencer'}</span>
+                    </div>
+                  )}
                   <div className="space-y-3">
                     {sequencerOptions.map((sequencer) => (
                       <Card 
@@ -1904,8 +2015,8 @@ export default function CampaignsPage() {
                   ) : (
                     <Button 
                       className="w-full"
-                      onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-                      disabled={updateStatusMutation.isPending}
+                      onClick={() => startCampaignMutation.mutate(campaign.id)}
+                      disabled={startCampaignMutation.isPending}
                     >
                       <Play className="mr-2 h-4 w-4" />
                       Launch Campaign
@@ -1917,6 +2028,9 @@ export default function CampaignsPage() {
           ))}
         </div>
       )}
+      
+      {/* Confirmation Dialog */}
+      <ConfirmationDialogComponent />
     </div>
   )
 }
