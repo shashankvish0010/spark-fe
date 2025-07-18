@@ -17,9 +17,10 @@ export interface CampaignStep {
   // Content configuration
   content?: {
     subject?: string
-    message?: string
+    message?: string // HTML formatted message content
     messageId?: string // Reference to saved message in database
     messageType: 'custom' | 'ai_generated'
+    messageFormat?: 'html' | 'text' // Format of the message content
     aiPrompt?: string
   }
   
@@ -111,9 +112,10 @@ export interface SequencerNode {
     title: string
     description?: string
     subject?: string
-    message?: string
+    message?: string // HTML formatted message content
     messageId?: string
     messageType?: "custom" | "ai_generated"
+    messageFormat?: "html" | "text" // Format of the message content
     aiPrompt?: string
     aiResponse?: string
     delay?: number

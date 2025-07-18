@@ -8,6 +8,14 @@ export enum CampaignStatus {
   COMPLETED = 'completed'
 }
 
+export enum ExecutionStatus {
+  PENDING = 'pending',
+  IN_PROGRESS = 'in_progress',
+  COMPLETED = 'completed',
+  FAILED = 'failed',
+  SKIPPED = 'skipped'
+}
+
 export enum CampaignChannel {
   EMAIL = 'email',
   LINKEDIN = 'linkedin',
@@ -112,6 +120,7 @@ export interface SequenceResponse {
 export interface CreateUserScriptsRequest {
   message: string;
   messageType?: 'custom' | 'ai_generated';
+  messageFormat?: 'html' | 'text';
   channel?: 'email' | 'linkedin' | 'sms';
   subject?: string;
 }
@@ -123,6 +132,7 @@ export interface UserScriptsResponse {
     messageId: string;
     message: string;
     messageType: 'custom' | 'ai_generated';
+    messageFormat?: 'html' | 'text';
     channel?: 'email' | 'linkedin' | 'sms';
     subject?: string;
     createdAt: string;
@@ -164,6 +174,87 @@ export interface UpdateCampaignLeadListRequest {
   totalLeads?: number;
   validLeads?: number;
   invalidLeads?: number;
+}
+
+// New campaign management interfaces
+export interface StartCampaignResponse {
+  success: boolean;
+  message: string;
+  campaign: {
+    id: string;
+    name: string;
+    status: CampaignStatus;
+    startDate: string;
+    timezone: string;
+  };
+}
+
+export interface PauseCampaignResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface CampaignStatusResponse {
+  success: boolean;
+  campaign: {
+    id: string;
+    name: string;
+    status: CampaignStatus;
+    outreachStarted: boolean;
+    lastExecutionTime: string;
+    nextExecutionTime: string;
+    statistics: {
+      total: number;
+      completed: number;
+      failed: number;
+      pending: number;
+      successRate: number;
+    };
+  };
+}
+
+export interface RunningCampaignsResponse {
+  success: boolean;
+  campaigns: Array<{
+    id: string;
+    name: string;
+    status: CampaignStatus;
+    outreachStarted: boolean;
+    lastExecutionTime: string;
+    nextExecutionTime: string;
+    config: {
+      startDate: string;
+      timezone: string;
+      sendingWindow: string;
+    };
+  }>;
+}
+
+export interface TriggerCampaignResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface ExecutionHistoryItem {
+  id: string;
+  stepId: string;
+  leadEmail: string;
+  status: ExecutionStatus;
+  scheduledTime: string;
+  executedTime: string;
+  retryCount: number;
+  errorMessage: string | null;
+}
+
+export interface ExecutionHistoryResponse {
+  success: boolean;
+  executions: ExecutionHistoryItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
 }
 
 // Response interfaces matching backend structure
@@ -260,6 +351,11 @@ export const campaignCalls = {
     return response.data;
   },
 
+  sendCampaigns: async (id: string): Promise<CampaignResponse> => {
+    const response = await apiClient.post(`${API_ENDPOINTS.CAMPAIGNS.BASE}/${id}/outreach`);
+    return response.data;
+  },
+
   // Get all campaigns for the authenticated user
   getCampaigns: async (params?: {
     status?: string;
@@ -343,6 +439,40 @@ export const campaignCalls = {
   // Update campaign lead list
   updateCampaignLeadList: async (id: string, data: UpdateCampaignLeadListRequest): Promise<UpdateCampaignLeadListResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.LEAD_LIST(id), data);
+    return response.data;
+  },
+
+  // New campaign management API calls
+  startCampaign: async (campaignId: string): Promise<StartCampaignResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.START(campaignId));
+    return response.data;
+  },
+
+  pauseCampaign: async (campaignId: string): Promise<PauseCampaignResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.PAUSE(campaignId));
+    return response.data;
+  },
+
+  getCampaignStatus: async (campaignId: string): Promise<CampaignStatusResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.STATUS(campaignId));
+    return response.data;
+  },
+
+  getRunningCampaigns: async (): Promise<RunningCampaignsResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.RUNNING);
+    return response.data;
+  },
+
+  triggerCampaignExecution: async (campaignId: string): Promise<TriggerCampaignResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.TRIGGER(campaignId));
+    return response.data;
+  },
+
+  getExecutionHistory: async (campaignId: string, params?: {
+    page?: number;
+    limit?: number;
+  }): Promise<ExecutionHistoryResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.EXECUTIONS(campaignId), { params });
     return response.data;
   },
 }; 
