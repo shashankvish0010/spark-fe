@@ -65,6 +65,7 @@ export const convertVisualSequencerToPayload = (sequencer: VisualSequencer): Cam
           message: node.data.message,
           messageId: node.data.messageId,
           messageType: node.data.messageType || 'custom',
+          messageFormat: node.data.messageFormat || 'html', // Default to HTML format
           aiPrompt: node.data.aiPrompt
         }
         break
@@ -155,6 +156,7 @@ export const convertPayloadToVisualSequencer = (payload: CampaignPayload): Visua
         message: step.content?.message,
         messageId: step.content?.messageId,
         messageType: step.content?.messageType,
+        messageFormat: step.content?.messageFormat,
         aiPrompt: step.content?.aiPrompt,
         delay: step.delay?.duration,
         delayUnit: step.delay?.unit,

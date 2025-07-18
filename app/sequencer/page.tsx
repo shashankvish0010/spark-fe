@@ -10,7 +10,8 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Bot, Edit, Loader2, ChevronLeft, ChevronRight } from "lucide-react"
+import { RichTextEditor, HTMLPreview, textToHTML } from "@/components/ui/rich-text-editor"
+import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Bot, Edit, Loader2, ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react"
 import { CampaignPayload } from "@/src/types/campaign"
 import { 
   convertVisualSequencerToPayload, 
@@ -39,6 +40,7 @@ interface SequencerNode {
     message?: string
     messageId?: string
     messageType?: "custom" | "ai_generated"
+    messageFormat?: "html" | "text"
     aiPrompt?: string
     aiResponse?: string
     delay?: number
@@ -122,6 +124,7 @@ const mockSequencer: VisualSequencer = {
         subject: "Welcome to Wealth Tree",
         message: "Hi {{first_name}}, Thanks for downloading our guide...",
         messageType: "custom",
+        messageFormat: "html",
       },
     },
     {
@@ -143,6 +146,7 @@ const mockSequencer: VisualSequencer = {
         subject: "Did you see our guide?",
         message: "Hi {{first_name}}, I noticed you haven't opened our email...",
         messageType: "custom",
+        messageFormat: "html",
       },
     },
     {
@@ -155,6 +159,7 @@ const mockSequencer: VisualSequencer = {
         subject: "Ready for the next step?",
         message: "Hi {{first_name}}, Since you're engaged, let's talk about...",
         messageType: "custom",
+        messageFormat: "html",
       },
     },
   ],
@@ -184,6 +189,8 @@ export default function SequencerPage() {
   const [lastSavedPayload, setLastSavedPayload] = useState<CampaignPayload | null>(null)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isSavingScript, setIsSavingScript] = useState(false)
+  const [messageFormat, setMessageFormat] = useState<"html" | "text">("html")
+  const [showPreview, setShowPreview] = useState(false)
   
   // Get campaign ID from URL params
   const campaignId = useSearchParams().get('campaignId')
@@ -313,15 +320,18 @@ export default function SequencerPage() {
     
     const aiResponse = await generateAIMessage(selectedNode.data.aiPrompt, selectedNode.channel)
     
+    // Convert plain text response to HTML format
+    const htmlResponse = messageFormat === "html" ? textToHTML(aiResponse) : aiResponse
+    
     setSelectedNode((prev) =>
-      prev ? { ...prev, data: { ...prev.data, aiResponse, message: aiResponse } } : null
+      prev ? { ...prev, data: { ...prev.data, aiResponse: htmlResponse, message: htmlResponse } } : null
     )
     
     setSelectedSequencer((prev) => ({
       ...prev,
       nodes: prev.nodes.map((n) =>
         n.id === selectedNode.id
-          ? { ...n, data: { ...n.data, aiResponse, message: aiResponse } }
+          ? { ...n, data: { ...n.data, aiResponse: htmlResponse, message: htmlResponse } }
           : n
       ),
     }))
@@ -361,11 +371,13 @@ export default function SequencerPage() {
       const result = await createUserScriptsMutation.mutateAsync({
         message,
         messageType: messageType || 'custom',
+        messageFormat: messageFormat,
         channel: channel as any,
         subject
       })
       
       updateNodeData('messageId', result.data.messageId)
+      updateNodeData('messageFormat', messageFormat)
       
       updateNodeData('message', '')
       
@@ -879,13 +891,22 @@ export default function SequencerPage() {
                                 Use
                               </Button>
                             </div>
-                            <Textarea
-                              id="ai-response"
-                              value={selectedNode.data.aiResponse}
-                              onChange={(e) => updateNodeData("aiResponse", e.target.value)}
-                              className="min-h-[100px] border-blue-200 focus:border-blue-400"
-                              placeholder="AI generated message will appear here..."
-                            />
+                            {messageFormat === "html" ? (
+                              <RichTextEditor
+                                value={selectedNode.data.aiResponse}
+                                onChange={(value) => updateNodeData("aiResponse", value)}
+                                className="min-h-[100px] border-blue-200 focus:border-blue-400"
+                                placeholder="AI generated message will appear here..."
+                              />
+                            ) : (
+                              <Textarea
+                                id="ai-response"
+                                value={selectedNode.data.aiResponse}
+                                onChange={(e) => updateNodeData("aiResponse", e.target.value)}
+                                className="min-h-[100px] border-blue-200 focus:border-blue-400"
+                                placeholder="AI generated message will appear here..."
+                              />
+                            )}
                           </div>
                         )}
                       </CardContent>
@@ -894,47 +915,111 @@ export default function SequencerPage() {
 
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <Label htmlFor="message">
-                        {selectedNode.data.messageType === "ai_generated" ? "Final Message" : "Message"}
-                      </Label>
-                      {selectedNode.data.message && !selectedNode.data.messageId && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={handleSaveScript}
-                          disabled={isSavingScript}
-                          className="h-auto py-1 px-2"
-                        >
-                          {isSavingScript ? (
-                            <>
-                              <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                              Saving...
-                            </>
-                          ) : (
-                            <>
-                              <Save className="h-3 w-3 mr-1" />
-                              Save Script
-                            </>
-                          )}
-                        </Button>
-                      )}
+                      <div className="flex items-center space-x-2">
+                        <Label htmlFor="message">
+                          {selectedNode.data.messageType === "ai_generated" ? "Final Message" : "Message"}
+                        </Label>
+                        <div className="flex items-center space-x-1">
+                          <Button
+                            variant={messageFormat === "html" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setMessageFormat("html")}
+                            className="h-6 px-2 text-xs"
+                          >
+                            HTML
+                          </Button>
+                          <Button
+                            variant={messageFormat === "text" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setMessageFormat("text")}
+                            className="h-6 px-2 text-xs"
+                          >
+                            Text
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        {selectedNode.data.message && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowPreview(!showPreview)}
+                            className="h-auto py-1 px-2"
+                          >
+                            {showPreview ? <EyeOff className="h-3 w-3 mr-1" /> : <Eye className="h-3 w-3 mr-1" />}
+                            {showPreview ? "Hide" : "Preview"}
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                    <Textarea
-                      id="message"
-                      value={selectedNode.data.message || ""}
-                      onChange={(e) => updateNodeData("message", e.target.value)}
-                      className="mt-1 min-h-[120px]"
-                      placeholder={
-                        selectedNode.data.messageType === "ai_generated"
-                          ? "Your final message (generated or manually edited)"
-                          : "Enter your message content..."
-                      }
-                    />
+
+                    {showPreview && selectedNode.data.message ? (
+                      <div className="mt-1">
+                        <HTMLPreview 
+                          html={selectedNode.data.message} 
+                          className="min-h-[120px]"
+                        />
+                      </div>
+                    ) : (
+                      <div className="mt-1">
+                        {messageFormat === "html" ? (
+                          <RichTextEditor
+                            value={selectedNode.data.message || ""}
+                            onChange={(value) => updateNodeData("message", value)}
+                            placeholder={
+                              selectedNode.data.messageType === "ai_generated"
+                                ? "Your final message (generated or manually edited)"
+                                : "Enter your message content..."
+                            }
+                            className="min-h-[120px]"
+                          />
+                        ) : (
+                          <Textarea
+                            id="message"
+                            value={selectedNode.data.message || ""}
+                            onChange={(e) => updateNodeData("message", e.target.value)}
+                            className="min-h-[120px]"
+                            placeholder={
+                              selectedNode.data.messageType === "ai_generated"
+                                ? "Your final message (generated or manually edited)"
+                                : "Enter your message content..."
+                            }
+                          />
+                        )}
+                      </div>
+                    )}
+
                     {selectedNode.data.messageType === "ai_generated" && (
                       <p className="text-xs text-gray-500 mt-1">
                         You can edit the AI-generated message or write your own
                       </p>
                     )}
+                    
+                    {/* Save Script Button - Repositioned below the editor */}
+                    {selectedNode.data.message && !selectedNode.data.messageId && (
+                      <div className="mt-3 flex justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleSaveScript}
+                          disabled={isSavingScript}
+                          className="px-4 w-full py-2"
+                        >
+                          {isSavingScript ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Saving Script...
+                            </>
+                          ) : (
+                            <>
+                              <Save className="h-4 w-4 mr-2" />
+                              Save Script
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                    
                     {selectedNode.data.messageId && (
                       <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
                         <p className="text-xs text-green-700">

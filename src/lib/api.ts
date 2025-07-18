@@ -170,6 +170,12 @@ export const API_ENDPOINTS = {
     CONFIG: (id: string) => `/api/v1/campaigns/${id}/config`,
     LEAD_LIST: (id: string) => `/api/v1/campaigns/${id}/lead-list`,
     USER_CONNECTED_ACCOUNTS: '/api/v1/campaigns/user/connected-accounts',
+    // New campaign management endpoints
+    START: (id: string) => `/api/v1/scheduler/campaigns/${id}/start`,
+    PAUSE: (id: string) => `/api/v1/scheduler/campaigns/${id}/pause`,
+    TRIGGER: (id: string) => `/api/v1/scheduler/campaigns/${id}/trigger`,
+    EXECUTIONS: (id: string) => `/api/v1/scheduler/campaigns/${id}/executions`,
+    RUNNING: '/api/v1/scheduler/campaigns/running',
   },
   UPLOAD: {
     CSV: '/api/v1/upload/csv',
