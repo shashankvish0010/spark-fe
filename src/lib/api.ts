@@ -161,6 +161,9 @@ export const API_ENDPOINTS = {
     LOGIN: '/api/v1/auth/login',
     SIGNUP: '/api/v1/auth/signup',
   },
+  AI: {
+    GENERATE: '/api/v1/ai/generate',
+  },
   CAMPAIGNS: {
     BASE: '/api/v1/campaigns',
     BY_ID: (id: string) => `/api/v1/campaigns/${id}`,

@@ -23,6 +23,8 @@ import {
   type RunningCampaignsResponse,
   type TriggerCampaignResponse,
   type ExecutionHistoryResponse,
+  type AIGenerateRequest,
+  type AIGenerateResponse,
   CampaignChannel
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
@@ -483,6 +485,24 @@ export const useSyncCampaignConfig = () => {
     },
     onError: (error: any) => {
       toast.error(error?.message || 'Failed to sync campaign configuration');
+    },
+  });
+};
+
+// AI Generate mutation
+export const useGenerateAI = () => {
+  return useMutation({
+    mutationFn: campaignCalls.generateAI,
+    onSuccess: (response: AIGenerateResponse) => {
+      console.log('✅ [AI] Generated successfully:', {
+        responseLength: response.response.length,
+        processingTime: response.metadata.processingTime,
+        requestId: response.metadata.requestId
+      });
+    },
+    onError: (error: any) => {
+      console.error('❌ [AI] Generation failed:', error);
+      toast.error(error?.message || 'Failed to generate AI response');
     },
   });
 }; 
