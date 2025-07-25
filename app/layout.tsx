@@ -42,7 +42,7 @@ export default function RootLayout({
                   <Sidebar />
                   <div className="flex flex-col flex-1 overflow-hidden">
                     <Header />
-                    <main className="flex-1 overflow-y-auto bg-gray-50/30 p-8">
+                    <main className="flex-1 overflow-y-auto bg-gray-50/30 p-4">
                       {children}
                     </main>
                   </div>

@@ -8,6 +8,7 @@ import { Bell, Menu, X, LogOut } from "lucide-react"
 const getPageTitle = (pathname: string) => {
   const routes: Record<string, string> = {
     "/": "Dashboard",
+    "/campaigns/create": "Create Campaign",
     "/upload": "Upload Leads",
     "/campaigns": "Campaigns",
     "/sequencer": "Sequencer",
@@ -37,14 +38,14 @@ export default function Header() {
   }
 
   return (
-    <header className="bg-white/90 backdrop-blur-sm border-b border-gray-50 px-8 py-6">
+    <header className="bg-white/90 backdrop-blur-sm border-b border-gray-100 px-8 py-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-6">
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
 
-          <h1 className="text-2xl font-light text-gray-900">{pageTitle}</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{pageTitle}</h1>
         </div>
 
         <div className="flex items-center space-x-6">

@@ -19,7 +19,7 @@ export function Pill({ children, onRemove, className, variant = "default" }: Pil
   return (
     <div
       className={cn(
-        "inline-flex cursor-pointer items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium shadow-sm transition-all duration-200 hover:shadow-md",
+        "inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium shadow-sm transition-all duration-200 hover:shadow-md hover:scale-105",
         variantStyles[variant],
         className
       )}
@@ -27,8 +27,11 @@ export function Pill({ children, onRemove, className, variant = "default" }: Pil
       <span className="truncate max-w-[120px]">{children}</span>
       {onRemove && (
         <button
-          onClick={onRemove}
-          className="flex-shrink-0 ml-1 p-0.5 rounded-full hover:bg-black/20 transition-colors focus:outline-none focus:ring-1 focus:ring-gray-300"
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove()
+          }}
+          className="flex-shrink-0 ml-1 p-0.5 rounded-full hover:bg-red-100 hover:text-red-700 transition-colors focus:outline-none focus:ring-1 focus:ring-red-300"
           type="button"
           aria-label="Remove"
         >
