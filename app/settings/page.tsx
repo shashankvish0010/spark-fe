@@ -583,7 +583,7 @@ export default function SettingsPage() {
                     <Textarea
                       id="first-line-prompt"
                       className="min-h-[100px]"
-                      defaultValue="Generate a personalized first line for an outreach email to {{first_name}} who works at {{company}} as a {{job_title}}. Reference their recent professional activities or company news if available."
+                      defaultValue="Generate a personalized first line for an outreach email to {{firstname}} who works at {{company}} as a {{job_title}}. Reference their recent professional activities or company news if available."
                     />
                   </div>
 

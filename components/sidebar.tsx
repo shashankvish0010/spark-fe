@@ -56,7 +56,7 @@ export default function Sidebar() {
 
   return (
     <TooltipProvider delayDuration={0}>
-      <div className="w-20 bg-white border-r border-gray-50 flex flex-col items-center py-8 shadow-sm">
+      <div className="w-20 bg-white border-r border-gray-100 flex flex-col items-center py-8 shadow-sm">
         {/* Logo */}
         <div className="mb-12">
           <div className="flex items-center justify-center">

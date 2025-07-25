@@ -142,6 +142,7 @@ export interface UserScriptsResponse {
 export interface CreateCampaignRequest {
   name: string;
   description?: string;
+  sequenceId?: string;
 }
 
 export interface UpdateCampaignRequest {
@@ -468,6 +469,7 @@ export const campaignCalls = {
     return response.data;
   },
 
+  // Get execution history
   getExecutionHistory: async (campaignId: string, params?: {
     page?: number;
     limit?: number;
@@ -475,4 +477,4 @@ export const campaignCalls = {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.EXECUTIONS(campaignId), { params });
     return response.data;
   },
-}; 
+};
