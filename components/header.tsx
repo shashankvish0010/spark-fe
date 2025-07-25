@@ -38,9 +38,9 @@ export default function Header() {
   }
 
   return (
-    <header className="bg-white/90 backdrop-blur-sm border-b border-gray-100 px-8 py-6">
+    <header className="bg-white/90 backdrop-blur-sm border-b border-gray-100 p-6">
       <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-6">
+        <div className="flex items-center">
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
