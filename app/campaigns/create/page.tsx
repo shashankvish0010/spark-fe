@@ -163,9 +163,9 @@ export default function CreateCampaignPage() {
       <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex text-xl items-center gap-2">
               <Users className="h-5 w-5 text-blue-600" />
-              Step 1: Connect Channels
+              1. Connect Channels
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -177,9 +177,9 @@ export default function CreateCampaignPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex text-xl items-center gap-2">
               <Target className="h-5 w-5 text-green-600" />
-              Step 2: Define ICP
+              2. Define ICP
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -191,9 +191,9 @@ export default function CreateCampaignPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex text-xl items-center gap-2">
               <Upload className="h-5 w-5 text-purple-600" />
-              Step 3: Upload Leads
+              3. Upload Leads
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -205,9 +205,9 @@ export default function CreateCampaignPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex text-xl items-center gap-2">
               <Settings className="h-5 w-5 text-orange-600" />
-              Step 4: Configure Settings
+              4. Configure Settings
             </CardTitle>
           </CardHeader>
           <CardContent>
