@@ -219,7 +219,7 @@ export default function Dashboard() {
       </div>
 
       {/* Performance Overview - Full Width */}
-      <Card className="border-0 shadow-sm bg-white rounded-3xl">
+      {/* <Card className="border-0 shadow-sm bg-white rounded-3xl">
         <CardHeader className="p-8 pb-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
@@ -258,7 +258,7 @@ export default function Dashboard() {
             </div>
           </div>
         </CardContent>
-      </Card>
+      </Card> */}
     </div>
   )
 }

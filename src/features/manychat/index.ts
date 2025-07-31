@@ -2,7 +2,14 @@
 export * from './calls';
 
 // Export hooks
-export * from './hooks';
+export {
+  useValidateManyChatCredentials,
+  useGetManyChatPageInfo,
+  useGetManyChatFlows,
+  useSubmitManyChatTypeform,
+  useCheckManyChatStatus,
+  useDisconnectManyChat
+} from './hooks';
 
 // Export specific types for convenience
 export type { 

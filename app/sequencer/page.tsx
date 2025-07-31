@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,6 +11,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { RichTextEditor, HTMLPreview, textToHTML } from "@/components/ui/rich-text-editor"
+import { 
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Bot, Edit, Loader2, ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react"
 import { CampaignPayload } from "@/src/types/campaign"
 import { 
@@ -21,6 +29,7 @@ import {
 import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts, useGenerateAI } from "@/src/features/campaigns/hooks"
 import { useSearchParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { useConfirmationDialog } from "@/components/ui/confirmation-dialog"
 
 // Types for visual sequencer
 interface Position {
@@ -122,7 +131,7 @@ const mockSequencer: VisualSequencer = {
       data: {
         title: "Welcome Email",
         subject: "Welcome to Wealth Tree",
-        message: "Hi {{first_name}}, Thanks for downloading our guide...",
+        message: "Hi {{firstname}}, Thanks for downloading our guide...",
         messageType: "custom",
         messageFormat: "html",
       },
@@ -144,7 +153,7 @@ const mockSequencer: VisualSequencer = {
       data: {
         title: "Follow-up Email",
         subject: "Did you see our guide?",
-        message: "Hi {{first_name}}, I noticed you haven't opened our email...",
+        message: "Hi {{firstname}}, I noticed you haven't opened our email...",
         messageType: "custom",
         messageFormat: "html",
       },
@@ -157,7 +166,7 @@ const mockSequencer: VisualSequencer = {
       data: {
         title: "Next Steps Email",
         subject: "Ready for the next step?",
-        message: "Hi {{first_name}}, Since you're engaged, let's talk about...",
+        message: "Hi {{firstname}}, Since you're engaged, let's talk about...",
         messageType: "custom",
         messageFormat: "html",
       },
@@ -191,9 +200,19 @@ export default function SequencerPage() {
   const [messageFormat, setMessageFormat] = useState<"html" | "text">("html")
   const [showPreview, setShowPreview] = useState(false)
   
+  // New state for change tracking and modals
+  const [hasChanges, setHasChanges] = useState(false)
+  const [initialSequencerState, setInitialSequencerState] = useState<VisualSequencer | null>(null)
+  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false)
+  const [sequenceName, setSequenceName] = useState("")
+  const [isActivateModalOpen, setIsActivateModalOpen] = useState(false)
+  
   // Get campaign ID from URL params
   const campaignId = useSearchParams().get('campaignId')
   const router = useRouter()
+  
+  // Confirmation dialog hook
+  const { openDialog, ConfirmationDialogComponent } = useConfirmationDialog()
   
   // Conditionally use hooks based on whether we have a campaign ID
   const createCampaignSequenceMutation = useCreateCampaignSequence()
@@ -203,6 +222,30 @@ export default function SequencerPage() {
 
   console.log('Sequencer mode:', campaignId ? 'Campaign Sequence' : 'Standalone Sequence')
   console.log(selectedSequencer)
+
+  // Initialize initial state for change tracking
+  useEffect(() => {
+    if (!initialSequencerState) {
+      setInitialSequencerState(JSON.parse(JSON.stringify(selectedSequencer)))
+    }
+  }, [initialSequencerState, selectedSequencer])
+
+  // Track changes by comparing current state with initial state
+  useEffect(() => {
+    if (initialSequencerState) {
+      const currentState = JSON.stringify(selectedSequencer)
+      const initialState = JSON.stringify(initialSequencerState)
+      const hasChangesMade = currentState !== initialState
+      setHasChanges(hasChangesMade)
+    }
+  }, [selectedSequencer, initialSequencerState])
+
+  // Initialize sequence name when modal opens
+  useEffect(() => {
+    if (isSaveModalOpen && !sequenceName) {
+      setSequenceName(selectedSequencer.name || "")
+    }
+  }, [isSaveModalOpen, sequenceName, selectedSequencer.name])
 
   // Save sequence function - handles both campaign and standalone modes
   const handleSaveSequence = async () => {
@@ -229,11 +272,11 @@ export default function SequencerPage() {
         toast.success('Campaign sequence saved! Redirecting to next step...')
         
         // Redirect to step 4 of campaign creation
-        router.push(`/campaigns?campaignId=${campaignId}&step=4`)
+        router.push(`/campaigns/create/configuration/${campaignId}`)
       } else {
         // Mode 2: Save as standalone sequence
         console.log('💾 Saving standalone sequence')
-        await createStandaloneSequenceMutation.mutateAsync({
+        const result = await createStandaloneSequenceMutation.mutateAsync({
           name: payload.name,
           description: payload.description,
           payload: {
@@ -241,15 +284,22 @@ export default function SequencerPage() {
             config: payload.config
           }
         })
+
+        const sequenceId = result.data.id
         
         console.log('✅ Standalone sequence saved successfully!')
         toast.success('Sequence saved successfully!')
         
-        // Redirect to campaigns page or sequences page
-        router.push('/campaigns')
+        // For standalone mode, don't redirect - stay on sequencer
+        // Only redirect if we're in campaign mode
+        if (campaignId) {
+          router.push(`/campaigns/create?sequenceId=${sequenceId}`)
+        }
       }
       
       setLastSavedPayload(payload)
+      setHasChanges(false) // Reset changes after successful save
+      setInitialSequencerState(JSON.parse(JSON.stringify(selectedSequencer))) // Update initial state
     } catch (error) {
       console.error('❌ Error saving sequence:', error)
       
@@ -264,14 +314,78 @@ export default function SequencerPage() {
     }
   }
 
-  const debugPayload = () => {
-    try {
-      const payload = convertVisualSequencerToPayload(selectedSequencer)
-      console.log('Generated Campaign Payload:', JSON.stringify(payload, null, 2))
-      setLastSavedPayload(payload)
-    } catch (error) {
-      console.error('Error generating payload:', error)
+  // Handle Save and Continue with modal
+  const handleSaveAndContinue = () => {
+    if (!sequenceName.trim()) {
+      toast.error('Please enter a sequence name')
+      return
     }
+    
+    // Update sequencer name before saving
+    setSelectedSequencer(prev => ({
+      ...prev,
+      name: sequenceName.trim()
+    }))
+    
+    // Close modal and save
+    setIsSaveModalOpen(false)
+    setSequenceName("")
+    handleSaveSequence()
+  }
+
+  // Handle Activate button - auto-save first then open campaign creation modal
+  const handleActivate = async () => {
+    if (!hasChanges) {
+      toast.error('Please make changes to the sequencer before activating')
+      return
+    }
+    
+    // Show confirmation dialog
+    openDialog({
+      title: "Activate Sequence",
+      message: "This will save your sequence and create a new campaign. Are you sure you want to proceed?",
+      confirmText: "Create Campaign",
+      cancelText: "Cancel",
+      variant: "info",
+      showIcon: true,
+      onConfirm: async () => {
+        try {
+          // First, save the sequence to get the sequenceId
+          setIsSaving(true)
+          
+          const payload = convertVisualSequencerToPayload(selectedSequencer)
+          
+          // Save as standalone sequence first
+          const result = await createStandaloneSequenceMutation.mutateAsync({
+            name: payload.name,
+            description: payload.description,
+            payload: {
+              steps: payload.steps,
+              config: payload.config
+            }
+          })
+          
+          // Get the sequence ID from the response
+          const sequenceId = result.data.id
+          
+          console.log('✅ Sequence saved with ID:', sequenceId)
+          toast.success('Sequence saved! Creating campaign...')
+          
+          // Reset changes after successful save
+          setHasChanges(false)
+          setInitialSequencerState(JSON.parse(JSON.stringify(selectedSequencer)))
+          
+          // Now redirect to campaign creation with sequenceId
+          router.push(`/campaigns/create?sequenceId=${sequenceId}`)
+          
+        } catch (error) {
+          console.error('❌ Error saving sequence for activation:', error)
+          toast.error('Failed to save sequence. Please try again.')
+        } finally {
+          setIsSaving(false)
+        }
+      }
+    })
   }
 
   // AI Generation function
@@ -521,34 +635,36 @@ export default function SequencerPage() {
   };
 
   return (
-    <div className="h-screen flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between pl-6 py-4 border-b bg-white">
+    <div className="h-full flex flex-col">
+      <div className="flex items-center justify-between py-4 border-b bg-white">
         <div>
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl font-semibold">
             Visual Sequencer
             {campaignId && (
-              <span className="text-sm font-normal text-blue-600 ml-2">
+              <span className="text-sm font-normal text-blue-600">
                 (Campaign Mode)
               </span>
             )}
           </h1>
-          <p className="text-gray-500">
+          <div className="text-gray-500">
             {campaignId 
-              ? `Creating sequence for campaign • ${selectedSequencer.name}`
-              : `Standalone sequence • ${selectedSequencer.name}`
+              ? `Creating sequence for campaign • ${selectedSequencer.name} • Will redirect to step 4 after save`
+              : `Standalone sequence • ${selectedSequencer.name} • Save to create campaigns later`
             }
-          </p>
+            {hasChanges && (
+              <span className="ml-2 inline-flex items-center gap-1 text-orange-600 bg-orange-50 px-2 py-1 rounded-full text-xs">
+                <div className="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></div>
+                Unsaved changes
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center space-x-3">
-          <Button variant="outline" onClick={debugPayload}>
-            <Settings className="h-4 w-4 mr-2" />
-            Debug Payload
-          </Button>
           <Button 
             variant="outline" 
-            onClick={handleSaveSequence}
-            disabled={isSaving}
+            onClick={() => setIsSaveModalOpen(true)}
+            disabled={!hasChanges || isSaving}
+            className="min-w-[140px]"
           >
             {isSaving ? (
               <>
@@ -562,12 +678,117 @@ export default function SequencerPage() {
               </>
             )}
           </Button>
-          <Button>
-            <Play className="h-4 w-4 mr-2" />
-            Activate
-          </Button>
+          
+          {/* Only show Activate button when not in campaign mode */}
+          {!campaignId && (
+            <Button
+              onClick={handleActivate}
+              disabled={!hasChanges || isSaving}
+              className="min-w-[100px] bg-green-600 hover:bg-green-700"
+            >
+              <Play className="h-4 w-4 mr-2" />
+              Activate
+            </Button>
+          )}
         </div>
       </div>
+
+      {/* Save Modal */}
+      <Dialog open={isSaveModalOpen} onOpenChange={setIsSaveModalOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Save className="h-5 w-5 text-blue-600" />
+              {campaignId ? 'Save & Continue' : 'Save Sequence'}
+            </DialogTitle>
+            <DialogDescription>
+              {campaignId 
+                ? `Save your sequence and continue to the next step of campaign creation.`
+                : selectedSequencer.name 
+                  ? `Update the name for "${selectedSequencer.name}" or keep the current name.`
+                  : "Give your sequence a name to save it. This will help you identify it later."
+              }
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="sequence-name" className="text-sm font-medium">
+                Sequence Name *
+              </Label>
+              <Input
+                id="sequence-name"
+                value={sequenceName}
+                onChange={(e) => setSequenceName(e.target.value)}
+                placeholder="Enter a descriptive name for your sequence"
+                className="w-full"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && sequenceName.trim()) {
+                    handleSaveAndContinue()
+                  }
+                }}
+              />
+              <p className="text-xs text-gray-500">
+                Choose a name that describes what this sequence does, e.g., "Lead Nurture Sequence" or "Follow-up Campaign"
+              </p>
+            </div>
+            
+            {/* Sequence Preview */}
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Sequence Preview</Label>
+              <div className="bg-gray-50 rounded-lg p-3 border">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">Nodes:</span>
+                    <span className="text-gray-600">{selectedSequencer.nodes.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">Connections:</span>
+                    <span className="text-gray-600">{selectedSequencer.connections.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">Actions:</span>
+                    <span className="text-gray-600">
+                      {selectedSequencer.nodes.filter(n => n.type === 'action').length}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button 
+              variant="outline" 
+              onClick={() => {
+                setIsSaveModalOpen(false)
+                setSequenceName("")
+              }}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSaveAndContinue} 
+              disabled={!sequenceName.trim() || isSaving}
+              className="w-full sm:w-auto"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4 mr-2" />
+                  {campaignId ? 'Save & Continue' : 'Save Sequence'}
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex flex-1 overflow-hidden">
         {/* Left Sidebar - Node Types */}
@@ -1195,6 +1416,8 @@ export default function SequencerPage() {
           </div>
         </div>
       </div>
+      
+      <ConfirmationDialogComponent />
     </div>
   )
 }

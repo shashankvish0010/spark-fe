@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -15,71 +15,244 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CheckCircle, AlertCircle, Loader2, Bot, MessageSquare, Settings, Zap, Link, ExternalLink, ArrowRight, ArrowLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
-import { useValidateManyChatCredentials, ManyChatPageInfo, useGetManyChatFlows, ManyChatFlow, ManyChatFolder } from '@/src/features/manychat'
+import { useValidateManyChatCredentials, ManyChatPageInfo, useGetManyChatFlows, ManyChatFlow, ManyChatFolder, useSubmitManyChatTypeform, useCheckManyChatStatus, useDisconnectManyChat } from '@/src/features/manychat';
+import { getStoredUser } from '@/features/auth/hooks';
 
 // ManyChat connection schema
 const manychatSchema = z.object({
-  apiKey: z.string().min(1, 'ManyChat API key is required')
+  apiKey: z.string().min(1, 'ManyChat API key is required'),
+  pageId: z.string().optional()
 })
 
 // Form validation schema
 const formSchema = z.object({
-  businessType: z.enum(['Coach', 'Real Estate', 'Medical', 'SaaS', 'Other'], {
-    required_error: 'Please select a business type'
-  }),
-  ctaKeyword: z.string().min(1, 'CTA keyword is required'),
-  goalType: z.enum(['Book Call', 'Buy Now', 'Free Audit', 'Subscribe'], {
-    required_error: 'Please select a goal type'
-  }),
+  businessType: z.string().min(1, 'Please select or enter a business type'),
+  goalType: z.string().min(1, 'Please select or enter a goal type'),
   assetLink: z.string().url('Please enter a valid URL').min(1, 'Asset link is required'),
   calendlyUrl: z.string().url('Please enter a valid URL').optional().or(z.literal('')),
-  aiPromptCustomization: z.string().min(10, 'AI prompt must be at least 10 characters long')
+  aiPromptCustomization: z.string().optional().or(z.literal('')),
+  useDefaultPrompt: z.boolean().default(true),
+  caseStudies: z.string().optional().or(z.literal(''))
 })
 
 type ManyChatData = z.infer<typeof manychatSchema>
 type FormData = z.infer<typeof formSchema>
 
 const businessTypes = [
-  { value: 'Coach', label: 'Coach', description: 'Life coaches, business coaches, fitness coaches', icon: '👨‍💼' },
-  { value: 'Real Estate', label: 'Real Estate', description: 'Real estate agents and brokers', icon: '🏠' },
-  { value: 'Medical', label: 'Medical', description: 'Healthcare providers and medical practices', icon: '🏥' },
-  { value: 'SaaS', label: 'SaaS', description: 'Software and technology companies', icon: '💻' },
-  { value: 'Other', label: 'Other', description: 'Other business types', icon: '🏢' }
+  { value: 'Coach- Life coaches, business coaches, fitness coaches', label: 'Coach', description: 'Life coaches, business coaches, fitness coaches', icon: '👨‍💼' },
+  { value: 'Real Estate- Real estate agents and brokers', label: 'Real Estate', description: 'Real estate agents and brokers', icon: '🏠' },
+  { value: 'Medical- Healthcare providers and medical practices', label: 'Medical', description: 'Healthcare providers and medical practices', icon: '🏥' },
+  { value: 'SaaS- Software and technology companies', label: 'SaaS', description: 'Software and technology companies', icon: '💻' },
+  { value: 'Other', label: 'Other', description: 'Other business types', icon: '🏢', isCustom: true }
 ]
 
 const goalTypes = [
-  { value: 'Book Call', label: 'Book Call', description: 'Schedule a consultation or discovery call', icon: '📞' },
-  { value: 'Buy Now', label: 'Buy Now', description: 'Direct purchase or sales conversion', icon: '💰' },
-  { value: 'Free Audit', label: 'Free Audit', description: 'Free assessment or evaluation', icon: '🔍' },
-  { value: 'Subscribe', label: 'Subscribe', description: 'Newsletter or service subscription', icon: '📧' }
+  { value: 'Book Call- Schedule a consultation or discovery call', label: 'Book Call', description: 'Schedule a consultation or discovery call', icon: '📞' },
+  { value: 'Buy Now- Direct purchase or sales conversion', label: 'Buy Now', description: 'Direct purchase or sales conversion', icon: '💰' },
+  { value: 'Free Audit- Free assessment or evaluation', label: 'Free Audit', description: 'Free assessment or evaluation', icon: '🔍' },
+  { value: 'Subscribe- Newsletter or service subscription', label: 'Subscribe', description: 'Newsletter or service subscription', icon: '📧' },
+  { value: 'Other', label: 'Other', description: 'Other goal types', icon: '🎯', isCustom: true }
 ]
 
 const formSteps = [
   { id: 'businessType', title: 'What type of business are you?', description: 'This helps us customize your AI agent' },
-  { id: 'ctaKeyword', title: 'What keyword should trigger your agent?', description: 'Users will DM this word to start a conversation' },
   { id: 'goalType', title: 'What\'s your main goal?', description: 'What do you want visitors to do?' },
   { id: 'assetLink', title: 'Where should we send qualified leads?', description: 'Link to your main offer or landing page' },
   { id: 'calendlyUrl', title: 'Do you have a booking link?', description: 'Optional: Calendly or checkout URL' },
+  { id: 'caseStudies', title: 'Add your case studies', description: 'Share success stories for social proof' },
   { id: 'aiPromptCustomization', title: 'Customize your AI personality', description: 'How should your agent behave and respond?' }
 ]
 
 export default function InboundAgentPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
-  const [successCta, setSuccessCta] = useState('')
+  const [isLoadingStatus, setIsLoadingStatus] = useState(true)
+  const [deployedAgentData, setDeployedAgentData] = useState<{
+    agentId: string;
+    webhookUrl: string;
+    status: string;
+  } | null>(null)
   const [isManyChatConnected, setIsManyChatConnected] = useState(false)
-  const [manyChatData, setManyChatData] = useState<{ apiKey: string; pageId: string; pageInfo?: ManyChatPageInfo } | null>(null)
+  const [manyChatData, setManyChatData] = useState<{ 
+    apiKey: string; 
+    pageId: string; 
+    pageName: string;
+    flows: ManyChatFlow[];
+    pageInfo?: ManyChatPageInfo 
+  } | null>(null)
   const [showConnectPopover, setShowConnectPopover] = useState(false)
   const [currentStep, setCurrentStep] = useState(0)
-  const [formData, setFormData] = useState<Partial<FormData>>({})
+  const [formData, setFormData] = useState<Partial<FormData>>({
+    useDefaultPrompt: true
+  })
   const [flows, setFlows] = useState<ManyChatFlow[]>([])
   const [folders, setFolders] = useState<ManyChatFolder[]>([])
+  const [customBusinessType, setCustomBusinessType] = useState('')
+  const [customGoalType, setCustomGoalType] = useState('')
 
   // ManyChat validation hook
-  const validateManyChatMutation = useValidateManyChatCredentials()
-  const getFlowsMutation = useGetManyChatFlows()
+  const validateManyChatCredentialsMutation = useValidateManyChatCredentials()
+  const getManyChatFlowsMutation = useGetManyChatFlows()
+  const submitTypeformMutation = useSubmitManyChatTypeform()
+  const checkManyChatStatusMutation = useCheckManyChatStatus()
+  const disconnectManyChatMutation = useDisconnectManyChat()
+
+  // Check user status on page load
+  useEffect(() => {
+    const checkUserStatus = async () => {
+      const user = getStoredUser();
+      if (!user?.id) return;
+
+      try {
+        setIsLoadingStatus(true);
+        const response = await checkManyChatStatusMutation.mutateAsync(user.id);
+        
+        if (response.success) {
+          if (response.hasManyChatConnection) {
+            setIsManyChatConnected(true);
+            
+            // Set ManyChat data if available
+            if (response.userData) {
+              setManyChatData({
+                apiKey: '', // We don't store API keys in the response for security
+                pageId: response.userData.pageId,
+                pageName: '', // We'll get this from the API if needed
+                flows: []
+              });
+            }
+
+            if (response.hasFormData) {
+              // User has complete form data, show webhook setup
+              setDeployedAgentData({
+                agentId: `agent_${Date.now()}_${Math.random().toString(36).substring(7)}`,
+                webhookUrl: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/manychat/webhook`,
+                status: 'active'
+              });
+            } else {
+              // User has ManyChat connection but incomplete form data, start from typeform
+              setCurrentStep(0);
+              
+              // Pre-fill form data if available
+              if (response.userData) {
+                const prefillData: Partial<FormData> = {};
+                if (response.userData.businessType) prefillData.businessType = response.userData.businessType as any;
+                if (response.userData.goal) prefillData.goalType = response.userData.goal as any;
+                if (response.userData.offerPageUrl) prefillData.assetLink = response.userData.offerPageUrl;
+                if (response.userData.calendlyUrl) prefillData.calendlyUrl = response.userData.calendlyUrl;
+                if (response.userData.caseStudies) prefillData.caseStudies = response.userData.caseStudies;
+                if (response.userData.prompt) {
+                  prefillData.aiPromptCustomization = response.userData.prompt;
+                  prefillData.useDefaultPrompt = false;
+                }
+                
+                setFormData(prefillData);
+                
+                // Set form values
+                Object.entries(prefillData).forEach(([key, value]) => {
+                  setValue(key as keyof FormData, value);
+                });
+              }
+            }
+          } else {
+            // No ManyChat connection, show connection step
+            setIsManyChatConnected(false);
+            setCurrentStep(0);
+            setDeployedAgentData(null);
+            setManyChatData(null);
+            setFormData({
+              useDefaultPrompt: true
+            });
+            setFlows([]);
+            setFolders([]);
+            setCustomBusinessType('');
+            setCustomGoalType('');
+            reset();
+            
+            // Show the ManyChat connection popover
+            setShowConnectPopover(true);
+          }
+        }
+      } catch (error) {
+        console.error('Error checking user status:', error);
+        // Default to showing connection step on error
+        setIsManyChatConnected(false);
+        setCurrentStep(0);
+        setDeployedAgentData(null);
+        setManyChatData(null);
+        setFormData({
+          useDefaultPrompt: true
+        });
+        setFlows([]);
+        setFolders([]);
+        setCustomBusinessType('');
+        setCustomGoalType('');
+        reset();
+        
+        // Show the ManyChat connection popover
+        setShowConnectPopover(true);
+      } finally {
+        setIsLoadingStatus(false);
+      }
+    };
+
+    checkUserStatus();
+  }, []);
+
+  // Update textarea content when form data changes
+  useEffect(() => {
+    if (!formData.useDefaultPrompt) {
+      const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+      if (textarea) {
+        const updatedPrompt = `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
+
+Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
+
+When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
+
+Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
+
+If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
+
+Remember to be conversational and helpful!`;
+        
+        textarea.value = updatedPrompt;
+        // Trigger form update
+        const event = new Event('input', { bubbles: true });
+        textarea.dispatchEvent(event);
+      }
+    }
+  }, [formData.businessType, formData.goalType, formData.caseStudies, formData.assetLink, formData.calendlyUrl, formData.useDefaultPrompt]);
+
+  // Separate function to refresh user status
+  const refreshUserStatus = async () => {
+    const user = getStoredUser();
+    if (!user?.id) return;
+
+    try {
+      const response = await checkManyChatStatusMutation.mutateAsync(user.id);
+      
+      if (response.success && !response.hasManyChatConnection) {
+        // User has been disconnected, reset states
+        setIsManyChatConnected(false);
+        setDeployedAgentData(null);
+        setManyChatData(null);
+        setFormData({
+          useDefaultPrompt: true
+        });
+        setFlows([]);
+        setFolders([]);
+        setCustomBusinessType('');
+        setCustomGoalType('');
+        reset();
+        setShowConnectPopover(true);
+      }
+    } catch (error) {
+      console.error('Error refreshing user status:', error);
+    }
+  };
 
   const {
     register,
@@ -93,59 +266,67 @@ export default function InboundAgentPage() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       businessType: undefined,
-      ctaKeyword: '',
       goalType: undefined,
       assetLink: '',
       calendlyUrl: '',
-      aiPromptCustomization: ''
+      aiPromptCustomization: '',
+      useDefaultPrompt: true,
+      caseStudies: ''
     }
   })
 
-  const watchedCtaKeyword = watch('ctaKeyword')
-
   const handleManyChatConnection = async (data: ManyChatData) => {
     try {
-      const result = await validateManyChatMutation.mutateAsync({
-        apiKey: data.apiKey
-      })
+      setIsSubmitting(true);
 
-      if (result.success && result.pageInfo) {
+      // Get user ID
+      const user = getStoredUser();
+      const userId = user?.id || '';
+
+      // Validate ManyChat credentials
+      const response = await validateManyChatCredentialsMutation.mutateAsync({
+        apiKey: data.apiKey,
+        pageId: data.pageId,
+        userId: userId
+      });
+
+      if (response.success) {
         setManyChatData({
           apiKey: data.apiKey,
-          pageId: result.pageInfo.id,
-          pageInfo: result.pageInfo
-        })
-        setIsManyChatConnected(true)
-        setShowConnectPopover(false)
-        
-        // Fetch flows after successful connection
+          pageId: response.pageInfo?.id || data.pageId || '',
+          pageName: response.pageInfo?.name || '',
+          flows: []
+        });
+
+        // Get flows
         try {
-          const flowsResult = await getFlowsMutation.mutateAsync(data.apiKey)
-          if (flowsResult.success && flowsResult.flows) {
-            setFlows(flowsResult.flows)
-            setFolders(flowsResult.folders || [])
-            toast.success('Flows loaded successfully!', {
-              description: `Found ${flowsResult.flows.length} flows and ${flowsResult.folders?.length || 0} folders`
-            })
+          const flowsResponse = await getManyChatFlowsMutation.mutateAsync(data.apiKey);
+
+          if (flowsResponse.success && flowsResponse.flows) {
+            setManyChatData(prev => ({
+              ...prev!,
+              flows: flowsResponse.flows || []
+            }));
           }
         } catch (flowsError) {
-          console.error('Error fetching flows:', flowsError)
-          // Don't fail the connection if flows fail to load
+          console.error('Error fetching flows:', flowsError);
+          // Don't fail the connection if flows fail
         }
-        
-        toast.success('ManyChat connected successfully!', {
-          description: `Connected to ${result.pageInfo.name} (${result.pageInfo.followers_count || 0} followers)`
-        })
+
+        // Close the connection popover and set connection state
+        setShowConnectPopover(false);
+        setIsManyChatConnected(true);
+        setCurrentStep(0); // Start from the first step (business type)
+
+        toast.success('ManyChat connected successfully!');
       } else {
-        toast.error('Failed to connect ManyChat', {
-          description: result.message || 'Please check your API key and try again.'
-        })
+        toast.error(response.message || 'Failed to connect ManyChat');
       }
     } catch (error) {
-      console.error('Error connecting ManyChat:', error)
-      toast.error('Failed to connect ManyChat', {
-        description: 'Please check your API key and try again.'
-      })
+      console.error('Error connecting ManyChat:', error);
+      toast.error('Failed to connect ManyChat. Please check your credentials.');
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -162,40 +343,143 @@ export default function InboundAgentPage() {
     }
   }
 
+  const handleDisconnect = async () => {
+    const user = getStoredUser();
+    if (!user?.id) {
+      toast.error('User not found');
+      return;
+    }
+
+    try {
+      const response = await disconnectManyChatMutation.mutateAsync(user.id);
+      
+      if (response.success) {
+        toast.success('ManyChat disconnected successfully!');
+        
+        // Reset all states immediately
+        setIsManyChatConnected(false);
+        setManyChatData(null);
+        setDeployedAgentData(null);
+        setCurrentStep(0);
+        setFormData({
+          useDefaultPrompt: true
+        });
+        setFlows([]);
+        setFolders([]);
+        setCustomBusinessType('');
+        setCustomGoalType('');
+        reset();
+        
+        // Show the ManyChat connection popover
+        setShowConnectPopover(true);
+        
+        // Refresh user status after a short delay to ensure database is updated
+        setTimeout(() => {
+          refreshUserStatus();
+        }, 1000);
+      } else {
+        toast.error(response.message || 'Failed to disconnect ManyChat');
+      }
+    } catch (error) {
+      console.error('Error disconnecting ManyChat:', error);
+      toast.error('Failed to disconnect ManyChat. Please try again.');
+    }
+  }
+
   const handleFieldChange = (field: keyof FormData, value: any) => {
     setValue(field, value)
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
   const onSubmit = async (data: FormData) => {
-    setIsSubmitting(true)
+    console.log('🚀 [FORM] Deploy Agent button clicked with data:', data);
+    console.log('🚀 [FORM] manyChatData:', manyChatData);
+    console.log('🚀 [FORM] useDefaultPrompt:', data.useDefaultPrompt);
     
+    if (!manyChatData) {
+      console.log('❌ [FORM] No ManyChat data available');
+      toast.error('Please connect ManyChat first');
+      return;
+    }
+
     try {
-      // Simulate API call for agent deployment
-      await new Promise(resolve => setTimeout(resolve, 2000))
-      
-      // Set success state
-      setSuccessCta(data.ctaKeyword)
-      setShowSuccessModal(true)
-      
-      // Show success toast
-      toast.success('Agent deployed successfully!', {
-        description: `Your Instagram AI DM agent is now live. DM "${data.ctaKeyword}" to test it.`
-      })
-      
-      // Reset form after success
-      reset()
-      setCurrentStep(0)
-      setFormData({})
+      setIsSubmitting(true);
+      console.log('🚀 [FORM] Starting form submission...');
+
+      // Get user ID
+      const user = getStoredUser();
+      const userId = user?.id || '';
+      console.log('🚀 [FORM] User ID:', userId);
+
+      // Handle custom business type and goal type
+      const finalBusinessType = data.businessType === 'Other' ? customBusinessType : data.businessType;
+      const finalGoalType = data.goalType === 'Other' ? customGoalType : data.goalType;
+      console.log('🚀 [FORM] Final business type:', finalBusinessType);
+      console.log('🚀 [FORM] Final goal type:', finalGoalType);
+
+      // Get custom prompt from textarea directly and update form state
+      let customPrompt = '';
+      if (!data.useDefaultPrompt) {
+        const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+        if (textarea) {
+          customPrompt = textarea.value;
+          console.log('🚀 [FORM] Custom prompt from textarea:', customPrompt);
+          // Update form state to ensure it's synced
+          setValue('aiPromptCustomization', customPrompt);
+        } else {
+          console.log('🚀 [FORM] Textarea not found, using form data:', data.aiPromptCustomization);
+          customPrompt = data.aiPromptCustomization || '';
+        }
+      }
+
+      console.log('🚀 [FORM] Final custom prompt to send:', customPrompt);
+
+      // Submit typeform data using the new API
+      const response = await submitTypeformMutation.mutateAsync({
+        businessType: finalBusinessType,
+        goalType: finalGoalType,
+        assetLink: data.assetLink,
+        calendlyUrl: data.calendlyUrl || '',
+        aiPromptCustomization: customPrompt,
+        caseStudies: data.caseStudies || '',
+        pageId: manyChatData.pageId,
+        userId: userId,
+        useDefaultPrompt: data.useDefaultPrompt
+      });
+
+      console.log('🚀 [FORM] API response:', response);
+
+      if (response.success) {
+        // Set success state with deployed agent data
+        setDeployedAgentData(response.data || null);
+        setShowSuccessModal(true);
+        
+        // Show success toast
+        toast.success('Agent deployed successfully!', {
+          description: 'Your Instagram AI DM agent is now live and ready to receive messages.'
+        });
+      } else {
+        console.log('❌ [FORM] API returned error:', response.message);
+        toast.error(response.message || 'Failed to deploy agent');
+      }
     } catch (error) {
-      console.error('Error deploying agent:', error)
-      toast.error('Failed to deploy agent', {
-        description: 'Please try again or contact support if the issue persists.'
-      })
+      console.error('❌ [FORM] Error submitting typeform:', error);
+      toast.error('Failed to deploy agent. Please try again.');
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
   }
+
+  const handleRefillTypeform = () => {
+    setDeployedAgentData(null);
+    setShowSuccessModal(false);
+    setCurrentStep(0);
+    // Keep existing form data for editing
+    // The form will be pre-filled with existing data from formData state
+    toast.success('Typeform ready for editing!', {
+      description: 'You can now modify your agent configuration.'
+    });
+  };
 
   const renderStep = () => {
     const step = formSteps[currentStep]
@@ -203,7 +487,7 @@ export default function InboundAgentPage() {
     switch (step.id) {
       case 'businessType':
         return (
-          <div className="space-y-6">
+          <div className="w-full max-w-2xl mx-auto">
             <div className="grid gap-4">
               {businessTypes.map((type) => (
                 <button
@@ -228,36 +512,33 @@ export default function InboundAgentPage() {
                   </div>
                 </button>
               ))}
-            </div>
-          </div>
-        )
-
-      case 'ctaKeyword':
-        return (
-          <div className="space-y-6">
-            <div className="text-center space-y-4">
-              <div className="text-4xl mb-4">💬</div>
-              <div className="max-w-md mx-auto">
-                <Label htmlFor="ctaKeyword" className="text-lg font-medium">
-                  What word should trigger your AI agent?
-                </Label>
-                <Input
-                  id="ctaKeyword"
-                  placeholder="e.g., START, BEGIN, HELP, INFO"
-                  className="text-center text-lg py-4 mt-4"
-                  {...register('ctaKeyword')}
-                />
-                <p className="text-sm text-gray-500 mt-2">
-                  Users will DM "{watchedCtaKeyword || 'START'}" to your Instagram page
-                </p>
-              </div>
+              
+              {/* Custom Business Type Input */}
+              {formData.businessType === 'Other' && (
+                <div className="mt-4 p-4 border-2 border-blue-200 bg-blue-50 rounded-lg">
+                  <Label htmlFor="customBusinessType" className="text-sm font-medium text-gray-700 mb-2 block">
+                    Please specify your business type:
+                  </Label>
+                  <Input
+                    id="customBusinessType"
+                    type="text"
+                    placeholder="e.g., Consulting, E-commerce, Education..."
+                    value={customBusinessType}
+                    onChange={(e) => setCustomBusinessType(e.target.value)}
+                    className="w-full"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Describe your business type in detail
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )
 
       case 'goalType':
         return (
-          <div className="space-y-6">
+          <div className="w-full max-w-2xl mx-auto">
             <div className="grid gap-4">
               {goalTypes.map((goal) => (
                 <button
@@ -282,29 +563,51 @@ export default function InboundAgentPage() {
                   </div>
                 </button>
               ))}
+              
+              {/* Custom Goal Type Input */}
+              {formData.goalType === 'Other' && (
+                <div className="mt-4 p-4 border-2 border-green-200 bg-green-50 rounded-lg">
+                  <Label htmlFor="customGoalType" className="text-sm font-medium text-gray-700 mb-2 block">
+                    Please specify your goal:
+                  </Label>
+                  <Input
+                    id="customGoalType"
+                    type="text"
+                    placeholder="e.g., Lead Generation, Customer Support, Product Demo..."
+                    value={customGoalType}
+                    onChange={(e) => setCustomGoalType(e.target.value)}
+                    className="w-full"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Describe what you want visitors to do
+                  </p>
+                  </div>
+              )}
             </div>
           </div>
         )
 
       case 'assetLink':
         return (
-          <div className="space-y-6">
-            <div className="text-center space-y-4">
-              <div className="text-4xl mb-4">🎯</div>
-              <div className="max-w-md mx-auto">
-                <Label htmlFor="assetLink" className="text-lg font-medium">
-                  Where should we send qualified leads?
-                </Label>
-                <Input
-                  id="assetLink"
-                  type="url"
-                  placeholder="https://your-landing-page.com"
-                  className="text-center text-lg py-4 mt-4"
-                  {...register('assetLink')}
-                />
-                <p className="text-sm text-gray-500 mt-2">
-                  This is where your AI will direct interested prospects
-                </p>
+          <div className="w-full max-w-md mx-auto">
+            <div className="space-y-6">
+              <div className="text-center space-y-4">
+                <div className="text-4xl mb-4">🎯</div>
+                <div>
+                  <Label htmlFor="assetLink" className="text-lg font-medium">
+                    Where should we send qualified leads?
+                  </Label>
+                  <Input
+                    id="assetLink"
+                    type="url"
+                    placeholder="https://your-landing-page.com"
+                    className="text-center text-lg py-4 mt-4"
+                    {...register('assetLink')}
+                  />
+                  <p className="text-sm text-gray-500 mt-2">
+                    This is where your AI will direct interested prospects
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -312,23 +615,53 @@ export default function InboundAgentPage() {
 
       case 'calendlyUrl':
         return (
-          <div className="space-y-6">
-            <div className="text-center space-y-4">
-              <div className="text-4xl mb-4">📅</div>
-              <div className="max-w-md mx-auto">
-                <Label htmlFor="calendlyUrl" className="text-lg font-medium">
-                  Do you have a booking link? (Optional)
-                </Label>
-                <Input
-                  id="calendlyUrl"
-                  type="url"
-                  placeholder="https://calendly.com/your-link"
-                  className="text-center text-lg py-4 mt-4"
-                  {...register('calendlyUrl')}
-                />
-                <p className="text-sm text-gray-500 mt-2">
-                  Leave empty if you don't have a booking system
-                </p>
+          <div className="w-full max-w-md mx-auto">
+            <div className="space-y-6">
+              <div className="text-center space-y-4">
+                <div className="text-4xl mb-4">📅</div>
+                <div>
+                  <Label htmlFor="calendlyUrl" className="text-lg font-medium">
+                    Do you have a booking link? (Optional)
+                  </Label>
+                  <Input
+                    id="calendlyUrl"
+                    type="url"
+                    placeholder="https://calendly.com/your-link"
+                    className="text-center text-lg py-4 mt-4"
+                    {...register('calendlyUrl')}
+                  />
+                  <p className="text-sm text-gray-500 mt-2">
+                    Leave empty if you don't have a booking system
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+
+      case 'caseStudies':
+        return (
+          <div className="w-full max-w-2xl mx-auto">
+            <div className="space-y-6">
+              <div className="text-center space-y-4">
+                <div className="text-4xl mb-4">📚</div>
+                <div>
+                  <Label htmlFor="caseStudies" className="text-lg font-medium">
+                    Add your case studies
+                  </Label>
+                  <p className="text-sm text-gray-500 mt-2 mb-6">
+                    Share success stories for social proof and build trust with your audience.
+                  </p>
+                  <Textarea
+                    id="caseStudies"
+                    placeholder="Share your success stories, testimonials, or key achievements. This helps potential clients understand your expertise and results."
+                    className="min-h-[150px] resize-none"
+                    {...register('caseStudies')}
+                  />
+                  <p className="text-sm text-gray-500 mt-2">
+                    These will be used by your AI agent when prospects show interest in results
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -336,22 +669,284 @@ export default function InboundAgentPage() {
 
       case 'aiPromptCustomization':
         return (
-          <div className="space-y-6">
-            <div className="text-center space-y-4">
-              <div className="text-4xl mb-4">🤖</div>
-              <div className="max-w-2xl mx-auto">
-                <Label htmlFor="aiPromptCustomization" className="text-lg font-medium">
-                  Customize your AI personality
-                </Label>
-                <Textarea
-                  id="aiPromptCustomization"
-                  placeholder="Describe how your AI agent should behave. For example: 'You are a friendly and professional assistant. Always be helpful and concise. Ask qualifying questions to understand the customer's needs.'"
-                  className="min-h-[120px] resize-none mt-4"
-                  {...register('aiPromptCustomization')}
-                />
-                <p className="text-sm text-gray-500 mt-2">
-                  This will define your AI's tone, personality, and behavior
-                </p>
+          <div className="w-full max-w-2xl mx-auto">
+            <div className="space-y-6">
+              <div className="text-center space-y-4">
+                <div className="text-4xl mb-4">🤖</div>
+                <div>
+                  <Label className="text-lg font-medium">
+                    Customize your AI personality
+                  </Label>
+                  <p className="text-sm text-gray-500 mt-2 mb-6">
+                    Choose between default AI behavior or customize your own
+                  </p>
+                  
+                  {/* Toggle for Default vs Custom Prompt */}
+                  <div className="mb-6">
+                    <Label className="text-sm font-medium">
+                      AI Prompt Type
+                    </Label>
+                    <Select 
+                      onValueChange={(value) => handleFieldChange('useDefaultPrompt', value === 'true')} 
+                      value={formData.useDefaultPrompt !== false ? 'true' : 'false'}
+                      defaultValue="true"
+                    >
+                      <SelectTrigger className="w-full mt-2">
+                        <SelectValue placeholder="Select prompt type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">Use Default Prompt</SelectItem>
+                        <SelectItem value="false">Use Custom Prompt</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Custom Prompt Textarea - Only show if not using default */}
+                  {!formData.useDefaultPrompt && (
+                    <div className="space-y-4">
+                      <Label htmlFor="aiPromptCustomization" className="text-sm font-medium">
+                        Custom AI Instructions
+                      </Label>
+                      <Textarea
+                        id="aiPromptCustomization"
+                        placeholder="Describe how your AI agent should behave. Click on variables below to insert them into your prompt."
+                        className="min-h-[120px] resize-none"
+                        {...register('aiPromptCustomization')}
+                        value={formData.aiPromptCustomization || `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
+
+Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
+
+When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
+
+Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
+
+If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
+
+Remember to be conversational and helpful!`}
+                        onChange={(e) => {
+                          setValue('aiPromptCustomization', e.target.value);
+                          setFormData(prev => ({ ...prev, aiPromptCustomization: e.target.value }));
+                        }}
+                      />
+                      <p className="text-sm text-gray-500">
+                        This will define your AI's tone, personality, and behavior. Available fields are pre-filled, dynamic fields (like {'{{FirstName}}'}) will be populated during conversations.
+                      </p>
+                      
+                      {/* Clickable Variables */}
+                      <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                        <h4 className="text-sm font-medium text-gray-900 mb-3">Click to Insert Variables</h4>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{FirstName}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 12, start + 12);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-blue-100 hover:bg-blue-200 text-blue-800 rounded border border-blue-300 transition-colors"
+                          >
+                            {'{{FirstName}}'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{BusinessType}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 15, start + 15);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-green-100 hover:bg-green-200 text-green-800 rounded border border-green-300 transition-colors"
+                          >
+                            {'{{BusinessType}}'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{GoalType}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 12, start + 12);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-purple-100 hover:bg-purple-200 text-purple-800 rounded border border-purple-300 transition-colors"
+                          >
+                            {'{{GoalType}}'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{CaseStudies}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 15, start + 15);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-yellow-100 hover:bg-yellow-200 text-yellow-800 rounded border border-yellow-300 transition-colors"
+                          >
+                            {'{{CaseStudies}}'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{AssetURL}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 12, start + 12);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-orange-100 hover:bg-orange-200 text-orange-800 rounded border border-orange-300 transition-colors"
+                          >
+                            {'{{AssetURL}}'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{CalendlyURL}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 15, start + 15);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-red-100 hover:bg-red-200 text-red-800 rounded border border-red-300 transition-colors"
+                          >
+                            {'{{CalendlyURL}}'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{LastMessage}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 14, start + 14);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-800 rounded border border-indigo-300 transition-colors"
+                          >
+                            {'{{LastMessage}}'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+                              if (textarea) {
+                                const start = textarea.selectionStart;
+                                const end = textarea.selectionEnd;
+                                const text = textarea.value;
+                                const before = text.substring(0, start);
+                                const after = text.substring(end);
+                                const newValue = before + '{{LastConversation}}' + after;
+                                textarea.value = newValue;
+                                textarea.focus();
+                                textarea.setSelectionRange(start + 19, start + 19);
+                                // Update form state
+                                setValue('aiPromptCustomization', newValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                              }
+                            }}
+                            className="px-2 py-1 text-xs bg-pink-100 hover:bg-pink-200 text-pink-800 rounded border border-pink-300 transition-colors"
+                          >
+                            {'{{LastConversation}}'}
+                          </button>
+                        </div>
+                        <div className="mt-3 p-2 bg-blue-50 border border-blue-200 rounded">
+                          <p className="text-xs text-blue-800">
+                            <strong>Tip:</strong> Click any variable above to insert it at your cursor position in the textarea
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Default Prompt Info - Show if using default */}
+                  {formData.useDefaultPrompt && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                      <div className="flex items-start space-x-3">
+                        <div className="text-blue-600 mt-0.5">
+                          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                          </svg>
+                        </div>
+                        <div className="text-sm text-blue-800">
+                          <p className="font-medium mb-1">Using Default AI Prompt</p>
+                          <p className="text-xs">The AI will use optimized prompts based on your business type and goal. This provides the best results for most users.</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -363,405 +958,730 @@ export default function InboundAgentPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
-      {/* Header */}
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        <div className="text-center space-y-4">
-          <div className="flex items-center justify-center space-x-2">
-            <Bot className="h-8 w-8 text-blue-600" />
-            <h1 className="text-4xl font-bold text-gray-900">Inbound Agent</h1>
+    <div className="min-h-screen bg-white">
+      {/* Loading State */}
+      {isLoadingStatus && (
+        <div className="flex items-center justify-center min-h-screen">
+          <div className="text-center space-y-4">
+            <Loader2 className="h-8 w-8 animate-spin mx-auto text-blue-500" />
+            <p className="text-gray-600">Checking your setup...</p>
           </div>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            Create your Instagram AI DM agent in just a few steps
-          </p>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="w-full px-6 py-8">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-gray-600 text-lg">
+              {deployedAgentData ? 'Your Instagram AI agent is ready!' : 'Create your Instagram AI DM agent in just a few steps'}
+            </p>
+          </div>
+          
+          {/* Disconnect Button */}
+          {isManyChatConnected && !isLoadingStatus && (
+            <Button
+              variant="outline"
+              onClick={handleDisconnect}
+              disabled={disconnectManyChatMutation.isPending}
+              className="flex items-center space-x-2 border-red-300 hover:bg-red-50 text-red-700"
+            >
+              {disconnectManyChatMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Disconnecting...
+                </>
+              ) : (
+                <>
+                  <Link className="h-4 w-4" />
+                  Disconnect ManyChat
+                </>
+              )}
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* ManyChat Connection */}
-      {!isManyChatConnected ? (
-        <div className="max-w-2xl mx-auto px-6">
-          <Card className="border-2 border-dashed border-purple-200 bg-white/80 backdrop-blur-sm">
-            <CardContent className="p-8 text-center">
-              <div className="space-y-6">
-                <div className="text-6xl mb-4">🔗</div>
-                <h2 className="text-2xl font-bold text-gray-900">Connect ManyChat First</h2>
-                <p className="text-gray-600">
-                  We need to connect your ManyChat account to enable Instagram AI DM functionality
-                </p>
-                <Button 
-                  size="lg" 
-                  className="bg-purple-600 hover:bg-purple-700" 
-                  disabled={validateManyChatMutation.isPending}
-                  onClick={() => setShowConnectPopover(true)}
+      {!isLoadingStatus && (
+        <>
+      {/* Show Webhook Details if Agent is Deployed */}
+      {deployedAgentData ? (
+        <div className="w-full px-6">
+          <div className="space-y-6">
+            {/* Success Card */}
+            <Card className="border-green-200 bg-green-50">
+              <CardHeader>
+                <div className="flex items-center space-x-3">
+                  <div className="p-2 bg-green-100 rounded-lg">
+                    <CheckCircle className="h-5 w-5 text-green-600" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-green-800">Agent Deployed Successfully!</CardTitle>
+                    <CardDescription className="text-green-700">
+                      Your Instagram AI DM agent is now live and ready to receive messages.
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+            </Card>
+
+            {/* ManyChat Flow Player */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center space-x-3">
+                  <div className="p-2 bg-purple-100 rounded-lg">
+                    <MessageSquare className="h-5 w-5 text-purple-600" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl">ManyChat Flow Builder</CardTitle>
+                    <CardDescription>
+                      Use this flow builder to set up your Instagram DM automation with AI responses.
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="flex justify-center">
+                  <iframe 
+                    width="620" 
+                    height="385" 
+                    src="https://app.manychat.com/flowPlayerEmbed?share_hash=286280367891556_f94aaa86913c9285cd73bb8567c03ff31c3cc325" 
+                    allowFullScreen
+                    className="border border-gray-200 rounded-lg shadow-sm"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Webhook Setup with Tabs */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center space-x-3">
+                  <div className="p-2 bg-blue-100 rounded-lg">
+                    <Link className="h-5 w-5 text-blue-600" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl">Webhook Configuration</CardTitle>
+                    <CardDescription>
+                      Configure this webhook in your ManyChat flow to enable AI responses.
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <Tabs defaultValue="url" className="w-full">
+                  <TabsList className="grid w-full grid-cols-3">
+                    <TabsTrigger value="url">Webhook URL</TabsTrigger>
+                    <TabsTrigger value="body">Request Body</TabsTrigger>
+                    <TabsTrigger value="response">Response Mapping</TabsTrigger>
+                  </TabsList>
+                  
+                  <TabsContent value="url" className="space-y-4">
+                <div className="space-y-3">
+                  <Label className="text-sm font-medium">Webhook URL</Label>
+                  <div className="flex items-center space-x-2">
+                    <Input
+                      value={deployedAgentData.webhookUrl}
+                      readOnly
+                      className="font-mono text-sm"
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        navigator.clipboard.writeText(deployedAgentData.webhookUrl);
+                        toast.success('Webhook URL copied to clipboard!');
+                      }}
+                    >
+                      Copy
+                    </Button>
+                  </div>
+                      <p className="text-sm text-gray-600">
+                        Copy this URL and paste it into your ManyChat webhook action.
+                      </p>
+                </div>
+                  </TabsContent>
+                  
+                  <TabsContent value="body" className="space-y-4">
+                    <div className="space-y-3">
+                      <Label className="text-sm font-medium">Request Body JSON</Label>
+                      <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                        <pre className="text-sm text-gray-800 overflow-x-auto">
+{`{
+  "userInput": "{{last_input_text}}",
+  "contactID": "{{user_id}}",
+  "firstName": "{{first_name}}",
+  "pageID": "{{gaf_4744264}}"
+}`}
+                    </pre>
+                  </div>
+                      <div className="flex items-center space-x-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const body = `{
+  "userInput": "{{last_input_text}}",
+  "contactID": "{{user_id}}",
+  "firstName": "{{first_name}}",
+  "pageID": "{{gaf_4744264}}"
+}`;
+                        navigator.clipboard.writeText(body);
+                        toast.success('Request body copied to clipboard!');
+                      }}
+                    >
+                          Copy JSON
+                    </Button>
+                  </div>
+                      <p className="text-sm text-gray-600">
+                        Add this JSON to your webhook request body in ManyChat.
+                      </p>
+                </div>
+                  </TabsContent>
+
+                  <TabsContent value="response" className="space-y-4">
+                    <div className="space-y-3">
+                      <Label className="text-sm font-medium">Response Variables</Label>
+                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                        <div className="space-y-2">
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm font-medium text-green-800">AI Response:</span>
+                            <code className="bg-green-100 px-2 py-1 rounded text-sm text-green-800">response.next_message</code>
+                    </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm font-medium text-green-800">Success Status:</span>
+                            <code className="bg-green-100 px-2 py-1 rounded text-sm text-green-800">response.success</code>
+                    </div>
+                  </div>
+                </div>
+                      <p className="text-sm text-gray-600">
+                        Use these variables in your ManyChat flow to send AI responses to users.
+                      </p>
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+            </Card>
+
+            {/* Quick Setup Guide */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center space-x-3">
+                  <div className="p-2 bg-orange-100 rounded-lg">
+                    <Settings className="h-5 w-5 text-orange-600" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl">Quick Setup Guide</CardTitle>
+                    <CardDescription>
+                      Follow these steps to complete your AI agent setup.
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="text-center p-4 border border-gray-200 rounded-lg">
+                    <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-sm font-medium mx-auto mb-3">1</div>
+                    <h4 className="font-medium text-gray-900 mb-2">Add Webhook</h4>
+                    <p className="text-sm text-gray-600">In your ManyChat flow, add a "Custom Action" or "Webhook" node</p>
+                  </div>
+                  
+                  <div className="text-center p-4 border border-gray-200 rounded-lg">
+                    <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-sm font-medium mx-auto mb-3">2</div>
+                    <h4 className="font-medium text-gray-900 mb-2">Configure Request</h4>
+                    <p className="text-sm text-gray-600">Set action type to "POST" and add the request body JSON</p>
+                  </div>
+                  
+                  <div className="text-center p-4 border border-gray-200 rounded-lg">
+                    <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-sm font-medium mx-auto mb-3">3</div>
+                    <h4 className="font-medium text-gray-900 mb-2">Map Response</h4>
+                    <p className="text-sm text-gray-600">Use response variables to send AI messages to users</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end pt-4">
+              <div className="flex items-center space-x-3">
+              <Button
+                variant="outline"
+                  onClick={handleRefillTypeform}
+                  className="flex items-center space-x-2"
                 >
-                  {validateManyChatMutation.isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Connecting...
-                    </>
-                  ) : (
-                    <>
-                      <Link className="mr-2 h-4 w-4" />
-                      Connect ManyChat
-                    </>
-                  )}
-                </Button>
-                <Dialog open={showConnectPopover} onOpenChange={setShowConnectPopover}>
-                  <DialogContent className="w-[500px] p-0 border-0 shadow-2xl bg-white/95 backdrop-blur-sm max-w-[90vw]">
-                    <div className="relative overflow-hidden">
-                      {/* Background Pattern */}
-                      <div className="absolute inset-0 bg-gradient-to-br from-purple-50 via-white to-blue-50 opacity-50" />
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-purple-200 rounded-full -translate-y-16 translate-x-16 opacity-20" />
-                      <div className="absolute bottom-0 left-0 w-24 h-24 bg-blue-200 rounded-full translate-y-12 -translate-x-12 opacity-20" />
-                      
-                      {/* Content */}
-                      <div className="relative p-8">
-                        {/* Header */}
-                        <div className="text-center mb-8">
-                          <div className="text-5xl mb-4">🔗</div>
-                          <h3 className="text-2xl font-bold text-gray-900 mb-2">
-                            Connect ManyChat
-                          </h3>
-                          <p className="text-gray-600 text-lg">
-                            Enter your ManyChat API key to enable Instagram AI DM functionality
-                          </p>
+                  <Settings className="h-4 w-4" />
+                  Refill Typeform
+              </Button>
+              
+              <Button
+                onClick={() => {
+                  const setupInfo = `Webhook URL: ${deployedAgentData.webhookUrl}
+
+Request Body:
+{
+  "userInput": "{{last_input_text}}",
+  "contactID": "{{user_id}}",
+  "firstName": "{{first_name}}",
+  "pageID": "{{gaf_4744264}}"
+}
+
+Response Variables:
+- AI Response: response.next_message
+- Success Status: response.success`;
+                  
+                  navigator.clipboard.writeText(setupInfo);
+                  toast.success('Setup information copied to clipboard!');
+                }}
+              >
+                Copy All Info
+              </Button>
+            </div>
+          </div>
+          </div>
+        </div>
+          ) : !isManyChatConnected ? (
+            // Show ManyChat Connection Step if not connected
+            <div className="w-full px-6">
+              <Card className="border-2 border-dashed border-blue-200 bg-white/80 backdrop-blur-sm">
+                <CardContent className="p-8">
+                  <div className="text-center space-y-6">
+                    <div className="text-6xl mb-4">🔗</div>
+                    <h2 className="text-3xl font-bold text-gray-900">
+                      Connect ManyChat First
+                    </h2>
+                    <p className="text-gray-600 text-lg max-w-2xl mx-auto">
+                      To create your Instagram AI DM agent, you need to connect your ManyChat account first. 
+                      This allows us to set up the webhook and configure your AI agent.
+                    </p>
+                    
+                    <div className="flex justify-center">
+                      <Button
+                        onClick={() => setShowConnectPopover(true)}
+                        className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white px-8 py-3 text-lg"
+                      >
+                        <Link className="mr-2 h-5 w-5" />
+                        Connect ManyChat Account
+                      </Button>
+                    </div>
+                    
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
+                      <div className="flex items-start space-x-3">
+                        <div className="text-blue-600 mt-0.5">
+                          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                          </svg>
                         </div>
-
-                        {/* Form */}
-                        <form onSubmit={(e) => {
-                          e.preventDefault()
-                          const formData = new FormData(e.currentTarget)
-                          const apiKey = formData.get('apiKey') as string
-                          
-                          const result = manychatSchema.safeParse({ apiKey })
-                          if (result.success) {
-                            handleManyChatConnection(result.data)
-                          } else {
-                            toast.error('Invalid input', {
-                              description: result.error.errors[0].message
-                            })
-                          }
-                        }} className="space-y-6">
-                          
-                          {/* API Key Input */}
-                          <div className="space-y-3">
-                            <Label htmlFor="apiKey" className="text-sm font-medium text-gray-700">
-                              ManyChat API Key
-                            </Label>
-                            <div className="relative">
-                              <Input
-                                id="apiKey"
-                                name="apiKey"
-                                type="password"
-                                placeholder="Enter your ManyChat API key"
-                                className="text-center text-lg py-4 font-mono bg-white/80 border-2 border-gray-200 focus:border-purple-500 focus:ring-purple-500/20 transition-all duration-200"
-                                required
-                              />
-                              <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-                                <div className="w-2 h-2 bg-purple-500 rounded-full animate-pulse" />
-                              </div>
-                            </div>
-                            <p className="text-xs text-gray-500 text-center">
-                              Get your API key from the ManyChat dashboard
-                            </p>
-                          </div>
-
-                          {/* Info Box */}
-                          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                            <div className="flex items-start space-x-3">
-                              <div className="text-blue-600 mt-0.5">
-                                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                                </svg>
-                              </div>
-                              <div className="text-sm text-blue-800">
-                                <p className="font-medium mb-1">How to get your API key:</p>
-                                <ol className="list-decimal list-inside space-y-1 text-xs">
-                                  <li>Log into your ManyChat account</li>
-                                  <li>Go to Settings → API</li>
-                                  <li>Copy your API key</li>
-                                </ol>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Action Buttons */}
-                          <div className="flex items-center justify-between pt-4">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => setShowConnectPopover(false)}
-                              disabled={validateManyChatMutation.isPending}
-                              className="flex items-center space-x-2 border-gray-300 hover:bg-gray-50"
-                            >
-                              <ArrowLeft className="h-4 w-4" />
-                              Cancel
-                            </Button>
-                            
-                            <Button
-                              type="submit"
-                              disabled={validateManyChatMutation.isPending}
-                              className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white px-8 py-2"
-                            >
-                              {validateManyChatMutation.isPending ? (
-                                <>
-                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                  Connecting...
-                                </>
-                              ) : (
-                                <>
-                                  <Link className="mr-2 h-4 w-4" />
-                                  Connect Account
-                                </>
-                              )}
-                            </Button>
-                          </div>
-                        </form>
-
-                        {/* Footer */}
-                        <div className="mt-6 pt-4 border-t border-gray-200">
-                          <div className="flex items-center justify-center space-x-4 text-xs text-gray-500">
-                            <div className="flex items-center space-x-1">
-                              <CheckCircle className="h-3 w-3 text-green-500" />
-                              <span>Secure connection</span>
-                            </div>
-                            <div className="flex items-center space-x-1">
-                              <CheckCircle className="h-3 w-3 text-green-500" />
-                              <span>Instant setup</span>
-                            </div>
-                            <div className="flex items-center space-x-1">
-                              <CheckCircle className="h-3 w-3 text-green-500" />
-                              <span>Free integration</span>
-                            </div>
-                          </div>
+                        <div className="text-sm text-blue-800">
+                          <p className="font-medium mb-1">Why connect ManyChat?</p>
+                          <p className="text-xs">ManyChat integration enables AI-powered responses to your Instagram DM messages automatically.</p>
                         </div>
                       </div>
                     </div>
-                  </DialogContent>
-                </Dialog>
-              </div>
-            </CardContent>
-          </Card>
+                  </div>
+                </CardContent>
+              </Card>
         </div>
       ) : (
-        /* Connected Status */
-        <div className="max-w-4xl mx-auto px-6 mb-8">
-          <Card className="border-green-200 bg-green-50">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <CheckCircle className="h-5 w-5 text-green-600" />
-                  <div>
-                    <p className="font-medium text-green-800">
-                      ManyChat Connected - {manyChatData?.pageInfo?.name}
-                    </p>
-                    <p className="text-sm text-green-600">
-                      Page ID: {manyChatData?.pageId}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setIsManyChatConnected(false)
-                    setManyChatData(null)
-                    toast.info('ManyChat disconnected')
-                  }}
-                >
-                  Disconnect
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Flows Display Section */}
-      {isManyChatConnected && flows.length > 0 && (
-        <div className="max-w-4xl mx-auto px-6 mb-8">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-blue-100 rounded-lg">
-                  <MessageSquare className="h-5 w-5 text-blue-600" />
-                </div>
-                <div>
-                  <CardTitle className="text-xl">ManyChat Flows</CardTitle>
-                  <CardDescription>
-                    Your existing ManyChat flows with folders
-                  </CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-gray-900">
-                  Flows with Folders ({flows.filter(flow => flow.folder_id > 0).length})
-                </h3>
-                <div className="space-y-2">
-                  {flows
-                    .filter(flow => flow.folder_id > 0)
-                    .map((flow) => (
-                      <div key={flow.ns} className="p-3 bg-gray-50 rounded-lg border">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="font-medium text-gray-900">{flow.name}</p>
-                            <p className="text-sm text-gray-500">ID: {flow.ns}</p>
+        <>
+              {/* Show ManyChat Connection Step if not connected */}
+          {!isManyChatConnected ? (
+            <div className="w-full px-6">
+                  <Card className="border-2 border-dashed border-blue-200 bg-white/80 backdrop-blur-sm">
+                    <CardContent className="p-8">
+                      <div className="text-center space-y-6">
+                    <div className="text-6xl mb-4">🔗</div>
+                        <h2 className="text-3xl font-bold text-gray-900">
+                          Connect ManyChat First
+                        </h2>
+                        <p className="text-gray-600 text-lg max-w-2xl mx-auto">
+                          To create your Instagram AI DM agent, you need to connect your ManyChat account first. 
+                          This allows us to set up the webhook and configure your AI agent.
+                        </p>
+                        
+                        <div className="flex justify-center">
+                    <Button 
+                      onClick={() => setShowConnectPopover(true)}
+                            className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white px-8 py-3 text-lg"
+                          >
+                            <Link className="mr-2 h-5 w-5" />
+                            Connect ManyChat Account
+                    </Button>
+                        </div>
+                        
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
+                          <div className="flex items-start space-x-3">
+                            <div className="text-blue-600 mt-0.5">
+                              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                              </svg>
+                            </div>
+                            <div className="text-sm text-blue-800">
+                              <p className="font-medium mb-1">Why connect ManyChat?</p>
+                              <p className="text-xs">ManyChat integration enables AI-powered responses to your Instagram DM messages automatically.</p>
+                            </div>
                           </div>
-                          <Badge variant="secondary" className="text-xs">
-                            Folder: {flow.folder_id}
-                          </Badge>
+                        </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <>
+              {/* Flows Display Section */}
+              {flows.length > 0 && (
+                <div className="w-full px-6 mb-8">
+                  <Card>
+                    <CardHeader>
+                      <div className="flex items-center space-x-3">
+                        <div className="p-2 bg-blue-100 rounded-lg">
+                          <MessageSquare className="h-5 w-5 text-blue-600" />
+                        </div>
+                        <div>
+                          <CardTitle className="text-xl">ManyChat Flows</CardTitle>
+                          <CardDescription>
+                            Available flows in your ManyChat account
+                          </CardDescription>
                         </div>
                       </div>
-                    ))}
-                  {flows.filter(flow => flow.folder_id > 0).length === 0 && (
-                    <p className="text-sm text-gray-500 italic">No flows with folders found</p>
-                  )}
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {flows
+                            .filter(flow => flow.folder_id > 0)
+                            .map((flow) => (
+                              <div key={flow.ns} className="p-4 border border-gray-200 rounded-lg bg-gray-50">
+                                <div className="flex items-start justify-between">
+                                  <div className="flex-1 min-w-0">
+                                    <h4 className="font-medium text-gray-900 truncate">{flow.name}</h4>
+                                    <p className="text-sm text-gray-500 truncate">Folder: {flow.folder_id}</p>
+                                  </div>
+                                  <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                                    {flow.ns}
+                                  </Badge>
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                        
+                        <div className="flex items-center justify-between pt-4 border-t">
+                          <div className="text-sm text-gray-500">
+                            <p>Found {flows.filter(flow => flow.folder_id > 0).length} flows with folders</p>
+                          </div>
+                          
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={async () => {
+                              if (manyChatData?.apiKey) {
+                                try {
+                                  const flowsResult = await getManyChatFlowsMutation.mutateAsync(manyChatData.apiKey)
+                                  if (flowsResult.success && flowsResult.flows) {
+                                    setFlows(flowsResult.flows)
+                                    setFolders(flowsResult.folders || [])
+                                    toast.success('Flows refreshed!', {
+                                      description: `Updated ${flowsResult.flows.filter(f => f.folder_id > 0).length} flows with folders`
+                                    })
+                                  }
+                                } catch (error) {
+                                  toast.error('Failed to refresh flows', {
+                                    description: 'Please try again later.'
+                                  })
+                                }
+                              }
+                            }}
+                            disabled={getManyChatFlowsMutation.isPending}
+                          >
+                            {getManyChatFlowsMutation.isPending ? (
+                              <>
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                Refreshing...
+                              </>
+                            ) : (
+                              <>
+                                <MessageSquare className="h-4 w-4" />
+                                Refresh Flows
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
                 </div>
-              </div>
+              )}
 
-              {/* Refresh Button */}
-              <div className="mt-6 pt-4 border-t">
-                <Button
-                  variant="outline"
-                  onClick={async () => {
-                    if (manyChatData?.apiKey) {
-                      try {
-                        const flowsResult = await getFlowsMutation.mutateAsync(manyChatData.apiKey)
-                        if (flowsResult.success && flowsResult.flows) {
-                          setFlows(flowsResult.flows)
-                          setFolders(flowsResult.folders || [])
-                          toast.success('Flows refreshed!', {
-                            description: `Updated ${flowsResult.flows.filter(f => f.folder_id > 0).length} flows with folders`
-                          })
-                        }
-                      } catch (error) {
-                        toast.error('Failed to refresh flows', {
-                          description: 'Please try again later.'
-                        })
-                      }
-                    }
-                  }}
-                  disabled={getFlowsMutation.isPending}
-                  className="flex items-center space-x-2"
-                >
-                  {getFlowsMutation.isPending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Refreshing...
-                    </>
-                  ) : (
-                    <>
-                      <MessageSquare className="h-4 w-4" />
-                      Refresh Flows
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+              {/* Form Steps - Only show after ManyChat is connected */}
+              <div className="w-full px-6">
+                <Card className="border-2 border-dashed border-green-200 bg-white/80 backdrop-blur-sm">
+                  <CardContent className="p-8">
+                    <div className="space-y-8">
+                      {/* Progress Steps */}
+                      <div className="flex items-center justify-center space-x-4">
+                        {formSteps.map((step, index) => (
+                          <div key={step.id} className="flex items-center">
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium transition-all duration-200 ${
+                              index <= currentStep
+                                ? 'bg-green-500 text-white shadow-lg'
+                                : 'bg-gray-200 text-gray-500'
+                            }`}>
+                              {index + 1}
+                            </div>
+                            {index < formSteps.length - 1 && (
+                              <div className={`w-12 h-1 mx-2 transition-all duration-200 ${
+                                index < currentStep ? 'bg-green-500' : 'bg-gray-200'
+                              }`} />
+                            )}
+                          </div>
+                        ))}
+                      </div>
 
-      {/* Typeform-style Form */}
-      {isManyChatConnected && (
-        <div className="max-w-4xl mx-auto px-6">
-          <Card className="bg-white/90 backdrop-blur-sm border-0 shadow-xl">
-            <CardContent className="p-8">
-              {/* Progress Bar */}
-              <div className="mb-8">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-gray-700">
-                    Step {currentStep + 1} of {formSteps.length}
-                  </span>
-                  <span className="text-sm text-gray-500">
-                    {Math.round(((currentStep + 1) / formSteps.length) * 100)}% complete
-                  </span>
-                </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div 
-                    className="bg-gradient-to-r from-blue-500 to-purple-600 h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${((currentStep + 1) / formSteps.length) * 100}%` }}
-                  />
-                </div>
-              </div>
+                      {/* Step Title and Description */}
+                      <div className="text-center space-y-2">
+                        <h2 className="text-2xl font-bold text-gray-900">
+                          {formSteps[currentStep].title}
+                        </h2>
+                        <p className="text-gray-600 text-lg">
+                          {formSteps[currentStep].description}
+                        </p>
+                      </div>
 
-              {/* Step Content */}
-              <div className="min-h-[400px] flex flex-col">
-                <div className="flex-1">
+                      {/* Step Content */}
+                      <div className="min-h-[400px] flex items-center justify-center">
+                        {renderStep()}
+                      </div>
+
+                      {/* Error Display */}
+                      {errors[formSteps[currentStep].id as keyof FormData] && (
+                        <Alert variant="destructive" className="mt-4">
+                          <AlertCircle className="h-4 w-4" />
+                          <AlertDescription>
+                            {String(errors[formSteps[currentStep].id as keyof FormData]?.message)}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      {/* Navigation */}
+                      <div className="flex items-center justify-between pt-6 border-t">
+                        {currentStep > 0 && (
+                          <Button
+                            variant="outline"
+                            onClick={() => handleStepChange('prev')}
+                            className="flex items-center space-x-2"
+                          >
+                            <ArrowLeft className="h-4 w-4" />
+                            Previous
+                          </Button>
+                        )}
+                        
+                        <div className="flex-1" />
+                        
+                        {currentStep < formSteps.length - 1 ? (
+                          <Button
+                            onClick={() => handleStepChange('next')}
+                            disabled={
+                              (formSteps[currentStep].id === 'businessType' && (!formData.businessType || (formData.businessType === 'Other' && !customBusinessType))) ||
+                              (formSteps[currentStep].id === 'goalType' && (!formData.goalType || (formData.goalType === 'Other' && !customGoalType))) ||
+                              (formSteps[currentStep].id === 'assetLink' && !watch('assetLink')) ||
+                              (formSteps[currentStep].id === 'calendlyUrl' && false) || // calendlyUrl is optional
+                              (formSteps[currentStep].id === 'caseStudies' && !watch('caseStudies')) || // caseStudies is optional
+                              (formSteps[currentStep].id === 'aiPromptCustomization' && false) // aiPromptCustomization is optional
+                            }
+                            className="flex items-center space-x-2 bg-yellow-500 hover:bg-yellow-600"
+                          >
+                            Next
+                            <ArrowRight className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <div className="flex items-center space-x-4">
+                            {/* Debug button */}
+                            <Button
+                              variant="outline"
+                              onClick={() => {
+                                console.log('🔍 [DEBUG] Form state:', {
+                                  formData,
+                                  manyChatData,
+                                  isSubmitting,
+                                  currentStep,
+                                  formSteps: formSteps.length,
+                                  errors: Object.keys(errors),
+                                  customBusinessType,
+                                  customGoalType
+                                });
+                                console.log('🔍 [DEBUG] Form values:', watch());
+                              }}
+                              className="text-xs"
+                            >
+                              Debug
+                            </Button>
+                            
+                          <Button
+                            onClick={handleSubmit(onSubmit)}
+                              disabled={isSubmitting || !manyChatData || !formData.businessType || !formData.goalType || !watch('assetLink')}
+                            className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600 text-white px-8"
+                          >
+                            {isSubmitting ? (
+                              <>
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                Deploying Agent...
+                              </>
+                            ) : (
+                              <>
+                                <Zap className="mr-2 h-4 w-4" />
+                                Deploy Agent
+                              </>
+                            )}
+                          </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </>
+              )}
+            </>
+          )}
+
+          {/* ManyChat Connection Popover */}
+          <Dialog open={showConnectPopover} onOpenChange={setShowConnectPopover}>
+            <DialogContent className="w-[500px] p-0 border-0 shadow-2xl bg-white/95 backdrop-blur-sm max-w-[90vw]">
+              <div className="relative overflow-hidden">
+                {/* Background Pattern */}
+                <div className="absolute inset-0 bg-gradient-to-br from-yellow-50 via-white to-orange-50 opacity-50" />
+                <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-200 rounded-full -translate-y-16 translate-x-16 opacity-20" />
+                <div className="absolute bottom-0 left-0 w-24 h-24 bg-orange-200 rounded-full translate-y-12 -translate-x-12 opacity-20" />
+                
+                {/* Content */}
+                <div className="relative p-8">
+                  {/* Header */}
                   <div className="text-center mb-8">
-                    <h2 className="text-3xl font-bold text-gray-900 mb-2">
-                      {formSteps[currentStep].title}
-                    </h2>
+                    <div className="text-5xl mb-4">🔗</div>
+                    <h3 className="text-2xl font-bold text-gray-900 mb-2">
+                      Connect ManyChat
+                    </h3>
                     <p className="text-gray-600 text-lg">
-                      {formSteps[currentStep].description}
+                      Enter your ManyChat API key to enable Instagram AI DM functionality
                     </p>
                   </div>
-                  
-                  {renderStep()}
-                  
-                  {/* Error Display */}
-                  {errors[formSteps[currentStep].id as keyof FormData] && (
-                    <Alert variant="destructive" className="mt-4">
-                      <AlertCircle className="h-4 w-4" />
-                      <AlertDescription>
-                        {errors[formSteps[currentStep].id as keyof FormData]?.message}
-                      </AlertDescription>
-                    </Alert>
-                  )}
-                </div>
 
-                {/* Navigation */}
-                <div className="flex items-center justify-between pt-8 border-t">
-                  <Button
-                    variant="outline"
-                    onClick={() => handleStepChange('prev')}
-                    disabled={currentStep === 0}
-                    className="flex items-center space-x-2"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    Previous
-                  </Button>
-                  
-                  <div className="flex items-center space-x-2">
-                    {currentStep < formSteps.length - 1 ? (
+                  {/* Form */}
+                  <form onSubmit={(e) => {
+                    e.preventDefault()
+                    const formData = new FormData(e.currentTarget)
+                    const apiKey = formData.get('apiKey') as string
+                    
+                    const result = manychatSchema.safeParse({ apiKey })
+                    if (result.success) {
+                      handleManyChatConnection(result.data)
+                    } else {
+                      toast.error('Invalid input', {
+                        description: result.error.errors[0].message
+                      })
+                    }
+                  }} className="space-y-6">
+                    
+                    {/* API Key Input */}
+                    <div className="space-y-3">
+                      <Label htmlFor="apiKey" className="text-sm font-medium text-gray-700">
+                        ManyChat API Key
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          id="apiKey"
+                          name="apiKey"
+                          type="password"
+                          placeholder="Enter your ManyChat API key"
+                          className="text-center text-lg py-4 font-mono bg-white/80 border-2 border-gray-200 focus:border-yellow-500 focus:ring-yellow-500/20 transition-all duration-200"
+                          required
+                        />
+                        <div className="absolute inset-y-0 right-0 flex items-center pr-3">
+                          <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse" />
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-500 text-center">
+                        Get your API key from the ManyChat dashboard
+                      </p>
+                    </div>
+
+                    {/* Info Box */}
+                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                      <div className="flex items-start space-x-3">
+                        <div className="text-yellow-600 mt-0.5">
+                          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                          </svg>
+                        </div>
+                        <div className="text-sm text-yellow-800">
+                          <p className="font-medium mb-1">How to get your API key:</p>
+                          <ol className="list-decimal list-inside space-y-1 text-xs">
+                            <li>Log into your ManyChat account</li>
+                            <li>Go to Settings → API</li>
+                            <li>Copy your API key</li>
+                          </ol>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex items-center justify-between pt-4">
                       <Button
-                        onClick={() => handleStepChange('next')}
-                        className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+                        type="button"
+                        variant="outline"
+                        onClick={() => setShowConnectPopover(false)}
+                        disabled={validateManyChatCredentialsMutation.isPending}
+                        className="flex items-center space-x-2 border-yellow-300 hover:bg-yellow-50 text-yellow-700"
                       >
-                        Next
-                        <ChevronRight className="ml-2 h-4 w-4" />
+                        <ArrowLeft className="h-4 w-4" />
+                        Cancel
                       </Button>
-                    ) : (
+                      
                       <Button
-                        onClick={handleSubmit(onSubmit)}
-                        disabled={isSubmitting}
-                        className="bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700"
-                        size="lg"
+                        type="submit"
+                        disabled={validateManyChatCredentialsMutation.isPending}
+                        className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 text-white px-8 py-2"
                       >
-                        {isSubmitting ? (
+                        {validateManyChatCredentialsMutation.isPending ? (
                           <>
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            Deploying Agent...
+                            Connecting...
                           </>
                         ) : (
                           <>
-                            <Zap className="mr-2 h-4 w-4" />
-                            Deploy Agent
+                            <Link className="mr-2 h-4 w-4" />
+                            Connect Account
                           </>
                         )}
                       </Button>
-                    )}
+                    </div>
+                  </form>
+
+                  {/* Footer */}
+                  <div className="mt-6 pt-4 border-t border-gray-200">
+                    <div className="flex items-center justify-center space-x-4 text-xs text-gray-500">
+                      <div className="flex items-center space-x-1">
+                        <CheckCircle className="h-3 w-3 text-green-500" />
+                        <span>Secure connection</span>
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <CheckCircle className="h-3 w-3 text-green-500" />
+                        <span>Instant setup</span>
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <CheckCircle className="h-3 w-3 text-green-500" />
+                        <span>Free integration</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+            </DialogContent>
+          </Dialog>
+        </>
       )}
 
-      {/* Success Modal */}
+      {/* Success Modal - Now Simplified */}
       <Dialog open={showSuccessModal} onOpenChange={setShowSuccessModal}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -771,7 +1691,7 @@ export default function InboundAgentPage() {
             </DialogTitle>
             <DialogDescription>
               Your Instagram AI DM agent has been deployed successfully. 
-              DM <span className="font-mono bg-gray-100 px-2 py-1 rounded">{successCta}</span> to your IG page to test it.
+              The webhook details are now displayed on the main page.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end space-x-2">

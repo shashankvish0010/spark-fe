@@ -1,10 +1,13 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { createQueryKeys } from '../../lib/query-client';
 import { 
-  manychatCalls,
-  ManyChatValidationRequest,
-  ManyChatValidationResponse,
-  ManyChatFlowsResponse
+  manychatCalls, 
+  type ManyChatValidationRequest, 
+  type ManyChatValidationResponse,
+  type ManyChatFlowsResponse,
+  type ManyChatTypeformRequest,
+  type ManyChatTypeformResponse
 } from './calls';
 
 // Query keys factory
@@ -57,6 +60,45 @@ export const useGetManyChatFlows = () => {
     },
     onError: (error) => {
       console.error('ManyChat flows failed:', error);
+    },
+  });
+}; 
+
+/**
+ * Hook to check user ManyChat status
+ */
+export const useCheckManyChatStatus = () => {
+  return useMutation({
+    mutationFn: (userId: string) => manychatCalls.checkUserStatus(userId),
+    onError: (error) => {
+      console.error('Error checking ManyChat status:', error);
+    }
+  });
+};
+
+export const useDisconnectManyChat = () => {
+  return useMutation({
+    mutationFn: (userId: string) => manychatCalls.disconnectManyChat(userId),
+    onError: (error) => {
+      console.error('Error disconnecting ManyChat:', error);
+    }
+  });
+};
+
+// Submit typeform data mutation
+export const useSubmitManyChatTypeform = () => {
+  return useMutation({
+    mutationFn: manychatCalls.submitTypeform,
+    onSuccess: (response: ManyChatTypeformResponse) => {
+      if (response.success) {
+        toast.success('Instagram AI agent created successfully!');
+      } else {
+        toast.error(response.message || 'Failed to create AI agent');
+      }
+    },
+    onError: (error: any) => {
+      console.error('ManyChat typeform submission error:', error);
+      toast.error(error?.message || 'Failed to submit typeform data');
     },
   });
 }; 
