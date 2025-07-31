@@ -22,6 +22,31 @@ export enum CampaignChannel {
   SMS = 'sms'
 }
 
+// AI Generate Types
+export interface AIGenerateRequest {
+  message: string;
+  channel: 'email' | 'linkedin' | 'message';
+  tone?: string;
+  leadData?: Record<string, any>;
+  scriptType?: 'custom' | 'ai_generated';
+  campaignId?: string;
+  saveScript?: boolean;
+}
+
+export interface AIGenerateResponse {
+  success: boolean;
+  response: string;
+  metadata: {
+    channel: string;
+    tone?: string;
+    timestamp: string;
+    originalMessage: string;
+    scriptSaved: boolean;
+    requestId: string;
+    processingTime: number;
+  };
+}
+
 export interface ConnectedChannels {
   email: boolean;
   linkedin: boolean;
@@ -119,7 +144,7 @@ export interface SequenceResponse {
 
 export interface CreateUserScriptsRequest {
   message: string;
-  messageType?: 'custom' | 'ai_generated';
+  messageType?: 'custom' | 'ai';
   messageFormat?: 'html' | 'text';
   channel?: 'email' | 'linkedin' | 'sms';
   subject?: string;
@@ -477,4 +502,10 @@ export const campaignCalls = {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.EXECUTIONS(campaignId), { params });
     return response.data;
   },
-};
+
+  // AI Generate
+  generateAI: async (data: AIGenerateRequest): Promise<AIGenerateResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.AI.GENERATE, data);
+    return response.data;
+  },
+}; 

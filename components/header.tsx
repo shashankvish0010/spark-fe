@@ -17,6 +17,7 @@ const getPageTitle = (pathname: string) => {
     "/meetings": "Booked Meetings",
     "/analytics": "Analytics",
     "/settings": "Settings",
+    "/inbound-agent": "Inbound Agent",
   }
 
   return routes[pathname] || "Dashboard"

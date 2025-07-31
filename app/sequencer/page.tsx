@@ -26,7 +26,7 @@ import {
   convertPayloadToVisualSequencer,
   loadCampaignFromDatabase 
 } from "@/src/utils/campaign"
-import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts } from "@/src/features/campaigns/hooks"
+import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts, useGenerateAI } from "@/src/features/campaigns/hooks"
 import { useSearchParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useConfirmationDialog } from "@/components/ui/confirmation-dialog"
@@ -193,7 +193,6 @@ export default function SequencerPage() {
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
   const [connectingFromNodeId, setConnectingFromNodeId] = useState<string | null>(null)
   const [mousePosition, setMousePosition] = useState<{ x: number; y: number } | null>(null)
-  const [isGeneratingAI, setIsGeneratingAI] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [lastSavedPayload, setLastSavedPayload] = useState<CampaignPayload | null>(null)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
@@ -219,6 +218,7 @@ export default function SequencerPage() {
   const createCampaignSequenceMutation = useCreateCampaignSequence()
   const createStandaloneSequenceMutation = useCreateSequence()
   const createUserScriptsMutation = useCreateUserScripts()
+  const generateAIMessageMutation = useGenerateAI()
 
   console.log('Sequencer mode:', campaignId ? 'Campaign Sequence' : 'Standalone Sequence')
   console.log(selectedSequencer)
@@ -391,41 +391,35 @@ export default function SequencerPage() {
   // AI Generation function
   const generateAIMessage = async (prompt: string, channel: string) => {
     try {
-      setIsGeneratingAI(true)
-      
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
       const channelType = channel === "linkedin" ? "linkedin" : channel === "sms" ? "message" : "email"
       
-      const response = await fetch(`${apiUrl}/api/v1/ai/generate`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: prompt,
-          channel: channelType,
-          tone: "Professional",
-          leadData: {
-            firstName: "{{firstname}}",
-            lastName: "{{last_name}}",
-            company: "{{company}}",
-            title: "{{title}}",
-            industry: "{{industry}}"
-          }
-        }),
+      console.log('🔵 [FRONTEND] Calling AI generate API:', {
+        channelType,
+        prompt: prompt.substring(0, 100) + (prompt.length > 100 ? '...' : '')
+      })
+      
+      const response = await generateAIMessageMutation.mutateAsync({
+        message: prompt,
+        channel: channelType,
+        tone: "Professional",
+        leadData: {
+          firstName: "{{first_name}}",
+          lastName: "{{last_name}}",
+          company: "{{company}}",
+          title: "{{title}}",
+          industry: "{{industry}}"
+        }
       })
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-
-      const data = await response.json()
-      return data.response || data.message || "Generated message content"
+      console.log('✅ [FRONTEND] AI generate success:', {
+        hasResponse: !!response.response,
+        responseLength: response.response?.length
+      })
+      
+      return response.response || "Generated message content"
     } catch (error) {
-      console.error('AI Generation Error:', error)
+      console.error('❌ [FRONTEND] AI Generation Error:', error)
       return "Error generating AI message. Please try again or use custom message."
-    } finally {
-      setIsGeneratingAI(false)
     }
   }
 
@@ -482,9 +476,12 @@ export default function SequencerPage() {
     try {
       setIsSavingScript(true)
       
+      // Map messageType to backend expected values
+      const backendMessageType = messageType === 'ai_generated' ? 'ai' : 'custom'
+      
       const result = await createUserScriptsMutation.mutateAsync({
         message,
-        messageType: messageType || 'custom',
+        messageType: backendMessageType as 'custom' | 'ai',
         messageFormat: messageFormat,
         channel: channel as any,
         subject
@@ -1079,11 +1076,11 @@ export default function SequencerPage() {
                         
                         <Button
                           onClick={handleGenerateAI}
-                          disabled={!selectedNode.data.aiPrompt || isGeneratingAI}
+                          disabled={!selectedNode.data.aiPrompt || generateAIMessageMutation.isPending}
                           className="w-full bg-blue-600 hover:bg-blue-700"
                           size="sm"
                         >
-                          {isGeneratingAI ? (
+                          {generateAIMessageMutation.isPending ? (
                             <>
                               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                               Generating...

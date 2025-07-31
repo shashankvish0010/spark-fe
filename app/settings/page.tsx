@@ -19,16 +19,12 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Settings</h2>
-      </div>
-
       <Tabs defaultValue="account" value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid grid-cols-5 w-full md:w-auto">
+        <TabsList className="grid grid-cols-2 w-full md:w-auto">
           <TabsTrigger value="account">Account</TabsTrigger>
-          <TabsTrigger value="integrations">Integrations</TabsTrigger>
-          <TabsTrigger value="team">Team</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications</TabsTrigger>
+          {/* <TabsTrigger value="integrations">Integrations</TabsTrigger> */}
+          {/* <TabsTrigger value="team">Team</TabsTrigger> */}
+          {/* <TabsTrigger value="notifications">Notifications</TabsTrigger> */}
           <TabsTrigger value="ai">AI Settings</TabsTrigger>
         </TabsList>
 
@@ -99,7 +95,7 @@ export default function SettingsPage() {
 
               <Separator className="my-4" />
 
-              <div className="space-y-4">
+              {/* <div className="space-y-4">
                 <h3 className="text-sm font-medium">Two-Factor Authentication</h3>
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
@@ -115,7 +111,7 @@ export default function SettingsPage() {
                   </div>
                   <Switch defaultChecked />
                 </div>
-              </div>
+              </div> */}
             </CardContent>
             <CardFooter className="flex justify-end">
               <Button>Update Password</Button>

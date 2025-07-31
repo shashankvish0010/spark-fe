@@ -133,16 +133,16 @@ export default function CampaignsPage() {
   }
 
   if (!isMounted) {
-    return (
+  return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
+                  </div>
     )
   }
 
-  return (
+                                          return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between">
       <Tabs defaultValue="all" value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="all">All Campaigns</TabsTrigger>
@@ -168,181 +168,181 @@ export default function CampaignsPage() {
             const connectedStatus = getConnectedChannelsStatus(campaign)
             
             return (
-              <Card key={campaign.id} className="overflow-hidden">
-                <CardHeader className="pb-4">
-                  <div className="flex justify-between items-start gap-4">
-                    <div className="flex-1 min-w-0">
+            <Card key={campaign.id} className="overflow-hidden">
+              <CardHeader className="pb-4">
+                <div className="flex justify-between items-start gap-4">
+                  <div className="flex-1 min-w-0">
                       <CardTitle className="truncate h-max">{campaign.name}</CardTitle>
-                      <CardDescription className="mt-2 line-clamp-2">{campaign.description}</CardDescription>
-                    </div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="shrink-0">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleEditCampaign(campaign.id)}>Edit</DropdownMenuItem>
-                        <DropdownMenuItem>Duplicate</DropdownMenuItem>
+                    <CardDescription className="mt-2 line-clamp-2">{campaign.description}</CardDescription>
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="shrink-0">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleEditCampaign(campaign.id)}>Edit</DropdownMenuItem>
+                      <DropdownMenuItem>Duplicate</DropdownMenuItem>
                         <DropdownMenuItem 
                           onClick={() => handleDeleteCampaign(campaign.id)}
                           className="text-red-600"
                         >
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </CardHeader>
-                <CardContent className="pb-4">
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    <Badge
-                      variant={
-                        campaign.status === "running" ? "default" : campaign.status === "paused" ? "secondary" : "outline"
-                      }
-                    >
-                      {campaign.status === "running" ? "Running" : campaign.status === "paused" ? "Paused" : "Draft"}
-                    </Badge>
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <div className="flex flex-wrap gap-2 mb-4">
+                  <Badge
+                    variant={
+                      campaign.status === "running" ? "default" : campaign.status === "paused" ? "secondary" : "outline"
+                    }
+                  >
+                    {campaign.status === "running" ? "Running" : campaign.status === "paused" ? "Paused" : "Draft"}
+                  </Badge>
                     {availableChannels.length > 0 ? (
                       availableChannels.map((channel: CampaignChannel) => (
-                        <Badge
-                          key={channel}
-                          variant="outline"
-                          className={`flex items-center gap-1.5 ${getChannelColor(channel)}`}
-                        >
-                          {getChannelIcon(channel)}
+                      <Badge
+                        key={channel}
+                        variant="outline"
+                        className={`flex items-center gap-1.5 ${getChannelColor(channel)}`}
+                      >
+                        {getChannelIcon(channel)}
                           <span>{getChannelDisplayName(channel)}</span>
-                        </Badge>
-                      ))
-                    ) : (
-                      <Badge variant="outline" className="text-gray-500">
-                        No Channels
                       </Badge>
-                    )}
-                  </div>
+                    ))
+                  ) : (
+                    <Badge variant="outline" className="text-gray-500">
+                      No Channels
+                    </Badge>
+                  )}
+                </div>
 
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2">
-                        <Users className="h-4 w-4 text-gray-500" />
-                        <span>{campaign.metrics?.leadsCount ?? 0} total leads</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-gray-500" />
-                        <span>
-                          {campaign.config?.startDate 
-                            ? new Date(campaign.config.startDate).toLocaleDateString()
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <Users className="h-4 w-4 text-gray-500" />
+                      <span>{campaign.metrics?.leadsCount ?? 0} total leads</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-gray-500" />
+                      <span>
+                        {campaign.config?.startDate 
+                          ? new Date(campaign.config.startDate).toLocaleDateString()
                             : campaign.createdAt 
                             ? new Date(campaign.createdAt).toLocaleDateString()
-                            : "N/A"
-                          }
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Campaign Stats */}
-                    {campaign.metrics?.leadsCount && campaign.metrics.leadsCount > 0 && (
-                      <div className="flex items-center justify-between text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded">
-                        <div className="flex items-center gap-1">
-                          <span>Sent:</span>
-                          <span className="font-medium">{campaign.metrics?.sentCount ?? 0}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <span>Replies:</span>
-                          <span className="font-medium">{campaign.metrics?.repliesCount ?? 0}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <span>Open Rate:</span>
-                          <span className="font-medium">{campaign.metrics?.openRate ?? 0}%</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Sequencer - Always show this row */}
-                    <div className="flex items-center gap-2 text-sm">
-                      <Workflow className="h-4 w-4 text-gray-500" />
-                      <span className="text-gray-500">
-                        Custom Sequencer
+                          : "N/A"
+                        }
                       </span>
                     </div>
+                  </div>
 
-                    {/* Progress - Always show this row */}
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span>Progress</span>
-                        <span>{campaign.metrics?.progress ?? 0}%</span>
+                  {/* Campaign Stats */}
+                  {campaign.metrics?.leadsCount && campaign.metrics.leadsCount > 0 && (
+                    <div className="flex items-center justify-between text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded">
+                      <div className="flex items-center gap-1">
+                        <span>Sent:</span>
+                        <span className="font-medium">{campaign.metrics?.sentCount ?? 0}</span>
                       </div>
-                      <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-600 rounded-full transition-all duration-300"
-                          style={{ width: `${campaign.metrics?.progress ?? 0}%` }}
-                        ></div>
+                      <div className="flex items-center gap-1">
+                        <span>Replies:</span>
+                        <span className="font-medium">{campaign.metrics?.repliesCount ?? 0}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span>Open Rate:</span>
+                        <span className="font-medium">{campaign.metrics?.openRate ?? 0}%</span>
                       </div>
                     </div>
+                  )}
 
-                    {/* Additional metrics row */}
-                    <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
-                      <div className="flex items-center gap-1">
-                        <span>Daily Limit:</span>
-                        <span>{campaign.config?.dailyLimit ?? "N/A"}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span>Time Zone:</span>
-                        <span className="uppercase">{campaign.config?.timeZone || "N/A"}</span>
-                      </div>
+                  {/* Sequencer - Always show this row */}
+                  <div className="flex items-center gap-2 text-sm">
+                    <Workflow className="h-4 w-4 text-gray-500" />
+                      <span className="text-gray-500">
+                        Custom Sequencer
+                    </span>
+                  </div>
+
+                  {/* Progress - Always show this row */}
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span>Progress</span>
+                      <span>{campaign.metrics?.progress ?? 0}%</span>
+                    </div>
+                    <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                        style={{ width: `${campaign.metrics?.progress ?? 0}%` }}
+                      ></div>
                     </div>
                   </div>
-                </CardContent>
-                <CardFooter className="pt-4 pb-6">
-                  <div className="flex flex-col gap-3 w-full">
-                    <Button variant="outline" className="w-full" asChild>
-                      <Link href={`/campaigns/${campaign.id}/dashboard`}>View Campaign Dashboard</Link>
+
+                  {/* Additional metrics row */}
+                  <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
+                    <div className="flex items-center gap-1">
+                      <span>Daily Limit:</span>
+                      <span>{campaign.config?.dailyLimit ?? "N/A"}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span>Time Zone:</span>
+                      <span className="uppercase">{campaign.config?.timeZone || "N/A"}</span>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+              <CardFooter className="pt-4 pb-6">
+                <div className="flex flex-col gap-3 w-full">
+                  <Button variant="outline" className="w-full" asChild>
+                    <Link href={`/campaigns/${campaign.id}/dashboard`}>View Campaign Dashboard</Link>
+                  </Button>
+                  {campaign.status === "running" ? (
+                    <Button 
+                      variant="outline" 
+                      className="w-full"
+                      onClick={() => handleStatusChange(campaign.id, CampaignStatus.PAUSED)}
+                      disabled={updateStatusMutation.isPending}
+                    >
+                        {updateStatusMutation.isPending ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                      <Pause className="mr-2 h-4 w-4" />
+                        )}
+                      Pause Campaign
                     </Button>
-                    {campaign.status === "running" ? (
-                      <Button 
-                        variant="outline" 
-                        className="w-full"
-                        onClick={() => handleStatusChange(campaign.id, CampaignStatus.PAUSED)}
-                        disabled={updateStatusMutation.isPending}
-                      >
+                  ) : campaign.status === "paused" ? (
+                    <Button 
+                      variant="outline" 
+                      className="w-full"
+                      onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
+                      disabled={updateStatusMutation.isPending}
+                    >
                         {updateStatusMutation.isPending ? (
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : (
-                          <Pause className="mr-2 h-4 w-4" />
+                      <Play className="mr-2 h-4 w-4" />
                         )}
-                        Pause Campaign
-                      </Button>
-                    ) : campaign.status === "paused" ? (
-                      <Button 
-                        variant="outline" 
-                        className="w-full"
-                        onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-                        disabled={updateStatusMutation.isPending}
-                      >
+                      Resume Campaign
+                    </Button>
+                  ) : (
+                    <Button 
+                      className="w-full"
+                      onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
+                      disabled={updateStatusMutation.isPending}
+                    >
                         {updateStatusMutation.isPending ? (
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : (
-                          <Play className="mr-2 h-4 w-4" />
+                      <Play className="mr-2 h-4 w-4" />
                         )}
-                        Resume Campaign
-                      </Button>
-                    ) : (
-                      <Button 
-                        className="w-full"
-                        onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-                        disabled={updateStatusMutation.isPending}
-                      >
-                        {updateStatusMutation.isPending ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          <Play className="mr-2 h-4 w-4" />
-                        )}
-                        Launch Campaign
-                      </Button>
-                    )}
-                  </div>
-                </CardFooter>
-              </Card>
+                      Launch Campaign
+                    </Button>
+                  )}
+                </div>
+              </CardFooter>
+            </Card>
             )
           })}
         </div>

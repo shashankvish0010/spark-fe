@@ -161,6 +161,18 @@ export const API_ENDPOINTS = {
     LOGIN: '/api/v1/auth/login',
     SIGNUP: '/api/v1/auth/signup',
   },
+  AI: {
+    GENERATE: '/api/v1/ai/generate',
+  },
+  MANYCHAT: {
+    VALIDATE: '/api/v1/manychat/validate',
+    PAGE_INFO: '/api/v1/manychat/page-info',
+    FLOWS: '/api/v1/manychat/flows',
+    WEBHOOK: '/api/v1/manychat/webhook',
+    TYPEFORM: '/api/v1/manychat/typeform',
+    STATUS: '/api/v1/manychat/status',
+    DISCONNECT: '/api/v1/manychat/disconnect',
+  },
   CAMPAIGNS: {
     BASE: '/api/v1/campaigns',
     BY_ID: (id: string) => `/api/v1/campaigns/${id}`,
