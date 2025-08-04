@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { createQueryKeys } from '../../lib/query-client';
 import { 
   uploadCalls, 
@@ -6,7 +6,13 @@ import {
   processCSVData, 
   validateCSVFile,
   UploadCSVWithValidationParams,
-  EmailValidationSummary
+  EmailValidationSummary,
+  DuplicatesFoundResponse,
+  ValidationResponse,
+  DuplicateResolutionRequest,
+  DuplicateLead,
+  JobStatus,
+  QueueUploadResponse
 } from './calls';
 import type { ColumnMapping } from './calls';
 import { toast } from 'sonner';
@@ -17,6 +23,33 @@ export const useUploadCSV = () => {
     mutationFn: uploadCalls.uploadCSV,
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || 'Failed to upload CSV file');
+    },
+  });
+};
+
+// Enhanced CSV upload with duplicate checking (now queue-based)
+export const useUploadCSVWithDuplicates = () => {
+  return useMutation({
+    mutationFn: uploadCalls.uploadCSVWithDuplicates,
+    onSuccess: (data: QueueUploadResponse) => {
+      toast.success('File uploaded successfully. Processing started in background.');
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to upload CSV file');
+    },
+  });
+};
+
+// Resolve duplicates with user selection
+export const useResolveDuplicates = () => {
+  return useMutation({
+    mutationFn: ({ file, resolution }: { file: File; resolution: DuplicateResolutionRequest }) => 
+      uploadCalls.resolveDuplicates(file, resolution),
+    onSuccess: (data: QueueUploadResponse) => {
+      toast.success('Duplicate resolution started. Processing in background...');
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Failed to resolve duplicates');
     },
   });
 };
@@ -63,6 +96,75 @@ export const useUploadCSVWithValidation = () => {
       toast.error(error?.response?.data?.message || 'Failed to upload CSV with validation');
     },
   });
+};
+
+// Enhanced CSV processor with duplicate handling (now queue-based)
+export const useEnhancedCSVProcessor = () => {
+  const uploadCSVWithDuplicates = useUploadCSVWithDuplicates();
+  const resolveDuplicates = useResolveDuplicates();
+
+  const processCSVFileWithDuplicates = async (
+    file: File,
+    onProgress?: (progress: number) => void,
+  ) => {
+    // Validate file first
+    const validation = validateCSVFile(file);
+    if (!validation.isValid) {
+      throw new Error(validation.error);
+    }
+
+    try {
+      onProgress?.(10);
+
+      // Upload CSV with duplicate checking (now returns queue response)
+      const result = await uploadCSVWithDuplicates.mutateAsync(file);
+      onProgress?.(100);
+
+      return result;
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  const handleDuplicateResolution = async (
+    file: File,
+    selectedLeads: DuplicateLead[],
+    excludedLeads: DuplicateLead[],
+    onProgress?: (progress: number) => void,
+  ) => {
+    try {
+      onProgress?.(10);
+
+      const resolution: DuplicateResolutionRequest = {
+        selectedLeads: selectedLeads.map(lead => ({
+          firstname: lead.firstname,
+          lastname: lead.lastname,
+          email: lead.email,
+        })),
+        excludedLeads: excludedLeads.map(lead => ({
+          firstname: lead.firstname,
+          lastname: lead.lastname,
+          email: lead.email,
+        })),
+        duplicateCheck: true,
+      };
+
+      const result = await resolveDuplicates.mutateAsync({ file, resolution });
+      onProgress?.(50);
+
+      // Return the queue response with jobId for polling
+      return result;
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  return {
+    processCSVFileWithDuplicates,
+    handleDuplicateResolution,
+    isProcessing: uploadCSVWithDuplicates.isPending || resolveDuplicates.isPending,
+    error: uploadCSVWithDuplicates.error || resolveDuplicates.error,
+  };
 };
 
 // Enhanced CSV processor with email validation
@@ -229,3 +331,21 @@ export const useFileValidator = () => {
 
 // Export utility functions for use in components
 export { parseCSV, processCSVData, validateCSVFile }; 
+
+export const useJobStatus = (jobId: string | null, enabled: boolean = true) => {
+  return useQuery({
+    queryKey: ['job-status', jobId],
+    queryFn: () => uploadCalls.getJobStatus(jobId!),
+    enabled: enabled && !!jobId,
+    refetchInterval: (query) => {
+      // Stop polling when job is completed or failed
+      const data = query.state.data as JobStatus | undefined;
+      if (data?.status === 'completed' || data?.status === 'failed') {
+        return false;
+      }
+      return 5000;
+    },
+    refetchIntervalInBackground: true,
+    retry: false, // Don't retry failed requests
+  });
+};

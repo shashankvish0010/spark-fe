@@ -10,10 +10,43 @@ import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
-import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save } from "lucide-react"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus } from "@/features/campaigns"
+import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys } from "@/features/campaigns"
+import { useQueryClient } from "@tanstack/react-query"
+
+const DAYS_OF_WEEK = [
+  { value: "monday", label: "Monday" },
+  { value: "tuesday", label: "Tuesday" },
+  { value: "wednesday", label: "Wednesday" },
+  { value: "thursday", label: "Thursday" },
+  { value: "friday", label: "Friday" },
+  { value: "saturday", label: "Saturday" },
+  { value: "sunday", label: "Sunday" },
+]
+
+const SENDING_WINDOWS = {
+  "business-hours": {
+    label: "Business Hours (9 AM - 5 PM)",
+    startTime: "09:00",
+    endTime: "17:00",
+    activeDays: ["monday", "tuesday", "wednesday", "thursday", "friday"]
+  },
+  "extended": {
+    label: "Extended Hours (8 AM - 8 PM)",
+    startTime: "08:00",
+    endTime: "20:00",
+    activeDays: ["monday", "tuesday", "wednesday", "thursday", "friday"]
+  },
+  "custom-hours": {
+    label: "Custom Hours",
+    startTime: "09:00",
+    endTime: "17:00",
+    activeDays: ["monday", "tuesday", "wednesday", "thursday", "friday"]
+  }
+}
 
 export default function ConfigurationPage() {
   const router = useRouter()
@@ -26,11 +59,15 @@ export default function ConfigurationPage() {
     dailyLimit: 50,
     startDate: new Date().toISOString().split('T')[0],
     timeZone: "est",
-    sendingWindow: "business-hours",
+    sendingWindow: "business-hours" as keyof typeof SENDING_WINDOWS,
+    timing: {
+      startTime: "09:00",
+      endTime: "17:00",
+      activeDays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+      isActive: true
+    },
     advancedSettings: {
-      autoStopOnReply: true,
-      channelSpacing: true,
-      personalization: true,
+      aiResponses: true,
       trackEngagement: true,
     }
   })
@@ -40,10 +77,27 @@ export default function ConfigurationPage() {
   // Hooks
   const syncConfigMutation = useSyncCampaignConfig()
   const updateStatusMutation = useUpdateCampaignStatus()
+  const queryClient = useQueryClient()
   
   useEffect(() => {
     setIsMounted(true)
   }, [])
+
+  // Update timing when sending window changes
+  useEffect(() => {
+    const windowConfig = SENDING_WINDOWS[formData.sendingWindow]
+    if (windowConfig) {
+      setFormData(prev => ({
+        ...prev,
+        timing: {
+          startTime: windowConfig.startTime,
+          endTime: windowConfig.endTime,
+          activeDays: windowConfig.activeDays,
+          isActive: true
+        }
+      }))
+    }
+  }, [formData.sendingWindow])
 
   if (!campaignId) {
       return (
@@ -71,10 +125,9 @@ export default function ConfigurationPage() {
           startDate: formData.startDate,
           timeZone: formData.timeZone,
           sendingWindow: formData.sendingWindow,
-          autoStopOnReply: formData.advancedSettings.autoStopOnReply,
-          channelSpacing: formData.advancedSettings.channelSpacing,
-          personalization: formData.advancedSettings.personalization,
+          aiResponses: formData.advancedSettings.aiResponses,
           trackEngagement: formData.advancedSettings.trackEngagement,
+          timing: formData.timing
         }
       })
       
@@ -100,10 +153,9 @@ export default function ConfigurationPage() {
           startDate: formData.startDate,
           timeZone: formData.timeZone,
           sendingWindow: formData.sendingWindow,
-          autoStopOnReply: formData.advancedSettings.autoStopOnReply,
-          channelSpacing: formData.advancedSettings.channelSpacing,
-          personalization: formData.advancedSettings.personalization,
+          aiResponses: formData.advancedSettings.aiResponses,
           trackEngagement: formData.advancedSettings.trackEngagement,
+          timing: formData.timing
         }
       })
       
@@ -112,6 +164,10 @@ export default function ConfigurationPage() {
         id: campaignId,
         status: CampaignStatus.RUNNING
       })
+      
+      // Invalidate campaign queries to refetch updated data with personalizationJobId
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(campaignId) })
+      queryClient.invalidateQueries({ queryKey: campaignKeys.lists() })
       
       toast.success('Campaign launched successfully!')
       router.push('/campaigns')
@@ -123,6 +179,18 @@ export default function ConfigurationPage() {
     }
   }
 
+  const handleDayToggle = (day: string) => {
+    setFormData(prev => ({
+      ...prev,
+      timing: {
+        ...prev.timing,
+        activeDays: prev.timing.activeDays.includes(day)
+          ? prev.timing.activeDays.filter(d => d !== day)
+          : [...prev.timing.activeDays, day]
+      }
+    }))
+  }
+
   if (!isMounted) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -132,7 +200,7 @@ export default function ConfigurationPage() {
   }
 
   return (
-    <div className="w-full mx-auto p-6">
+    <div className="w-full p-6">
       {/* Header */}
       <div className="mb-8">
         <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-4">
@@ -163,7 +231,10 @@ export default function ConfigurationPage() {
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Campaign Settings</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Calendar className="h-5 w-5" />
+              Campaign Settings
+            </CardTitle>
             <CardDescription>
               Configure the basic parameters for your campaign.
             </CardDescription>
@@ -176,8 +247,16 @@ export default function ConfigurationPage() {
                   id="daily-limit"
                   type="number"
                   placeholder="50"
+                  min="1"
+                  max="1000"
                   value={formData.dailyLimit}
-                  onChange={(e) => setFormData(prev => ({ ...prev, dailyLimit: parseInt(e.target.value) || 50 }))}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const numValue = parseInt(value, 10);
+                    if(numValue < 40) toast.error("Daily contact limit must be at least 40")
+                    setFormData(prev => ({ ...prev, dailyLimit: numValue }));
+                  }}
+                  className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
               <div className="space-y-2">
@@ -205,20 +284,96 @@ export default function ConfigurationPage() {
                 </SelectContent>
               </Select>
             </div>
+          </CardContent>
+        </Card>
 
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5" />
+              Sending Schedule
+            </CardTitle>
+            <CardDescription>
+              Configure when your campaign should send messages.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="sending-window">Sending Window</Label>
-              <Select value={formData.sendingWindow} onValueChange={(value) => setFormData(prev => ({ ...prev, sendingWindow: value }))}>
+              <Select value={formData.sendingWindow} onValueChange={(value) => setFormData(prev => ({ ...prev, sendingWindow: value as keyof typeof SENDING_WINDOWS }))}>
                 <SelectTrigger id="sending-window">
                   <SelectValue placeholder="Select time window" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="business-hours">Business Hours (9 AM - 5 PM)</SelectItem>
                   <SelectItem value="extended">Extended Hours (8 AM - 8 PM)</SelectItem>
-                  <SelectItem value="custom">Custom Hours</SelectItem>
+                  <SelectItem value="custom-hours">Custom Hours</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
+            {formData.sendingWindow === "custom-hours" && (
+              <div className="space-y-4 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="start-time">Start Time</Label>
+                    <Input
+                      id="start-time"
+                      type="time"
+                      value={formData.timing.startTime}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        timing: { ...prev.timing, startTime: e.target.value }
+                      }))}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="end-time">End Time</Label>
+                    <Input
+                      id="end-time"
+                      type="time"
+                      value={formData.timing.endTime}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        timing: { ...prev.timing, endTime: e.target.value }
+                      }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <Label>Active Days</Label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {DAYS_OF_WEEK.map((day) => (
+                      <div key={day.value} className="flex items-center space-x-2">
+                        <Checkbox
+                          id={day.value}
+                          checked={formData.timing.activeDays.includes(day.value)}
+                          onCheckedChange={() => handleDayToggle(day.value)}
+                        />
+                        <Label htmlFor={day.value} className="text-sm font-normal">
+                          {day.label}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {formData.sendingWindow !== "custom-hours" && (
+              <div className="p-4 border border-gray-200 rounded-lg bg-gray-50">
+                <div className="text-sm text-gray-600">
+                  <strong>Current Schedule:</strong> {SENDING_WINDOWS[formData.sendingWindow].label}
+                  <br />
+                  <strong>Time:</strong> {formData.timing.startTime} - {formData.timing.endTime}
+                  <br />
+                  <strong>Days:</strong> {formData.timing.activeDays.map(day => 
+                    DAYS_OF_WEEK.find(d => d.value === day)?.label
+                  ).join(', ')}
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -232,35 +387,13 @@ export default function ConfigurationPage() {
           <CardContent className="space-y-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label htmlFor="auto-stop">Auto-stop on reply</Label>
+                <Label htmlFor="ai-responses">Enable AI responses</Label>
                 <Switch
-                  id="auto-stop"
-                  checked={formData.advancedSettings.autoStopOnReply}
+                  id="ai-responses"
+                  checked={formData.advancedSettings.aiResponses}
                   onCheckedChange={(checked) => setFormData(prev => ({
                     ...prev,
                     advancedSettings: { ...prev.advancedSettings, autoStopOnReply: checked }
-                  }))}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="channel-spacing">Space out channels (recommended)</Label>
-                <Switch
-                  id="channel-spacing"
-                  checked={formData.advancedSettings.channelSpacing}
-                  onCheckedChange={(checked) => setFormData(prev => ({
-                    ...prev,
-                    advancedSettings: { ...prev.advancedSettings, channelSpacing: checked }
-                  }))}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="personalization">Enable AI personalization</Label>
-                <Switch
-                  id="personalization"
-                  checked={formData.advancedSettings.personalization}
-                  onCheckedChange={(checked) => setFormData(prev => ({
-                    ...prev,
-                    advancedSettings: { ...prev.advancedSettings, personalization: checked }
                   }))}
                 />
               </div>
@@ -271,7 +404,7 @@ export default function ConfigurationPage() {
                   checked={formData.advancedSettings.trackEngagement}
                   onCheckedChange={(checked) => setFormData(prev => ({
                     ...prev,
-                    advancedSettings: { ...prev.advancedSettings, trackEngagement: checked }
+                    advancedSettings: { ...prev.advancedSettings, personalization: checked }
                   }))}
                 />
               </div>

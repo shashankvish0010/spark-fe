@@ -41,6 +41,11 @@ import {
   X,
 } from "lucide-react"
 import Link from "next/link"
+import { DuplicateLeadsSelector } from "@/components/DuplicateLeadsSelector"
+import { ValidationSummary } from "@/components/ValidationSummary"
+import { useEnhancedCSVProcessor, parseCSV, validateCSVFile, useJobStatus } from "@/src/features/uploads/hooks"
+import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, QueueUploadResponse } from "@/src/features/uploads/calls"
+import { toast } from "sonner"
 
 // Mock campaign data
 const campaignData = {
@@ -120,14 +125,59 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
   })
   const [isProcessing, setIsProcessing] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
-  const [uploadResults, setUploadResults] = useState<{
-    total: number
-    valid: number
-    invalid: number
-    issues: string[]
-    uploadedFileUrl?: string
-    processedFileUrl?: string
-  } | null>(null)
+  
+  // New state for enhanced flow
+  const [duplicatesData, setDuplicatesData] = useState<DuplicateLead[]>([])
+  const [validationResult, setValidationResult] = useState<ValidationResponse | null>(null)
+  const [uploadResult, setUploadResult] = useState<DuplicatesFoundResponse | ValidationResponse | null>(null)
+
+  // New state for queue-based system
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [currentPhase, setCurrentPhase] = useState<string>('')
+
+  // Enhanced CSV processor hook
+  const { processCSVFileWithDuplicates, handleDuplicateResolution, isProcessing: isEnhancedProcessing } = useEnhancedCSVProcessor()
+  
+  // Job status polling
+  const { data: jobStatus, isLoading: isJobLoading } = useJobStatus(jobId, true)
+  
+  // Handle job status updates
+  React.useEffect(() => {
+    if (jobStatus) {
+      setUploadProgress(jobStatus.progress)
+      setCurrentPhase(jobStatus.currentPhase)
+      
+      if (jobStatus.status === 'completed' && jobStatus.result) {
+        const result = jobStatus.result
+        
+        // Check if we have duplicates that need user selection
+        // Only show duplicate selection if we haven't already processed duplicates
+        if (result.duplicates && result.duplicates.hasDuplicates && result.duplicates.duplicates.length > 0 && uploadStep !== 4) {
+          setDuplicatesData(result.duplicates.duplicates)
+          setUploadStep(4) // Show duplicate selection
+        } else {
+          // No duplicates or duplicates already handled, show validation summary
+          const validationResponse: ValidationResponse = {
+            message: 'Processing completed successfully',
+            data: result
+          }
+          setValidationResult(validationResponse)
+          setUploadStep(5) // Show validation summary
+        }
+        
+        // Reset job tracking and processing state
+        setJobId(null)
+        setCurrentPhase('')
+        setIsProcessing(false) // Reset processing state when job completes
+      } else if (jobStatus.status === 'failed') {
+        toast.error(jobStatus.error || 'Job processing failed')
+        setJobId(null)
+        setCurrentPhase('')
+        setIsProcessing(false)
+        setUploadStep(6) // Show error step
+      }
+    }
+  }, [jobStatus, uploadStep])
 
   // CSV parsing function
   const parseCSV = (text: string): string[][] => {
@@ -185,9 +235,9 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
     }))
   }
 
-  // Process leads
+  // Enhanced process leads with duplicate handling
   const handleProcessLeads = async () => {
-    if (!uploadedFile || !csvData.length || !columnMapping.name || !columnMapping.email) {
+    if (!uploadedFile) {
       return;
     }
 
@@ -195,125 +245,72 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
     setIsProcessing(true);
 
     try {
-      // First, upload the CSV file using the existing upload endpoint
-      const formData = new FormData();
-      formData.append('file', uploadedFile);
+      // Use the enhanced CSV processor
+      const result = await processCSVFileWithDuplicates(
+        uploadedFile,
+        (progress) => setUploadProgress(progress)
+      );
 
-      const uploadResponse = await fetch('/api/upload/csv', {
-        method: 'POST',
-        body: formData,
-      });
+      setUploadResult(result as unknown as DuplicatesFoundResponse | ValidationResponse);
 
-      if (!uploadResponse.ok) {
-        throw new Error('Failed to upload CSV file');
+      // Check if we have duplicates
+      if ((result.data as unknown as DuplicatesFoundResponse).data.duplicates?.hasDuplicates) {
+        setDuplicatesData((result.data as unknown as DuplicatesFoundResponse).data.duplicates.duplicates);
+        setUploadStep(4); // Show duplicate selection
+      } else {
+        // No duplicates, show validation summary
+        setValidationResult(result as unknown as ValidationResponse);
+        setUploadStep(5); // Show validation summary
       }
-
-      const uploadResult = await uploadResponse.json();
-      
-      // Process the CSV data locally (simulate backend processing)
-      const validLeads: any[] = [];
-      const issues: string[] = [];
-      let validCount = 0;
-      let invalidCount = 0;
-
-      // Simulate processing with progress updates
-      for (let i = 1; i < csvData.length; i++) { // Skip header row
-        const row = csvData[i];
-        setUploadProgress((i / (csvData.length - 1)) * 100);
-        
-        // Extract data based on mapping
-        const name = columnMapping.name === "skip" ? "" : row[parseInt(columnMapping.name)]?.trim();
-        const email = columnMapping.email === "skip" ? "" : row[parseInt(columnMapping.email)]?.trim();
-        const phone = columnMapping.phone === "skip" ? "" : row[parseInt(columnMapping.phone || '-1')]?.trim();
-        const company = columnMapping.company === "skip" ? "" : row[parseInt(columnMapping.company || '-1')]?.trim();
-        const title = columnMapping.title === "skip" ? "" : row[parseInt(columnMapping.title || '-1')]?.trim();
-
-        // Validate required fields
-        const rowIssues: string[] = [];
-        if (!name) rowIssues.push(`Row ${i + 1}: Missing name`);
-        if (!email) rowIssues.push(`Row ${i + 1}: Missing email`);
-        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          rowIssues.push(`Row ${i + 1}: Invalid email format`);
-        }
-
-        if (rowIssues.length > 0) {
-          issues.push(...rowIssues);
-          invalidCount++;
-        } else {
-          validLeads.push({
-            name,
-            email,
-            phone: phone || '',
-            company: company || '',
-            title: title || '',
-            campaignId: resolvedParams.id,
-            status: 'new',
-            source: 'csv_upload',
-            uploadedAt: new Date().toISOString(),
-          });
-          validCount++;
-        }
-
-        // Add small delay to show progress
-        await new Promise(resolve => setTimeout(resolve, 50));
-      }
-
-      // Simulate saving processed data
-      const processedCsvData = [
-        ['Name', 'Email', 'Phone', 'Company', 'Title', 'Campaign ID', 'Status', 'Source', 'Uploaded At'],
-        ...validLeads.map(lead => [
-          lead.name,
-          lead.email,
-          lead.phone,
-          lead.company,
-          lead.title,
-          lead.campaignId,
-          lead.status,
-          lead.source,
-          lead.uploadedAt
-        ])
-      ];
-
-      // Upload processed data using the existing processed endpoint
-      const processedResponse = await fetch('/api/upload/csv/processed', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          csvData: processedCsvData,
-          originalFileName: uploadedFile.name,
-        }),
-      });
-
-      if (!processedResponse.ok) {
-        throw new Error('Failed to save processed data');
-      }
-
-      const processedResult = await processedResponse.json();
-
-      setUploadResults({
-        total: csvData.length - 1, // Exclude header
-        valid: validCount,
-        invalid: invalidCount,
-        issues,
-        uploadedFileUrl: uploadResult.data.fileUrl,
-        processedFileUrl: processedResult.data.fileUrl,
-      });
-
-      setUploadStep(4);
     } catch (error) {
       console.error('Error processing leads:', error);
-      setUploadResults({
-        total: csvData.length - 1,
-        valid: 0,
-        invalid: csvData.length - 1,
-        issues: ['Failed to process leads. Please try again.'],
-      });
-      setUploadStep(4);
+      setUploadStep(6); // Show error
     } finally {
       setIsProcessing(false);
       setUploadProgress(100);
+    }
+  };
+
+  // Handle duplicate resolution
+  const handleDuplicateResolutionConfirm = async (selectedLeads: DuplicateLead[], excludedLeads: DuplicateLead[]) => {
+    if (!uploadedFile) return;
+
+    setIsProcessing(true);
+    setUploadProgress(0);
+
+    try {
+      const result = await handleDuplicateResolution(
+        uploadedFile,
+        selectedLeads,
+        excludedLeads,
+        (progress) => setUploadProgress(progress)
+      );
+
+      // Set the jobId for polling
+      setJobId(result.data.jobId);
+      setCurrentPhase('Processing duplicate resolution...');
+      setUploadStep(3); // Show processing step
+      
+      toast.success(`Duplicate resolution started. Processing ${selectedLeads.length} selected leads...`);
+    } catch (error) {
+      console.error('Error resolving duplicates:', error);
+      toast.error('Failed to process duplicate selections');
+      setUploadStep(6); // Show error
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Handle file download
+  const handleDownload = (type: 'original' | 'processed') => {
+    if (!uploadResult) return;
+
+    const fileUrl = type === 'original' 
+      ? uploadResult.data.original.fileUrl 
+      : 'processed' in uploadResult.data && uploadResult.data.processed?.fileUrl;
+
+    if (fileUrl) {
+      window.open(fileUrl, '_blank');
     }
   };
 
@@ -331,8 +328,12 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
       linkedin: "",
     })
     setUploadProgress(0)
-    setUploadResults(null)
+    setUploadResult(null)
+    setDuplicatesData([])
+    setValidationResult(null)
     setIsProcessing(false)
+    setJobId(null)
+    setCurrentPhase('')
   }
 
   const getChannelIcon = (channel: string) => {
@@ -430,6 +431,34 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
               {/* Step 2: Column Mapping */}
               {uploadStep === 2 && csvData.length > 0 && (
                 <div className="space-y-4">
+                  {/* File Info and Change File Button */}
+                  <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border">
+                    <div className="flex items-center space-x-3">
+                      <div className="p-2 bg-blue-100 rounded-lg">
+                        <Upload className="h-5 w-5 text-blue-600" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-sm">{uploadedFile?.name}</p>
+                        <p className="text-xs text-gray-500">
+                          {uploadedFile?.size ? `${(uploadedFile.size / 1024).toFixed(1)} KB` : 'Unknown size'} • {csvData.length - 1} rows
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setUploadedFile(null)
+                        setCsvData([])
+                        setColumnMapping({})
+                        setUploadStep(1)
+                      }}
+                    >
+                      <Upload className="mr-2 h-4 w-4" />
+                      Upload Different File
+                    </Button>
+                  </div>
+
                   <div className="flex items-center space-x-2 mb-4">
                     <CheckCircle className="h-5 w-5 text-green-600" />
                     <span className="font-medium">File uploaded successfully!</span>
@@ -518,73 +547,30 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
                 </div>
               )}
 
-              {/* Step 4: Results */}
-              {uploadStep === 4 && uploadResults && (
-                <div className="space-y-4">
-                  <div className="text-center">
-                    <CheckCircle className="h-12 w-12 text-green-500 mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold mb-2">Upload Complete!</h3>
-                    <p className="text-gray-600">Your leads have been processed and uploaded successfully.</p>
-                  </div>
+              {/* Step 4: Duplicate Selection */}
+              {uploadStep === 4 && duplicatesData.length > 0 && (
+                <DuplicateLeadsSelector
+                  duplicates={duplicatesData}
+                  onConfirm={handleDuplicateResolutionConfirm}
+                  onCancel={() => setUploadStep(3)}
+                  isLoading={isProcessing}
+                />
+              )}
 
-                  <div className="grid grid-cols-3 gap-4 text-center">
-                    <div className="p-4 bg-blue-50 rounded-lg">
-                      <div className="text-2xl font-bold text-blue-600">{uploadResults.total}</div>
-                      <div className="text-sm text-gray-600">Total Rows</div>
-                    </div>
-                    <div className="p-4 bg-green-50 rounded-lg">
-                      <div className="text-2xl font-bold text-green-600">{uploadResults.valid}</div>
-                      <div className="text-sm text-gray-600">Valid Leads</div>
-                    </div>
-                    <div className="p-4 bg-red-50 rounded-lg">
-                      <div className="text-2xl font-bold text-red-600">{uploadResults.invalid}</div>
-                      <div className="text-sm text-gray-600">Invalid Rows</div>
-                    </div>
-                  </div>
+              {/* Step 5: Validation Summary */}
+              {uploadStep === 5 && validationResult && (
+                <ValidationSummary 
+                  validationResult={validationResult} 
+                  onDownload={handleDownload}
+                />
+              )}
 
-                  {uploadResults.issues.length > 0 && (
-                    <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                      <h4 className="font-medium text-yellow-800 mb-2">Issues Found:</h4>
-                      <ul className="text-sm text-yellow-700 space-y-1">
-                        {uploadResults.issues.slice(0, 5).map((issue, index) => (
-                          <li key={index}>• {issue}</li>
-                        ))}
-                        {uploadResults.issues.length > 5 && (
-                          <li>• ... and {uploadResults.issues.length - 5} more issues</li>
-                        )}
-                      </ul>
-                    </div>
-                  )}
-
-                  {(uploadResults.uploadedFileUrl || uploadResults.processedFileUrl) && (
-                    <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
-                      <h4 className="font-medium text-gray-800 mb-2">Download Files:</h4>
-                      <div className="space-y-2">
-                        {uploadResults.uploadedFileUrl && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm text-gray-600">Original CSV File</span>
-                            <Button variant="outline" size="sm" asChild>
-                              <a href={uploadResults.uploadedFileUrl} target="_blank" rel="noopener noreferrer">
-                                <Download className="h-4 w-4 mr-1" />
-                                Download
-                              </a>
-                            </Button>
-                          </div>
-                        )}
-                        {uploadResults.processedFileUrl && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm text-gray-600">Processed Leads CSV</span>
-                            <Button variant="outline" size="sm" asChild>
-                              <a href={uploadResults.processedFileUrl} target="_blank" rel="noopener noreferrer">
-                                <Download className="h-4 w-4 mr-1" />
-                                Download
-                              </a>
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
+              {/* Step 6: Error */}
+              {uploadStep === 6 && (
+                <div className="text-center py-8">
+                  <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold mb-2">Upload Failed</h3>
+                  <p className="text-gray-600">There was an error processing your file. Please try again.</p>
                 </div>
               )}
 
@@ -607,9 +593,20 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
                     </Button>
                   </>
                 )}
-                {uploadStep === 4 && (
+                {uploadStep === 3 && (
+                  <div className="w-full text-center">
+                    <div className="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full mx-auto mb-2"></div>
+                    <p className="text-sm text-gray-500">Processing...</p>
+                  </div>
+                )}
+                {uploadStep === 5 && (
                   <Button onClick={() => setIsUploadDialogOpen(false)}>
                     Done
+                  </Button>
+                )}
+                {uploadStep === 6 && (
+                  <Button onClick={() => setIsUploadDialogOpen(false)}>
+                    Close
                   </Button>
                 )}
               </DialogFooter>

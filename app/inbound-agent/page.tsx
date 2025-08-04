@@ -1547,6 +1547,9 @@ Response Variables:
           {/* ManyChat Connection Popover */}
           <Dialog open={showConnectPopover} onOpenChange={setShowConnectPopover}>
             <DialogContent className="w-[500px] p-0 border-0 shadow-2xl bg-white/95 backdrop-blur-sm max-w-[90vw]">
+              <DialogHeader className="sr-only">
+                <DialogTitle>Connect ManyChat</DialogTitle>
+              </DialogHeader>
               <div className="relative overflow-hidden">
                 {/* Background Pattern */}
                 <div className="absolute inset-0 bg-gradient-to-br from-yellow-50 via-white to-orange-50 opacity-50" />

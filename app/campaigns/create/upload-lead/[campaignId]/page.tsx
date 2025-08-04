@@ -8,18 +8,30 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ArrowLeft, ArrowRight, Loader2, Upload, CheckCircle, AlertTriangle, Workflow, Plus } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { ArrowLeft, ArrowRight, Loader2, Upload, CheckCircle, AlertTriangle, Workflow, Plus, Star, Info } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useDropzone } from "react-dropzone"
-import { useUpdateCampaignLeadList } from "@/features/campaigns"
-import { useCSVProcessor } from "@/features/uploads"
+import { useUpdateCampaignLeadList, useCampaign, useCampaignSequences, useUpdateCampaign } from "@/features/campaigns"
+import { useEnhancedCSVProcessor, useJobStatus } from "@/features/uploads"
+import { useCsvRequirementsStore } from "@/src/stores/csv-requirements-store"
+import { useClusteringStore } from "@/src/stores/clustering-store"
+import { DuplicateLeadsSelector } from "@/components/DuplicateLeadsSelector"
+import { ValidationSummary } from "@/components/ValidationSummary"
+import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, uploadCalls } from "@/src/features/uploads/calls"
 
-// Mock sequencer options - replace with actual API call
-const sequencerOptions = [
-  { id: "1", name: "Enterprise Outreach", description: "Multi-touch sequence for enterprise prospects" },
-  { id: "2", name: "SMB Follow-up", description: "Quick follow-up sequence for small businesses" },
-  { id: "3", name: "Cold Outreach", description: "Initial contact sequence for cold prospects" },
+// Remove hardcoded sequencer options - will use API data instead
+
+// Default CSV fields for non-clustering campaigns
+const defaultCsvFields = [
+  { name: 'first_name', label: 'First Name', type: 'text', required: true },
+  { name: 'last_name', label: 'Last Name', type: 'text', required: true },
+  { name: 'email', label: 'Email', type: 'email', required: true },
+  { name: 'company_name', label: 'Company Name', type: 'text', required: false },
+  { name: 'job_title', label: 'Job Title', type: 'text', required: false },
+  { name: 'phone', label: 'Phone', type: 'phone', required: false },
+  { name: 'linkedin_url', label: 'LinkedIn URL', type: 'text', required: false },
 ]
 
 export default function UploadLeadPage() {
@@ -29,6 +41,26 @@ export default function UploadLeadPage() {
   const [isMounted, setIsMounted] = useState(false)
   
   const campaignId = params.campaignId as string
+  
+  // Get campaign data to check clustering setting
+  const { data: campaign } = useCampaign(campaignId)
+  
+  // Clustering Store
+  const { isClusteringEnabled } = useClusteringStore()
+  
+  // CSV Requirements Store
+  const {
+    hasRequirements,
+    getRequiredFields,
+    getRecommendedFields,
+    getCsvFieldsSummary,
+    getReasoning
+  } = useCsvRequirementsStore()
+  
+  const requiredFields = hasRequirements() ? getRequiredFields() : defaultCsvFields.filter(f => f.required)
+  const recommendedFields = hasRequirements() ? getRecommendedFields() : defaultCsvFields.filter(f => !f.required)
+  const csvFieldsSummary = getCsvFieldsSummary()
+  const reasoning = getReasoning()
   
   // Upload state
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
@@ -40,17 +72,106 @@ export default function UploadLeadPage() {
   const [uploadResults, setUploadResults] = useState<any>(null)
   const [csvDataSaved, setCsvDataSaved] = useState(false)
   
+  // New state for enhanced flow
+  const [duplicatesData, setDuplicatesData] = useState<DuplicateLead[]>([])
+  const [validationResult, setValidationResult] = useState<ValidationResponse | null>(null)
+  const [uploadResult, setUploadResult] = useState<DuplicatesFoundResponse | ValidationResponse | null>(null)
+
+  
+  // New state for queue-based system
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [currentPhase, setCurrentPhase] = useState<string>('')
+
   // Sequencer state
   const [selectedSequencer, setSelectedSequencer] = useState<any>(null)
   const [isSavingData, setIsSavingData] = useState(false)
   
   // Hooks
   const updateLeadListMutation = useUpdateCampaignLeadList()
-  const { processCSVFile, isProcessing: isCSVProcessing } = useCSVProcessor()
+  
+  // Enhanced CSV processor (now queue-based)
+  const { processCSVFileWithDuplicates, isProcessing: isEnhancedProcessing } = useEnhancedCSVProcessor()
+  
+  // Job status polling
+  const { data: jobStatus, isLoading: isJobLoading } = useJobStatus(jobId, true)
+  
+  // Get campaign sequences from API
+  const { data: sequences, isLoading: isLoadingSequences, error: sequencesError } = useCampaignSequences()
+  
+  // Add updateCampaign mutation for saving selected sequencer
+  const updateCampaignMutation = useUpdateCampaign()
   
   useEffect(() => {
     setIsMounted(true)
   }, [])
+
+  // Handle job status updates
+  useEffect(() => {
+    if (jobStatus) {
+      setUploadProgress(jobStatus.progress)
+      setCurrentPhase(jobStatus.currentPhase)
+      
+      if (jobStatus.status === 'completed' && jobStatus.result) {
+        const result = jobStatus.result
+        
+        // Check if we have duplicates that need user selection
+        // Only show duplicate selection if we haven't already processed duplicates
+        if (result.duplicates && result.duplicates.hasDuplicates && result.duplicates.duplicates.length > 0 && uploadStep !== 4) {
+          setDuplicatesData(result.duplicates.duplicates)
+          setUploadStep(4) // Show duplicate selection
+        } else {
+          // No duplicates or duplicates already handled, show validation summary
+          const validationResponse: ValidationResponse = {
+            message: 'Processing completed successfully',
+            data: result
+          }
+          setValidationResult(validationResponse)
+          
+          // Create results for backward compatibility
+          const validationData = result.validation
+          const mockResults = {
+            total: validationData?.total || 0,
+            valid: validationData?.valid || 0,
+            invalid: validationData?.invalid || 0,
+            issues: [],
+          }
+          setUploadResults(mockResults)
+          setUploadStep(5) // Show validation summary
+          
+          // Save the processed data to the campaign
+          if (validationData?.valid > 0) {
+            updateLeadListMutation.mutateAsync({
+              id: campaignId,
+              data: {
+                processedFileUrl: result.processed?.fileUrl,
+                originalFileUrl: result.original?.fileUrl,
+                totalLeads: validationData?.total || 0,
+                validLeads: validationData?.valid || 0,
+                invalidLeads: validationData?.invalid || 0,
+              }
+            }).then(() => {
+              setCsvDataSaved(true)
+              toast.success('Lead data saved to campaign successfully!')
+            }).catch((error) => {
+              console.error('Failed to save lead data to campaign:', error)
+              toast.error('Failed to save lead data to campaign')
+            })
+          }
+        }
+        
+        // Reset job tracking and processing state
+        setJobId(null)
+        setCurrentPhase('')
+        setIsProcessing(false) // Reset processing state when job completes
+      } else if (jobStatus.status === 'failed') {
+        toast.error(jobStatus.error || 'Job processing failed')
+        setJobId(null)
+        setCurrentPhase('')
+        setIsProcessing(false)
+        setUploadStep(6) // Show error step
+      }
+    }
+  }, [jobStatus, campaignId, updateLeadListMutation, uploadStep])
 
   if (!campaignId) {
       return (
@@ -61,6 +182,29 @@ export default function UploadLeadPage() {
           <Link href="/campaigns/create" className="mt-4 inline-block">
             <Button>Start Over</Button>
           </Link>
+        </div>
+      </div>
+    )
+  }
+
+  // Check if CSV requirements are available (only required for clustering enabled campaigns)
+  if (!hasRequirements() && isClusteringEnabled()) {
+    return (
+      <div className="w-full max-w-7xl mx-auto p-6">
+        <div className="text-center space-y-4">
+          <AlertTriangle className="h-16 w-16 text-orange-500 mx-auto" />
+          <h1 className="text-xl font-semibold text-gray-900">CSV Requirements Not Found</h1>
+          <p className="text-gray-600 max-w-md mx-auto">
+            Please complete the ICP form first to get personalized CSV field recommendations for your campaign.
+          </p>
+          <div className="flex justify-center gap-4">
+            <Link href={`/campaigns/create/icp?campaignId=${campaignId}&step=3`}>
+              <Button>Go to ICP Form</Button>
+            </Link>
+            <Link href="/campaigns">
+              <Button variant="outline">Back to Campaigns</Button>
+            </Link>
+          </div>
         </div>
       </div>
     )
@@ -82,10 +226,35 @@ export default function UploadLeadPage() {
         const parsed = parseCSV(text)
         setCsvData(parsed)
         setUploadStep(2)
+        
+        // Auto-map columns based on CSV requirements
+        if (parsed.length > 0) {
+          const headers = parsed[0]
+          const autoMapping: Record<string, string> = {}
+          
+          headers.forEach((header, index) => {
+            if (!header || header.trim() === '') return
+            
+            // Try to find matching field
+            const allFields = [...requiredFields, ...recommendedFields]
+            const matchingField = allFields.find(field => 
+              field.name.toLowerCase() === header.toLowerCase() ||
+              field.label.toLowerCase() === header.toLowerCase() ||
+              header.toLowerCase().includes(field.name.toLowerCase()) ||
+              header.toLowerCase().includes(field.label.toLowerCase())
+            )
+            
+            if (matchingField) {
+              autoMapping[header] = matchingField.name
+            }
+          })
+          
+          setColumnMapping(autoMapping)
+        }
       }
       reader.readAsText(file)
     }
-  }, [])
+  }, [requiredFields, recommendedFields])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -104,71 +273,97 @@ export default function UploadLeadPage() {
     })
   }
 
+  // Validate required field mappings
+  const validateRequiredFields = () => {
+    const mappedRequiredFields = requiredFields.filter(field => 
+      Object.values(columnMapping).includes(field.name)
+    )
+    
+    const missingRequiredFields = requiredFields.filter(field => 
+      !Object.values(columnMapping).includes(field.name)
+    )
+    
+    return {
+      isValid: missingRequiredFields.length === 0,
+      missingRequiredFields,
+      mappedRequiredFields
+    }
+  }
+
   const handleProcessLeads = async () => {
-    if (!uploadedFile || !csvData.length) return
+    if (!uploadedFile) return
 
     setIsProcessing(true)
     setUploadProgress(0)
 
     try {
       // Validate required field mappings
-      const hasNameMapping = Object.values(columnMapping).includes('name')
-      const hasEmailMapping = Object.values(columnMapping).includes('email')
+      const validation = validateRequiredFields()
       
-      if (!hasNameMapping || !hasEmailMapping) {
-        throw new Error('Please map both Name and Email fields before processing.')
+      if (!validation?.isValid) {
+        const missingFields = validation?.missingRequiredFields.map(f => f.label).join(', ')
+        throw new Error(`Please map all required fields: ${missingFields}`)
       }
 
-      // Use the CSV processor hook for proper backend integration
-      const result = await processCSVFile(
+      // Use the enhanced CSV processor (now queue-based)
+      const result = await processCSVFileWithDuplicates(
         uploadedFile,
-        columnMapping,
-        (progress) => setUploadProgress(progress),
-        true, // enableEmailValidation
-        false, // enablePhoneValidation
-        undefined, // defaultCountry
-        campaignId // campaignId for backend integration
+        (progress) => setUploadProgress(progress)
       )
 
-      const mockResults = {
-        total: result.summary.totalRows,
-        valid: result.summary.validLeads,
-        invalid: result.summary.invalidLeads,
-        issues: result.summary.issues,
-      }
-
-      setUploadResults(mockResults)
-      setUploadStep(4)
-      
-      // Save the processed data to the campaign
-      if (result.summary.validLeads > 0) {
-        try {
-          await updateLeadListMutation.mutateAsync({
-            id: campaignId,
-            data: {
-              processedFileUrl: result.processed?.data?.fileUrl,
-              originalFileUrl: result.original?.data?.fileUrl,
-              totalLeads: result.summary.totalRows,
-              validLeads: result.summary.validLeads,
-              invalidLeads: result.summary.invalidLeads,
-            }
-          })
-          setCsvDataSaved(true)
-          toast.success('Lead data saved to campaign successfully!')
-        } catch (error) {
-          console.error('Failed to save lead data to campaign:', error)
-          toast.error('Failed to save lead data to campaign')
-        }
-      }
-      
-      toast.success('Leads processed successfully!')
+      setJobId(result.data.jobId)
+      setUploadStep(3) // Show processing step
     } catch (error) {
       console.error('❌ Error processing leads:', error)
       toast.error(error instanceof Error ? error.message : 'Failed to process leads')
-    } finally {
       setIsProcessing(false)
     }
   }
+
+  // Handle duplicate resolution
+  const handleDuplicateResolutionConfirm = async (selectedLeads: DuplicateLead[], excludedLeads: DuplicateLead[]) => {
+    if (!uploadedFile) {
+      toast.error('Original file not found');
+      return;
+    }
+
+    setIsProcessing(true);
+    setUploadProgress(0);
+    
+    try {
+      // Use the existing resolveDuplicates API with the same endpoint
+      const resolution = {
+        selectedLeads: selectedLeads.map(lead => ({
+          firstname: lead.firstname,
+          lastname: lead.lastname,
+          email: lead.email,
+        })),
+        excludedLeads: excludedLeads.map(lead => ({
+          firstname: lead.firstname,
+          lastname: lead.lastname,
+          email: lead.email,
+        })),
+        duplicateCheck: true,
+      };
+
+      const result = await uploadCalls.resolveDuplicates(uploadedFile, resolution);
+      
+      // Set the jobId for polling
+      setJobId(result.data.jobId);
+      setCurrentPhase('Processing duplicate resolution...');
+      setUploadStep(3); // Show processing step
+      
+      toast.success(`Duplicate resolution started. Processing ${selectedLeads.length} selected leads...`);
+    } catch (error) {
+      console.error('Error resolving duplicates:', error);
+      toast.error('Failed to process duplicate selections');
+      setUploadStep(6); // Show error
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+
 
   const resetUploadDialog = () => {
     setUploadedFile(null)
@@ -179,6 +374,11 @@ export default function UploadLeadPage() {
     setUploadProgress(0)
     setUploadResults(null)
     setCsvDataSaved(false)
+    setDuplicatesData([])
+    setValidationResult(null)
+    setUploadResult(null)
+    setJobId(null)
+    setCurrentPhase('')
   }
 
   const handleNextStep = async () => {
@@ -215,6 +415,26 @@ export default function UploadLeadPage() {
       }
     }
 
+    // If a sequencer is selected, save it to the campaign
+    if (selectedSequencer) {
+      setIsSavingData(true)
+      try {
+        await updateCampaignMutation.mutateAsync({
+          id: campaignId,
+          data: {
+            sequenceId: selectedSequencer.id,
+          }
+        })
+        toast.success('Sequencer saved to campaign!')
+      } catch (error) {
+        console.error('Failed to save sequencer to campaign:', error)
+        toast.error('Failed to save sequencer to campaign')
+        return
+      } finally {
+        setIsSavingData(false)
+      }
+    }
+
     router.push(`/campaigns/create/configuration/${campaignId}`)
   }
 
@@ -235,16 +455,16 @@ export default function UploadLeadPage() {
           Back to Campaigns
         </Link>
         <h1 className="text-2xl font-bold">Upload Lead List & Select Sequencer</h1>
-        <p className="text-gray-600 mt-2">Step 3 of 4: Upload your leads and choose your outreach sequence</p>
+        <p className="text-gray-600 mt-2">Step 4 of 5: Upload your leads and choose your outreach sequence</p>
       </div>
 
       {/* Progress */}
       <div className="mb-8">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 3 of 4</span>
-          <span>75%</span>
+          <span>Step 4 of 5</span>
+          <span>80%</span>
         </div>
-        <Progress value={75} className="h-2" />
+        <Progress value={80} className="h-2" />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
@@ -253,6 +473,62 @@ export default function UploadLeadPage() {
           <span>Config</span>
         </div>
       </div>
+
+      {/* CSV Requirements Summary */}
+      {(hasRequirements() || !isClusteringEnabled) && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Info className="h-5 w-5 text-blue-600" />
+              {hasRequirements() ? 'CSV Requirements Summary' : 'Standard CSV Fields'}
+            </CardTitle>
+            <CardDescription>
+              {hasRequirements() 
+                ? 'Based on your ICP analysis, here are the recommended fields for your CSV file.'
+                : 'Standard fields for lead upload. You can include additional fields as needed.'
+              }
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <Star className="h-4 w-4 text-red-600" />
+                  <span className="font-medium text-red-800">Required Fields</span>
+                </div>
+                <div className="text-2xl font-bold text-red-600">{requiredFields.length}</div>
+                <div className="text-sm text-red-700">Must be included</div>
+              </div>
+              
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <Info className="h-4 w-4 text-blue-600" />
+                  <span className="font-medium text-blue-800">Recommended Fields</span>
+                </div>
+                <div className="text-2xl font-bold text-blue-600">{recommendedFields.length}</div>
+                <div className="text-sm text-blue-700">Optional but helpful</div>
+              </div>
+              
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <CheckCircle className="h-4 w-4 text-gray-600" />
+                  <span className="font-medium text-gray-800">Total Fields</span>
+                </div>
+                <div className="text-2xl font-bold text-gray-600">{csvFieldsSummary?.totalFields || requiredFields.length + recommendedFields.length}</div>
+                <div className="text-sm text-gray-700">Available for mapping</div>
+              </div>
+            </div>
+            
+            {reasoning && hasRequirements() && (
+              <div className="mt-4 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                <p className="text-sm text-gray-700">
+                  <strong>AI Reasoning:</strong> {reasoning}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Content */}
       <div className="space-y-6">
@@ -307,100 +583,114 @@ export default function UploadLeadPage() {
 
               {uploadStep === 2 && csvData.length > 0 && (
                 <div className="space-y-6 max-w-full">
+                  {/* File Info and Change File Button */}
+                  <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border">
+                    <div className="flex items-center space-x-3">
+                      <div className="p-2 bg-blue-100 rounded-lg">
+                        <Upload className="h-5 w-5 text-blue-600" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-sm">{uploadedFile?.name}</p>
+                        <p className="text-xs text-gray-500">
+                          {uploadedFile?.size ? `${(uploadedFile.size / 1024).toFixed(1)} KB` : 'Unknown size'} • {csvData.length - 1} rows
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setUploadedFile(null)
+                        setCsvData([])
+                        setColumnMapping({})
+                        setUploadStep(1)
+                      }}
+                    >
+                      <Upload className="mr-2 h-4 w-4" />
+                      Upload Different File
+                    </Button>
+                  </div>
+
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-lg">Field Mapping</CardTitle>
                       <CardDescription>
-                        Map your required fields to the corresponding columns in your CSV file.
+                        Map your CSV columns to the recommended fields based on your ICP analysis.
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid gap-6 sm:grid-cols-2">
                         {/* Required Fields */}
                         <div className="space-y-3">
-                          <h4 className="font-medium text-sm text-red-600">Required Fields</h4>
+                          <h4 className="font-medium text-sm text-red-600 flex items-center gap-2">
+                            <Star className="h-4 w-4" />
+                            Required Fields *
+                          </h4>
                           <div className="space-y-3">
-                            <div className="space-y-2">
-                              <Label className="text-sm font-medium">Name *</Label>
-                              <Select
-                                value={Object.entries(columnMapping).find(([_, value]) => value === 'name')?.[0] || "skip"}
-                                onValueChange={(csvColumn) => {
-                                  const newMapping = { ...columnMapping }
-                                  Object.keys(newMapping).forEach(key => {
-                                    if (newMapping[key] === 'name') delete newMapping[key]
-                                  })
-                                  if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = 'name'
-                                  setColumnMapping(newMapping)
-                                }}
-                              >
-                                <SelectTrigger className="w-full">
-                                  <SelectValue placeholder="Select CSV column" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="skip">-- Skip --</SelectItem>
-                                  {csvData[0]?.map((header, index) => {
-                                    if (!header || header.trim() === '') {
-                                      return null
-                                    }
-                                    return (
-                                      <SelectItem key={index} value={header}>
-                                        {header}
-                                      </SelectItem>
-                                    )
-                                  }).filter(Boolean)}
-                                </SelectContent>
-                              </Select>
-                            </div>
-
-                            <div className="space-y-2">
-                              <Label className="text-sm font-medium">Email *</Label>
-                              <Select
-                                value={Object.entries(columnMapping).find(([_, value]) => value === 'email')?.[0] || "skip"}
-                                onValueChange={(csvColumn) => {
-                                  const newMapping = { ...columnMapping }
-                                  Object.keys(newMapping).forEach(key => {
-                                    if (newMapping[key] === 'email') delete newMapping[key]
-                                  })
-                                  if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = 'email'
-                                  setColumnMapping(newMapping)
-                                }}
-                              >
-                                <SelectTrigger className="w-full">
-                                  <SelectValue placeholder="Select CSV column" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="skip">-- Skip --</SelectItem>
-                                  {csvData[0]?.map((header, index) => {
-                                    if (!header || header.trim() === '') {
-                                      return null
-                                    }
-                                    return (
-                                      <SelectItem key={index} value={header}>
-                                        {header}
-                                      </SelectItem>
-                                    )
-                                  }).filter(Boolean)}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Optional Fields */}
-                        <div className="space-y-3">
-                          <h4 className="font-medium text-sm text-gray-600">Optional Fields</h4>
-                          <div className="space-y-3">
-                            {['phone', 'linkedin', 'country'].map((field) => (
-                              <div key={field} className="space-y-2">
-                                <Label className="text-sm font-medium capitalize">{field}</Label>
+                            {requiredFields.map((field) => (
+                              <div key={field.name} className="space-y-2">
+                                <Label className="text-sm font-medium flex items-center gap-2">
+                                  {field.label} *
+                                  <Badge variant="secondary" className="text-xs">
+                                    {field.type}
+                                  </Badge>
+                                </Label>
                                 <Select
-                                  value={Object.entries(columnMapping).find(([_, value]) => value === field)?.[0] || "skip"}
+                                  value={Object.entries(columnMapping).find(([_, value]) => value === field.name)?.[0] || "skip"}
                                   onValueChange={(csvColumn) => {
                                     const newMapping = { ...columnMapping }
                                     Object.keys(newMapping).forEach(key => {
-                                      if (newMapping[key] === field) delete newMapping[key]
+                                      if (newMapping[key] === field.name) delete newMapping[key]
                                     })
-                                    if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = field
+                                    if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = field.name
+                                    setColumnMapping(newMapping)
+                                  }}
+                                >
+                                  <SelectTrigger className="w-full">
+                                    <SelectValue placeholder="Select CSV column" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="skip">-- Skip --</SelectItem>
+                                    {csvData[0]?.map((header, index) => {
+                                      if (!header || header.trim() === '') {
+                                        return null
+                                      }
+                                      return (
+                                        <SelectItem key={index} value={header}>
+                                          {header}
+                                        </SelectItem>
+                                      )
+                                    }).filter(Boolean)}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Recommended Fields */}
+                        <div className="space-y-3">
+                          <h4 className="font-medium text-sm text-blue-600 flex items-center gap-2">
+                            <Info className="h-4 w-4" />
+                            Recommended Fields
+                          </h4>
+                          <div className="space-y-3">
+                            {recommendedFields.map((field) => (
+                              <div key={field.name} className="space-y-2">
+                                <Label className="text-sm font-medium flex items-center gap-2">
+                                  {field.label}
+                                  <Badge variant="outline" className="text-xs">
+                                    {field.type}
+                                  </Badge>
+                                </Label>
+                                <Select
+                                  value={Object.entries(columnMapping).find(([_, value]) => value === field.name)?.[0] || "skip"}
+                                  onValueChange={(csvColumn) => {
+                                    const newMapping = { ...columnMapping }
+                                    Object.keys(newMapping).forEach(key => {
+                                      if (newMapping[key] === field.name) delete newMapping[key]
+                                    })
+                                    if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = field.name
                                     setColumnMapping(newMapping)
                                   }}
                                 >
@@ -427,32 +717,48 @@ export default function UploadLeadPage() {
                         </div>
                       </div>
 
-                      {/* Process Button */}
-                      <div className="pt-4 border-t">
-                        <Button
-                          onClick={handleProcessLeads}
-                          className="w-full"
-                          disabled={
-                            !Object.values(columnMapping).includes('name') || 
-                            !Object.values(columnMapping).includes('email') ||
-                            isProcessing || isCSVProcessing
-                          }
-                        >
-                          {isProcessing || isCSVProcessing ? (
-                            <>
-                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                              Processing...
-                            </>
-                          ) : (
-                            'Process Leads'
-                          )}
-                        </Button>
-                        {(!Object.values(columnMapping).includes('name') || !Object.values(columnMapping).includes('email')) && (
-                          <p className="text-sm text-red-600 mt-2 text-center">
-                            Please map both Name and Email fields to continue
-                          </p>
-                        )}
-                      </div>
+                      {/* Validation Summary */}
+                      {(() => {
+                        const validation = validateRequiredFields()
+                        return (
+                          <div className="pt-4 border-t">
+                            <div className="mb-4">
+                              <h5 className="font-medium text-sm mb-2">Mapping Summary:</h5>
+                              <div className="grid grid-cols-2 gap-4 text-sm">
+                                <div className="bg-green-50 border border-green-200 rounded p-2">
+                                  <span className="text-green-700">✓ Mapped: {validation?.mappedRequiredFields.length}/{requiredFields.length} required fields</span>
+                                </div>
+                                <div className="bg-blue-50 border border-blue-200 rounded p-2">
+                                  <span className="text-blue-700">○ Mapped: {Object.values(columnMapping).filter(value => recommendedFields.some(f => f.name === value)).length}/{recommendedFields.length} recommended fields</span>
+                                </div>
+                              </div>
+                            </div>
+                            
+                            {!validation?.isValid && (
+                              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
+                                <p className="text-sm text-red-700">
+                                  <strong>Missing required fields:</strong> {validation?.missingRequiredFields.map(f => f.label).join(', ')}
+                                </p>
+                              </div>
+                            )}
+
+                            <Button
+                              onClick={handleProcessLeads}
+                              className="w-full"
+                              disabled={!validation?.isValid || isProcessing || isEnhancedProcessing}
+                            >
+                              {isProcessing || isEnhancedProcessing ? (
+                                <>
+                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                  Uploading...
+                                </>
+                              ) : (
+                                'Process Leads'
+                              )}
+                            </Button>
+                          </div>
+                        )
+                      })()}
                     </CardContent>
                   </Card>
                 </div>
@@ -462,8 +768,10 @@ export default function UploadLeadPage() {
                 <div className="space-y-4 text-center">
                   <Loader2 className="h-12 w-12 animate-spin mx-auto text-blue-600" />
                   <div className="space-y-2">
-                    <h3 className="text-lg font-medium">Processing Leads...</h3>
-                    <p className="text-gray-600">Validating and uploading your lead data</p>
+                    <h3 className="text-lg font-medium">Processing Leads in Background...</h3>
+                    <p className="text-gray-600">
+                      Current phase: {currentPhase || 'Initializing...'}
+                    </p>
                     <div className="w-full bg-gray-200 rounded-full h-2 max-w-xs mx-auto">
                       <div
                         className="bg-blue-600 h-2 rounded-full transition-all duration-300"
@@ -471,44 +779,30 @@ export default function UploadLeadPage() {
                       ></div>
                     </div>
                     <p className="text-sm text-gray-500">{Math.round(uploadProgress)}% complete</p>
+                    {jobId && (
+                      <p className="text-xs text-gray-400">Job ID: {jobId}</p>
+                    )}
                   </div>
                 </div>
               )}
 
-              {uploadStep === 4 && uploadResults && (
-                <div className="space-y-4">
-                  <div className="text-center">
-                    <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-green-900">Upload Complete!</h3>
-                    {csvDataSaved && (
-                      <div className="flex items-center justify-center gap-2 mt-2 text-sm text-green-600">
-                        <CheckCircle className="h-4 w-4" />
-                        <span>Data saved to campaign</span>
-                      </div>
-                    )}
-                  </div>
+              {uploadStep === 4 && duplicatesData.length > 0 && (
+                <DuplicateLeadsSelector
+                  duplicates={duplicatesData}
+                  onConfirm={handleDuplicateResolutionConfirm}
+                  onCancel={() => setUploadStep(3)}
+                  isLoading={isProcessing}
+                />
+              )}
 
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <div className="text-center p-4 bg-blue-50 rounded-lg">
-                      <div className="text-2xl font-bold text-blue-600">{uploadResults.total}</div>
-                      <div className="text-sm text-gray-600">Total Rows</div>
-                    </div>
-                    <div className="text-center p-4 bg-green-50 rounded-lg">
-                      <div className="text-2xl font-bold text-green-600">{uploadResults.valid}</div>
-                      <div className="text-sm text-gray-600">Valid Leads</div>
-                    </div>
-                    <div className="text-center p-4 bg-red-50 rounded-lg">
-                      <div className="text-2xl font-bold text-red-600">{uploadResults.invalid}</div>
-                      <div className="text-sm text-gray-600">Invalid Rows</div>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-center">
-                    <Button onClick={resetUploadDialog} variant="outline">
-                      Upload Another File
-                    </Button>
-                  </div>
-                </div>
+              {uploadStep === 5 && validationResult && (
+                <ValidationSummary 
+                  validationResult={validationResult} 
+                  onDownload={(type) => {
+                    // Handle file download if needed
+                    console.log('Download requested:', type);
+                  }}
+                />
               )}
             </div>
           </CardContent>
@@ -541,50 +835,83 @@ export default function UploadLeadPage() {
             {/* Only show sequencer options if no sequenceId is provided */}
             {!searchParams.get('sequenceId') && (
               <div className="space-y-3">
-                {sequencerOptions.map((sequencer) => (
-                  <Card
-                    key={sequencer.id}
-                    className={`cursor-pointer hover:bg-gray-50 transition-colors ${
-                      selectedSequencer?.id === sequencer.id ? 'ring-2 ring-emerald-500' : ''
-                    }`}
-                    onClick={() => setSelectedSequencer(sequencer)}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
+                {isLoadingSequences ? (
+                  <div className="text-center py-8">
+                    <Loader2 className="h-12 w-12 animate-spin mx-auto text-gray-400" />
+                    <p className="text-gray-500 mt-4">Loading sequencers...</p>
+                  </div>
+                ) : sequencesError ? (
+                  <div className="text-center py-8">
+                    <AlertTriangle className="h-12 w-12 mx-auto text-red-400" />
+                    <p className="text-red-500 mt-4">Failed to load sequencers</p>
+                    <p className="text-sm text-gray-500 mt-2">Please try again later</p>
+                  </div>
+                ) : sequences && sequences.length > 0 ? (
+                  <>
+                    {sequences.map((sequencer) => (
+                      <Card
+                        key={sequencer.id}
+                        className={`cursor-pointer hover:bg-gray-50 transition-colors ${
+                          selectedSequencer?.id === sequencer.id ? 'ring-2 ring-emerald-500' : ''
+                        }`}
+                        onClick={() => setSelectedSequencer(sequencer)}
+                      >
+                        <CardContent className="p-4">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-3">
+                              <Workflow className="h-5 w-5 text-emerald-600" />
+                              <div>
+                                <div className="font-medium">{sequencer.name || `Sequence ${sequencer.id}`}</div>
+                                <div className="text-sm text-gray-500">
+                                  {sequencer.sequence?.length || 0} steps • Created {new Date(sequencer.createdAt).toLocaleDateString()}
+                                </div>
+                              </div>
+                            </div>
+                            <input
+                              type="radio"
+                              name="sequencer"
+                              value={sequencer.id}
+                              checked={selectedSequencer?.id === sequencer.id}
+                              onChange={() => {}}
+                            />
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                    <Card
+                      className="cursor-pointer hover:bg-gray-50 transition-colors border-dashed"
+                      onClick={() => {
+                        router.push(`/sequencer?campaignId=${campaignId}`)
+                      }}
+                    >
+                      <CardContent className="p-4">
                         <div className="flex items-center space-x-3">
-                          <Workflow className="h-5 w-5 text-emerald-600" />
+                          <Plus className="h-5 w-5 text-gray-400" />
                           <div>
-                            <div className="font-medium">{sequencer.name}</div>
-                            <div className="text-sm text-gray-500">{sequencer.description}</div>
+                            <div className="font-medium">Create Custom Sequencer</div>
+                            <div className="text-sm text-gray-500">Build a new sequence from scratch</div>
                           </div>
                         </div>
-                        <input
-                          type="radio"
-                          name="sequencer"
-                          value={sequencer.id}
-                          checked={selectedSequencer?.id === sequencer.id}
-                          onChange={() => {}}
-                        />
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-                <Card
-                  className="cursor-pointer hover:bg-gray-50 transition-colors border-dashed"
-                  onClick={() => {
-                    router.push(`/sequencer?campaignId=${campaignId}`)
-                  }}
-                >
-                  <CardContent className="p-4">
-                    <div className="flex items-center space-x-3">
-                      <Plus className="h-5 w-5 text-gray-400" />
-                      <div>
-                        <div className="font-medium">Create Custom Sequencer</div>
-                        <div className="text-sm text-gray-500">Build a new sequence from scratch</div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                      </CardContent>
+                    </Card>
+                  </>
+                ) : (
+                  <div className="text-center py-8">
+                    <Workflow className="h-12 w-12 mx-auto text-gray-400" />
+                    <p className="text-gray-500 mt-4">No sequencers available</p>
+                    <p className="text-sm text-gray-500 mt-2">Create your first sequencer to get started</p>
+                    <Button
+                      variant="outline"
+                      className="mt-4"
+                      onClick={() => {
+                        router.push(`/sequencer?campaignId=${campaignId}`)
+                      }}
+                    >
+                      <Plus className="mr-2 h-4 w-4" />
+                      Create First Sequencer
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>

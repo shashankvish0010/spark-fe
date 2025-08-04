@@ -1,4 +1,4 @@
-import { apiClient, API_ENDPOINTS } from '@/lib/api';
+import { apiClient, uploadClient, API_ENDPOINTS } from '@/lib/api';
 
 // Types and Interfaces
 export interface UploadResponse {
@@ -62,6 +62,166 @@ export interface UploadCSVWithValidationParams {
   defaultCountry?: string;
 }
 
+// New types for enhanced CSV upload flow
+export interface DuplicateLead {
+  firstname: string;
+  lastname: string;
+  email: string;
+  usedInCampaigns: Array<{
+    name: string;
+    campaignId: string;
+  }>;
+}
+
+export interface DuplicatesData {
+  hasDuplicates: boolean;
+  duplicates: DuplicateLead[];
+  totalLeads: number;
+  duplicatesCount: number;
+  uniqueLeadsCount: number;
+}
+
+export interface DuplicatesFoundResponse {
+  message: string;
+  data: {
+    original: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+    };
+    duplicates: DuplicatesData;
+    requiresUserDecision: boolean;
+  };
+}
+
+export interface ValidationData {
+  total: number;
+  valid: number;
+  invalid: number;
+  validationReasons: {
+    valid: number;
+    invalid_syntax: number;
+    domain_not_reachable: number;
+    no_mx_record: number;
+  };
+}
+
+export interface LeadModifications {
+  originalCsvRows: number;
+  excludedLeadsRemoved: number;
+  selectedLeadsAdded: number;
+  finalTotalRows: number;
+}
+
+export interface ValidationResponse {
+  message: string;
+  data: {
+    original: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+    };
+    processed: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+      processedRows: number;
+    };
+    validation: ValidationData;
+    duplicates: DuplicatesData;
+    leadModifications?: LeadModifications;
+  };
+}
+
+// Flexible response type that can handle different server response structures
+export interface FlexibleUploadResponse {
+  message: string;
+  data?: {
+    original?: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+    };
+    processed?: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+      processedRows: number;
+    };
+    validation?: ValidationData;
+    duplicates?: DuplicatesData;
+    leadModifications?: LeadModifications;
+  };
+  // Handle case where validation is at top level
+  validation?: ValidationData;
+  duplicates?: DuplicatesData;
+  original?: {
+    fileName: string;
+    fileUrl: string;
+    size: number;
+  };
+  processed?: {
+    fileName: string;
+    fileUrl: string;
+    size: number;
+    processedRows: number;
+  };
+}
+
+export interface DuplicateResolutionRequest {
+  selectedLeads: Array<{
+    firstname: string;
+    lastname: string;
+    email: string;
+  }>;
+  excludedLeads: Array<{
+    firstname: string;
+    lastname: string;
+    email: string;
+  }>;
+  duplicateCheck: boolean;
+}
+
+// New types for queue-based upload system
+export interface JobStatus {
+  jobId: string;
+  status: 'pending' | 'processing' | 'completed' | 'failed';
+  progress: number;
+  currentPhase: string;
+  result?: {
+    original: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+    };
+    processed: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+      processedRows: number;
+    };
+    validation: ValidationData;
+    duplicates: DuplicatesData;
+    leadModifications?: LeadModifications;
+  };
+  error?: string;
+}
+
+export interface QueueUploadResponse {
+  message: string;
+  data: {
+    jobId: string;
+    originalFile: {
+      fileName: string;
+      fileUrl: string;
+      size: number;
+    };
+    status: 'pending';
+    progress: 0;
+    currentPhase: 'queued';
+  };
+}
+
 // API Calls
 export const uploadCalls = {
   // Upload original CSV file with optional email validation
@@ -69,13 +229,47 @@ export const uploadCalls = {
     const formData = new FormData();
     formData.append('file', file);
     
-    const response = await apiClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
+    const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
     
     return response.data;
+  },
+
+  // Enhanced CSV upload with duplicate checking (now returns queue response)
+  uploadCSVWithDuplicates: async (file: File): Promise<QueueUploadResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    
+    // The existing endpoint now returns the queue response format
+    return response.data as QueueUploadResponse;
+  },
+
+  // Resolve duplicates with user selection
+  resolveDuplicates: async (file: File, resolution: DuplicateResolutionRequest): Promise<QueueUploadResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('selectedLeads', JSON.stringify(resolution.selectedLeads));
+    formData.append('excludedLeads', JSON.stringify(resolution.excludedLeads));
+    formData.append('duplicateCheck', resolution.duplicateCheck.toString());
+    formData.append('handleDuplicateResolution', 'true');
+    
+    const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    
+    // The server now returns a queue response for duplicate resolution
+    return response.data as QueueUploadResponse;
   },
 
   // Upload CSV with email and phone validation
@@ -100,7 +294,7 @@ export const uploadCalls = {
       formData.append('defaultCountry', params.defaultCountry);
     }
     
-    const response = await apiClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
+    const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -131,12 +325,20 @@ export const uploadCalls = {
       formData.append('campaignId', campaignId);
     }
     
-    const response = await apiClient.post(API_ENDPOINTS.UPLOAD.LEAD_LIST, formData, {
+    const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.LEAD_LIST, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
     
+    return response.data;
+  },
+
+
+
+  // Poll job status
+  getJobStatus: async (jobId: string): Promise<JobStatus> => {
+    const response = await apiClient.get(API_ENDPOINTS.UPLOAD.JOB_STATUS(jobId));
     return response.data;
   },
 };
