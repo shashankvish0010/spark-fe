@@ -26,7 +26,7 @@ import {
   convertPayloadToVisualSequencer,
   loadCampaignFromDatabase 
 } from "@/src/utils/campaign"
-import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts, useGenerateAI } from "@/src/features/campaigns/hooks"
+import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts, useGenerateAI } from "@/features/campaigns"
 import { useSearchParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useConfirmationDialog } from "@/components/ui/confirmation-dialog"
