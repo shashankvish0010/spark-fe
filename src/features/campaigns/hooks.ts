@@ -26,12 +26,12 @@ import {
   type RunningCampaignsResponse,
   type TriggerCampaignResponse,
   type ExecutionHistoryResponse,
+  type AIGenerateRequest,
+  type AIGenerateResponse,
   type CampaignSequencesResponse,
   type CampaignSequence,
   type PersonalizationJobProgress,
   type PersonalizationProgressResponse,
-  type AIGenerateRequest,
-  type AIGenerateResponse,
   CampaignChannel
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
@@ -473,29 +473,96 @@ export const useSyncCampaignChannels = () => {
 };
 
 export const useGenerateAI = () => {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: campaignCalls.generateAI,
-    onSuccess: (response: AIGenerateResponse) => {
-      console.log('✅ [AI] Generated successfully:', {
-        responseLength: response.response.length,
-        processingTime: response.metadata.processingTime,
-        requestId: response.metadata.requestId
-      });
+    mutationFn: ({ id, data }: { 
+      id: string; 
+      data: {
+        dailyLimit?: number;
+        startDate?: string;
+        timeZone?: string;
+        sendingWindow?: string;
+        aiResponses?: boolean;
+        trackEngagement?: boolean;
+        timing?: {
+          startTime: string;
+          endTime: string;
+          activeDays: string[];
+          isActive: boolean;
+        };
+      };
+    }) => campaignCalls.syncCampaignConfig(id, data),
+    onSuccess: (response) => {
+      // Invalidate campaigns list
+      invalidateQueries(queryClient, campaignKeys.lists());
+      
+      toast.success('Campaign configuration synced successfully!');
     },
     onError: (error: any) => {
-      console.error('❌ [AI] Generation failed:', error);
-      toast.error(error?.message || 'Failed to generate AI response');
+      toast.error(error?.message || 'Failed to sync campaign configuration');
+    },
+  });
+}; 
+
+// Update campaign config mutation
+export const useUpdateCampaignConfig = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdateCampaignConfigRequest }) => 
+      campaignCalls.updateCampaignConfig(id, data),
+    onSuccess: (response: UpdateCampaignConfigResponse) => {
+      // Update the specific campaign in cache
+      queryClient.setQueryData(
+        campaignKeys.detail(response.data.campaignId),
+        (old: CampaignDetailResponse | undefined) => {
+          if (!old) return { data: {} as Campaign };
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              config: {
+                ...old.data.config,
+                ...response.data.config
+              }
+            }
+          };
+        }
+      );
+      
+      // Invalidate campaigns list
+      invalidateQueries(queryClient, campaignKeys.lists());
+      
+      toast.success(response.message || 'Campaign configuration updated successfully!');
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to update campaign configuration');
     },
   });
 };
 
-// Get personalization progress query
-export const usePersonalizationProgress = (jobId: string | null, enabled: boolean = false) => {
-  return useQuery({
+// Get personalization job progress query
+export const usePersonalizationProgress = (jobId: string | null, enabled: boolean = true) => {
+  const [shouldPoll, setShouldPoll] = useState(true)
+  
+  const query = useQuery({
     queryKey: [...campaignKeys.all, 'personalization', jobId],
     queryFn: () => campaignCalls.getPersonalizationProgress(jobId!),
-    enabled: enabled && !!jobId,
-    refetchInterval: enabled && !!jobId ? 3000 : false, // Poll every 3 seconds when enabled
+    enabled: !!jobId && enabled && shouldPoll,
+    refetchInterval: shouldPoll ? 2000 : false, // Poll every 2 seconds only when shouldPoll is true
     select: (data: PersonalizationProgressResponse) => data.data,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
-}; 
+
+  // Stop polling when job is completed or failed
+  useEffect(() => {
+    if (query.data?.status === 'completed' || query.data?.status === 'failed') {
+      setShouldPoll(false) // Stop polling
+    }
+  }, [query.data?.status]);
+
+  return query;
+};
+
+ 
