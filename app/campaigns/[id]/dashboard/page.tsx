@@ -138,6 +138,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({})
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadResults, setUploadResults] = useState<any>(null)
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null)
 
   // Parse CSV data
   const parseCSV = (text: string): string[][] => {
@@ -177,6 +178,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
         const text = e.target?.result as string
         const parsed = parseCSV(text)
         if (parsed.length > 0) {
+          setUploadedFile(file)
           setCsvHeaders(parsed[0])
           setCsvData(parsed.slice(1))
           setUploadStep(2)
@@ -232,6 +234,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     setColumnMapping({})
     setUploadProgress(0)
     setUploadResults(null)
+    setUploadedFile(null)
     setIsUploadDialogOpen(false)
   }
 
@@ -1121,6 +1124,35 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
 
             {uploadStep === 2 && csvHeaders.length > 0 && (
               <div className="space-y-4 max-w-full">
+                {/* File Info and Change File Button */}
+                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border">
+                  <div className="flex items-center space-x-3">
+                    <div className="p-2 bg-blue-100 rounded-lg">
+                      <Upload className="h-5 w-5 text-blue-600" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">{uploadedFile?.name}</p>
+                      <p className="text-xs text-gray-500">
+                        {uploadedFile?.size ? `${(uploadedFile.size / 1024).toFixed(1)} KB` : 'Unknown size'} • {csvData.length} rows
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setUploadedFile(null)
+                      setCsvData([])
+                      setCsvHeaders([])
+                      setColumnMapping({})
+                      setUploadStep(1)
+                    }}
+                  >
+                    <Upload className="mr-2 h-4 w-4" />
+                    Upload Different File
+                  </Button>
+                </div>
+
                 <div>
                   <Label className="text-base font-medium">Map CSV Columns</Label>
                   <p className="text-sm text-gray-600 mt-1">

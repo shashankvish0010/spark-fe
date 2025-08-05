@@ -3,7 +3,8 @@
 import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Bell, Menu, X, LogOut } from "lucide-react"
+import { Menu, X, LogOut } from "lucide-react"
+import { InboxNotification } from "@/components/InboxNotification"
 
 const getPageTitle = (pathname: string) => {
   const routes: Record<string, string> = {
@@ -17,6 +18,7 @@ const getPageTitle = (pathname: string) => {
     "/meetings": "Booked Meetings",
     "/analytics": "Analytics",
     "/settings": "Settings",
+    "/inbox": "Inbox",
     "/inbound-agent": "Inbound Agent",
   }
 
@@ -50,11 +52,8 @@ export default function Header() {
         </div>
 
         <div className="flex items-center space-x-6">
-          {/* Notifications */}
-          <Button variant="ghost" size="icon" className="relative hover:bg-gray-50 w-12 h-12 rounded-2xl">
-            <Bell className="h-5 w-5 text-gray-400" />
-            <div className="absolute -top-1 -right-1 w-3 h-3 bg-yellow-500 rounded-full"></div>
-          </Button>
+          {/* Inbox Notifications */}
+          <InboxNotification />
 
           {/* Logout Button */}
           <Button 

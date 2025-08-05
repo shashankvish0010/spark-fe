@@ -1,4 +1,5 @@
-import { apiClient, API_ENDPOINTS } from '@/lib/api';
+import { apiClient, uploadClient, API_ENDPOINTS } from '@/lib/api';
+import axios from 'axios';
 
 // Types and Interfaces
 export enum CampaignStatus {
@@ -60,6 +61,13 @@ export interface AdvancedSettings {
   trackEngagement: boolean;
 }
 
+export interface TimingConfig {
+  startTime: string; // Format: "HH:MM"
+  endTime: string; // Format: "HH:MM"
+  activeDays: string[]; // Array of day names: ["monday", "tuesday", etc.]
+  isActive: boolean;
+}
+
 export interface User {
   id: string;
   // ... other user fields
@@ -67,17 +75,15 @@ export interface User {
 
 export interface CampaignConfig {
   channels?: CampaignChannel[];
-  emailConnected?: boolean;
-  linkedinConnected?: boolean;
-  smsConnected?: boolean;
+  connectedChannels?: ConnectedChannels;
   dailyLimit?: number;
   startDate?: string; // ISO date string
   timeZone?: string;
-  sendingWindow?: string;
-  autoStopOnReply?: boolean;
-  channelSpacing?: boolean;
-  personalization?: boolean;
+  sendingWindow?: string; // "business-hours", "extended", "custom-hours"
+  aiResponses?: boolean;
   trackEngagement?: boolean;
+  clustering?: boolean;
+  timing?: TimingConfig;
 }
 
 export interface CampaignMetrics {
@@ -99,11 +105,13 @@ export interface Campaign {
   id: string;
   name: string;
   description?: string;
+  leadListUrl?: string;
   status: CampaignStatus;
   createdAt: string; // datetime string from API
   config?: CampaignConfig;
   metrics?: CampaignMetrics;
   sequences?: any[];
+  personalizationJobId?: string; // Job ID for personalization progress tracking
 }
 
 export interface Sequence {
@@ -182,14 +190,16 @@ export interface UpdateCampaignRequest {
   dailyLimit?: number;
   startDate?: string; // ISO date
   timeZone?: string;
-  sendingWindow?: string;
+  sendingWindow?: string; // "business-hours", "extended", "custom-hours"
   advancedSettings?: {
     autoStopOnReply: boolean;
     channelSpacing: boolean;
     personalization: boolean;
     trackEngagement: boolean;
   };
+  timing?: TimingConfig;
   sequences?: any[];
+  sequenceId?: string;
   status?: string;
   leadListUrl?: string;
 }
@@ -352,6 +362,65 @@ export interface CampaignMetricsResponse {
   };
 }
 
+export interface UpdateCampaignConfigRequest {
+  dailyLimit?: number;
+  aiResponses?: boolean;
+  trackEngagement?: boolean;
+  clustering?: boolean;
+}
+
+export interface UpdateCampaignConfigResponse {
+  success: boolean;
+  message: string;
+  data: {
+    campaignId: string;
+    config: {
+      dailyLimit: number;
+      aiResponses: boolean;
+      trackEngagement: boolean;
+      clustering: boolean;
+      updatedAt: string;
+    };
+  };
+}
+
+// New interface for campaign sequences
+export interface CampaignSequence {
+  id: string;
+  name?: string;
+  sequence: any[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CampaignSequencesResponse {
+  data: CampaignSequence[];
+}
+
+// Personalization Progress Types
+export interface PersonalizationJobProgress {
+  id: string;
+  status: 'pending' | 'in_progress' | 'completed' | 'failed';
+  progress: number;
+  currentPhase: string;
+  phaseMessage: string;
+  totalLeads: number;
+  processedLeads: number;
+  tier1Leads: number;
+  tier2Leads: number;
+  tier3Leads: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  errorMessage: string | null;
+  result: any | null;
+}
+
+export interface PersonalizationProgressResponse {
+  success: boolean;
+  message: string;
+  data: PersonalizationJobProgress;
+}
+
 // API Calls
 export const campaignCalls = {
   // Create a new campaign
@@ -464,7 +533,22 @@ export const campaignCalls = {
 
   // Update campaign lead list
   updateCampaignLeadList: async (id: string, data: UpdateCampaignLeadListRequest): Promise<UpdateCampaignLeadListResponse> => {
+    const apiClient = axios.create({
+      baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
+      timeout: 0, // No timeout for lead list processing
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('token') : null}`,
+      },
+    });
+
     const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.LEAD_LIST(id), data);
+    return response.data;
+  },
+
+  // Update campaign config (basic settings)
+  updateCampaignConfig: async (id: string, data: UpdateCampaignConfigRequest): Promise<UpdateCampaignConfigResponse> => {
+    const response = await apiClient.put(API_ENDPOINTS.CAMPAIGNS.CONFIG(id), data);
     return response.data;
   },
 
@@ -502,6 +586,20 @@ export const campaignCalls = {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.EXECUTIONS(campaignId), { params });
     return response.data;
   },
+
+  // Get campaign sequences
+  getCampaignSequences: async (): Promise<CampaignSequencesResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.SEQUENCES);
+    return response.data;
+  },
+
+  // Get personalization job progress
+  getPersonalizationProgress: async (jobId: string): Promise<PersonalizationProgressResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.PERSONALIZATION.PROGRESS(jobId));
+    return response.data;
+  },
+
+
 
   // AI Generate
   generateAI: async (data: AIGenerateRequest): Promise<AIGenerateResponse> => {
