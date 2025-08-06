@@ -472,7 +472,7 @@ export const useSyncCampaignChannels = () => {
   });
 };
 
-export const useGenerateAI = () => {
+export const useSyncCampaignConfig = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { 
@@ -500,6 +500,27 @@ export const useGenerateAI = () => {
     },
     onError: (error: any) => {
       toast.error(error?.message || 'Failed to sync campaign configuration');
+    },
+  });
+};
+
+export const useGenerateAI = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: {
+      message: string;
+      channel: 'email' | 'linkedin' | 'message';
+      tone?: string;
+      leadData?: Record<string, any>;
+      scriptType?: 'custom' | 'ai_generated';
+      campaignId?: string;
+      saveScript?: boolean;
+    }) => campaignCalls.generateAI(data),
+    onSuccess: (response) => {
+      toast.success('AI message generated successfully!');
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to generate AI message');
     },
   });
 }; 
