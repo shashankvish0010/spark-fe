@@ -69,33 +69,6 @@ export const convertVisualSequencerToPayload = (sequencer: VisualSequencer): Cam
           aiPrompt: node.data.aiPrompt
         }
         break
-        
-      case 'condition':
-        const trueConnections = outgoingConnections.filter(c => 
-          sequencer.nodes.find(n => n.id === c.target)?.type !== 'delay'
-        )
-        const falseConnections = outgoingConnections.filter(c => 
-          sequencer.nodes.find(n => n.id === c.target)?.type === 'delay'
-        )
-        
-        step.condition = {
-          type: node.data.condition as any || 'email_opened',
-          truePath: trueConnections.map(c => c.target),
-          falsePath: falseConnections.map(c => c.target),
-          timeout: {
-            delay: 2,
-            delayUnit: 'days',
-            defaultPath: 'false'
-          }
-        }
-        break
-        
-      case 'delay':
-        step.delay = {
-          duration: node.data.delay || 0,
-          unit: node.data.delayUnit || 'minutes'
-        }
-        break
     }
     
     sortedSteps.push(step)
@@ -131,8 +104,6 @@ export const getCategoryFromType = (type: string, channel?: string): CampaignSte
   switch (type) {
     case 'trigger': return 'trigger'
     case 'action': return 'outreach'
-    case 'condition': return 'condition'
-    case 'delay': return 'delay'
     default: return 'outreach'
   }
 }
@@ -157,10 +128,7 @@ export const convertPayloadToVisualSequencer = (payload: CampaignPayload): Visua
         messageId: step.content?.messageId,
         messageType: step.content?.messageType,
         messageFormat: step.content?.messageFormat,
-        aiPrompt: step.content?.aiPrompt,
-        delay: step.delay?.duration,
-        delayUnit: step.delay?.unit,
-        condition: step.condition?.type
+        aiPrompt: step.content?.aiPrompt
       }
     }
     nodes.push(node)
@@ -173,29 +141,6 @@ export const convertPayloadToVisualSequencer = (payload: CampaignPayload): Visua
         target: step.id,
         delay: step.executeAfter.delay,
         delayUnit: step.executeAfter.delayUnit
-      })
-    }
-    
-    // Create connections for condition paths
-    if (step.condition) {
-      step.condition.truePath?.forEach(targetId => {
-        connections.push({
-          id: `conn_${step.id}_${targetId}_true`,
-          source: step.id,
-          target: targetId,
-          delay: 0,
-          delayUnit: 'minutes'
-        })
-      })
-      
-      step.condition.falsePath?.forEach(targetId => {
-        connections.push({
-          id: `conn_${step.id}_${targetId}_false`,
-          source: step.id,
-          target: targetId,
-          delay: step.condition?.timeout?.delay || 0,
-          delayUnit: step.condition?.timeout?.delayUnit || 'minutes'
-        })
       })
     }
   })
@@ -214,8 +159,6 @@ export const getStepTitle = (step: CampaignStep): string => {
   switch (step.type) {
     case 'trigger': return step.trigger?.event || 'Trigger'
     case 'action': return `Send ${step.channel || 'Message'}`
-    case 'condition': return `Check ${step.condition?.type || 'Condition'}`
-    case 'delay': return `Wait ${step.delay?.duration} ${step.delay?.unit}`
     default: return 'Step'
   }
 }
@@ -224,8 +167,6 @@ export const getStepDescription = (step: CampaignStep): string => {
   switch (step.type) {
     case 'trigger': return 'Campaign starting point'
     case 'action': return step.content?.subject || 'Send message'
-    case 'condition': return `Branch based on ${step.condition?.type}`
-    case 'delay': return `Delay execution`
     default: return ''
   }
 }
@@ -375,14 +316,6 @@ export const validateCampaignPayload = (payload: CampaignPayload): { isValid: bo
         errors.push(`Email step "${step.id}" must have a subject`)
       }
     }
-    
-    if (step.type === 'condition' && !step.condition?.type) {
-      errors.push(`Condition step "${step.id}" must have a condition type`)
-    }
-    
-    if (step.type === 'delay' && (!step.delay?.duration || step.delay.duration <= 0)) {
-      errors.push(`Delay step "${step.id}" must have a positive duration`)
-    }
   })
   
   return {
@@ -392,18 +325,7 @@ export const validateCampaignPayload = (payload: CampaignPayload): { isValid: bo
 }
 
 // Campaign execution utilities
-export const getNextStepIds = (currentStepId: string, payload: CampaignPayload, conditionResult?: boolean): string[] => {
-  const currentStep = payload.steps.find(step => step.id === currentStepId)
-  if (!currentStep) return []
-  
-  if (currentStep.type === 'condition' && currentStep.condition) {
-    if (conditionResult === true && currentStep.condition.truePath) {
-      return currentStep.condition.truePath
-    } else if (conditionResult === false && currentStep.condition.falsePath) {
-      return currentStep.condition.falsePath
-    }
-  }
-  
+export const getNextStepIds = (currentStepId: string, payload: CampaignPayload): string[] => {
   // Find steps that execute after this one
   return payload.steps
     .filter(step => step.executeAfter?.stepId === currentStepId)

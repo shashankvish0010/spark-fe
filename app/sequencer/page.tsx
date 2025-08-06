@@ -39,7 +39,7 @@ interface Position {
 
 interface SequencerNode {
   id: string
-  type: "trigger" | "action" | "condition" | "delay"
+  type: "trigger" | "action"
   channel?: "email" | "linkedin" | "sms"
   position: Position
   data: {
@@ -50,9 +50,8 @@ interface SequencerNode {
     messageId?: string
     messageType?: "custom"
     messageFormat?: "html" | "text"
-    delay?: number
-    delayUnit?: "minutes" | "hours" | "days"
-    condition?: string
+    aiPrompt?: string
+    aiResponse?: string
   }
 }
 
@@ -89,20 +88,6 @@ const nodeTypes = [
     icon: <Mail className="h-5 w-5" />,
     color: "bg-blue-100 border-blue-200 text-blue-700",
   },
-  {
-    type: "condition",
-    title: "Condition",
-    description: "Branch based on user behavior",
-    icon: <GitBranch className="h-5 w-5" />,
-    color: "bg-purple-100 border-purple-200 text-purple-700",
-  },
-  {
-    type: "delay",
-    title: "Wait",
-    description: "Add a delay before next step",
-    icon: <Clock className="h-5 w-5" />,
-    color: "bg-orange-100 border-orange-200 text-orange-700",
-  },
 ]
 
 // Mock data
@@ -136,18 +121,9 @@ const mockSequencer: VisualSequencer = {
     },
     {
       id: "node_3",
-      type: "condition",
-      position: { x: 500, y: 100 },
-      data: {
-        title: "Email Opened?",
-        condition: "email_opened",
-      },
-    },
-    {
-      id: "node_4",
       type: "action",
       channel: "email",
-      position: { x: 400, y: 250 },
+      position: { x: 500, y: 100 },
       data: {
         title: "Follow-up Email",
         subject: "Did you see our guide?",
@@ -156,25 +132,10 @@ const mockSequencer: VisualSequencer = {
         messageFormat: "html",
       },
     },
-    {
-      id: "node_5",
-      type: "action",
-      channel: "email",
-      position: { x: 600, y: 250 },
-      data: {
-        title: "Next Steps Email",
-        subject: "Ready for the next step?",
-        message: "Hi {{firstname}}, Since you're engaged, let's talk about...",
-        messageType: "custom",
-        messageFormat: "html",
-      },
-    },
   ],
   connections: [
     { id: "conn_1", source: "node_1", target: "node_2", delay: 0, delayUnit: "minutes" },
     { id: "conn_2", source: "node_2", target: "node_3", delay: 2, delayUnit: "days" },
-    { id: "conn_3", source: "node_3", target: "node_4", delay: 1, delayUnit: "days" },
-    { id: "conn_4", source: "node_3", target: "node_5", delay: 0, delayUnit: "minutes" },
   ],
 }
 
@@ -1214,34 +1175,7 @@ export default function SequencerPage() {
                 </>
               )}
 
-              {selectedNode.type === "condition" && (
-                <div>
-                  <Label htmlFor="condition">Condition</Label>
-                  <Select value={selectedNode.data.condition || ""} onValueChange={(value) => {
-                    setSelectedNode((prev) =>
-                      prev ? { ...prev, data: { ...prev.data, condition: value } } : null
-                    );
-                    setSelectedSequencer((prev) => ({
-                      ...prev,
-                      nodes: prev.nodes.map((n) =>
-                        n.id === selectedNode.id
-                          ? { ...n, data: { ...n.data, condition: value } }
-                          : n
-                      ),
-                    }));
-                  }}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select condition" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="email_opened">Email Opened</SelectItem>
-                      <SelectItem value="email_clicked">Email Clicked</SelectItem>
-                      <SelectItem value="replied">Replied</SelectItem>
-                      <SelectItem value="no_response">No Response</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+
 
               <div className="pt-4 border-t">
                 <Button
