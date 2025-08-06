@@ -50,7 +50,7 @@ export const EnrichmentFiltersModal: React.FC<EnrichmentFiltersModalProps> = ({
       </CardHeader>
       <CardContent>
         <div className="flex flex-wrap gap-2">
-          {filters.map((filter, index) => (
+          {filters?.map((filter, index) => (
             <Badge key={index} variant="secondary" className="text-sm">
               {filter}
             </Badge>

@@ -3,8 +3,8 @@
 export interface CampaignStep {
   id: string
   stepNumber: number
-  type: 'trigger' | 'action' | 'condition' | 'delay'
-  category: 'trigger' | 'outreach' | 'condition' | 'delay'
+  type: 'trigger' | 'action'
+  category: 'trigger' | 'outreach'
   channel?: 'email' | 'linkedin' | 'sms'
   
   // Execution details
@@ -22,24 +22,6 @@ export interface CampaignStep {
     messageType: 'custom' | 'ai_generated'
     messageFormat?: 'html' | 'text' // Format of the message content
     aiPrompt?: string
-  }
-  
-  // Condition configuration
-  condition?: {
-    type: 'email_opened' | 'email_clicked' | 'replied' | 'no_response'
-    truePath?: string[]  // Array of step IDs to execute if condition is true
-    falsePath?: string[] // Array of step IDs to execute if condition is false
-    timeout?: {
-      delay: number
-      delayUnit: 'minutes' | 'hours' | 'days'
-      defaultPath: 'true' | 'false'
-    }
-  }
-  
-  // Delay configuration
-  delay?: {
-    duration: number
-    unit: 'minutes' | 'hours' | 'days'
   }
   
   // Trigger configuration
@@ -105,7 +87,7 @@ export interface Position {
 
 export interface SequencerNode {
   id: string
-  type: "trigger" | "action" | "condition" | "delay"
+  type: "trigger" | "action"
   channel?: "email" | "linkedin" | "sms"
   position: Position
   data: {
@@ -118,9 +100,6 @@ export interface SequencerNode {
     messageFormat?: "html" | "text" // Format of the message content
     aiPrompt?: string
     aiResponse?: string
-    delay?: number
-    delayUnit?: "minutes" | "hours" | "days"
-    condition?: string
   }
 }
 
