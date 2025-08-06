@@ -18,6 +18,8 @@ export type {
   UpdateCampaignRequest,
   UpdateCampaignLeadListRequest,
   UpdateCampaignLeadListResponse,
+  UpdateCampaignConfigRequest,
+  UpdateCampaignConfigResponse,
   CampaignResponse,
   CampaignsResponse,
   CampaignDetailResponse,
@@ -33,10 +35,16 @@ export type {
   TriggerCampaignResponse,
   ExecutionHistoryItem,
   ExecutionHistoryResponse,
+  // Campaign sequences types
+  CampaignSequence,
+  CampaignSequencesResponse,
 } from './calls';
 
 // Re-export enums
 export { CampaignStatus, ExecutionStatus, CampaignChannel } from './calls';
 
 // Re-export query keys
-export { campaignKeys } from './hooks'; 
+export { campaignKeys } from './hooks';
+
+// Re-export personalization hook
+export { usePersonalizationProgress } from './hooks'; 

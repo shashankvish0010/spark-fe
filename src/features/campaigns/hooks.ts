@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { 
   campaignCalls, 
@@ -6,6 +7,8 @@ import {
   type UpdateCampaignRequest, 
   type UpdateCampaignLeadListRequest,
   type UpdateCampaignLeadListResponse,
+  type UpdateCampaignConfigRequest,
+  type UpdateCampaignConfigResponse,
   type CampaignStatus,
   type Campaign,
   type CampaignsResponse,
@@ -25,6 +28,10 @@ import {
   type ExecutionHistoryResponse,
   type AIGenerateRequest,
   type AIGenerateResponse,
+  type CampaignSequencesResponse,
+  type CampaignSequence,
+  type PersonalizationJobProgress,
+  type PersonalizationProgressResponse,
   CampaignChannel
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
@@ -86,6 +93,16 @@ export const useExecutionHistory = (id: string, params?: {
     queryFn: () => campaignCalls.getExecutionHistory(id, params),
     enabled: !!id,
     select: (data: ExecutionHistoryResponse) => data,
+  });
+};
+
+// Get campaign sequences query
+export const useCampaignSequences = () => {
+  return useQuery({
+    queryKey: [...campaignKeys.all, 'sequences'],
+    queryFn: () => campaignCalls.getCampaignSequences(),
+    enabled: true,
+    select: (data: CampaignSequencesResponse) => data.data,
   });
 };
 
@@ -455,26 +472,24 @@ export const useSyncCampaignChannels = () => {
   });
 };
 
-// Sync campaign config mutation
 export const useSyncCampaignConfig = () => {
   const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: ({ id, data }: { 
       id: string; 
       data: {
-        channels?: CampaignChannel[];
-        emailConnected?: boolean;
-        linkedinConnected?: boolean;
-        smsConnected?: boolean;
         dailyLimit?: number;
         startDate?: string;
         timeZone?: string;
         sendingWindow?: string;
-        autoStopOnReply?: boolean;
-        channelSpacing?: boolean;
-        personalization?: boolean;
+        aiResponses?: boolean;
         trackEngagement?: boolean;
+        timing?: {
+          startTime: string;
+          endTime: string;
+          activeDays: string[];
+          isActive: boolean;
+        };
       };
     }) => campaignCalls.syncCampaignConfig(id, data),
     onSuccess: (response) => {
@@ -489,20 +504,86 @@ export const useSyncCampaignConfig = () => {
   });
 };
 
-// AI Generate mutation
 export const useGenerateAI = () => {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: campaignCalls.generateAI,
-    onSuccess: (response: AIGenerateResponse) => {
-      console.log('✅ [AI] Generated successfully:', {
-        responseLength: response.response.length,
-        processingTime: response.metadata.processingTime,
-        requestId: response.metadata.requestId
-      });
+    mutationFn: (data: {
+      message: string;
+      channel: 'email' | 'linkedin' | 'message';
+      tone?: string;
+      leadData?: Record<string, any>;
+      scriptType?: 'custom' | 'ai_generated';
+      campaignId?: string;
+      saveScript?: boolean;
+    }) => campaignCalls.generateAI(data),
+    onSuccess: (response) => {
+      toast.success('AI message generated successfully!');
     },
     onError: (error: any) => {
-      console.error('❌ [AI] Generation failed:', error);
-      toast.error(error?.message || 'Failed to generate AI response');
+      toast.error(error?.message || 'Failed to generate AI message');
     },
   });
 }; 
+
+// Update campaign config mutation
+export const useUpdateCampaignConfig = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdateCampaignConfigRequest }) => 
+      campaignCalls.updateCampaignConfig(id, data),
+    onSuccess: (response: UpdateCampaignConfigResponse) => {
+      // Update the specific campaign in cache
+      queryClient.setQueryData(
+        campaignKeys.detail(response.data.campaignId),
+        (old: CampaignDetailResponse | undefined) => {
+          if (!old) return { data: {} as Campaign };
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              config: {
+                ...old.data.config,
+                ...response.data.config
+              }
+            }
+          };
+        }
+      );
+      
+      // Invalidate campaigns list
+      invalidateQueries(queryClient, campaignKeys.lists());
+      
+      toast.success(response.message || 'Campaign configuration updated successfully!');
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to update campaign configuration');
+    },
+  });
+};
+
+// Get personalization job progress query
+export const usePersonalizationProgress = (jobId: string | null, enabled: boolean = true) => {
+  const [shouldPoll, setShouldPoll] = useState(true)
+  
+  const query = useQuery({
+    queryKey: [...campaignKeys.all, 'personalization', jobId],
+    queryFn: () => campaignCalls.getPersonalizationProgress(jobId!),
+    enabled: !!jobId && enabled && shouldPoll,
+    refetchInterval: shouldPoll ? 2000 : false, // Poll every 2 seconds only when shouldPoll is true
+    select: (data: PersonalizationProgressResponse) => data.data,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+  });
+
+  // Stop polling when job is completed or failed
+  useEffect(() => {
+    if (query.data?.status === 'completed' || query.data?.status === 'failed') {
+      setShouldPoll(false) // Stop polling
+    }
+  }, [query.data?.status]);
+
+  return query;
+};
+
+ 

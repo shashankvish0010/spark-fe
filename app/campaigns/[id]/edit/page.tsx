@@ -277,7 +277,7 @@ export default function EditCampaignPage({ params }: { params: Promise<{ id: str
         </div>
         <div className="flex items-center space-x-2">
           <Badge variant="outline" className={getStatusColor(campaign.status)}>
-            {campaign.status.toUpperCase()}
+            {campaign.status?.toUpperCase()}
           </Badge>
           {campaign.status === "running" && (
             <Button

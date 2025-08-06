@@ -9,7 +9,16 @@ export type {
   CSVProcessingResult,
   ColumnMapping,
   EmailValidationSummary,
-  UploadCSVWithValidationParams
+  UploadCSVWithValidationParams,
+  // New enhanced CSV upload types
+  DuplicateLead,
+  DuplicatesData,
+  DuplicatesFoundResponse,
+  ValidationData,
+  LeadModifications,
+  ValidationResponse,
+  DuplicateResolutionRequest,
+  FlexibleUploadResponse
 } from './calls';
 
 // Re-export utility functions

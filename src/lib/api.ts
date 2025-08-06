@@ -4,9 +4,18 @@ import { toast } from 'sonner';
 // API Configuration
 const API_CONFIG = {
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
-  timeout: 10000,
+  timeout: 10000, // Default timeout for regular requests
   headers: {
     'Content-Type': 'application/json',
+  },
+} as const;
+
+// Upload-specific configuration (no timeout for large file uploads)
+const UPLOAD_CONFIG = {
+  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
+  timeout: 0, // No timeout for upload operations
+  headers: {
+    'Content-Type': 'multipart/form-data',
   },
 } as const;
 
@@ -14,6 +23,7 @@ const API_CONFIG = {
 console.log('🔧 API Configuration:', {
   baseURL: API_CONFIG.baseURL,
   timeout: API_CONFIG.timeout,
+  uploadTimeout: UPLOAD_CONFIG.timeout,
   env: process.env.NEXT_PUBLIC_API_URL,
   isClient: typeof window !== 'undefined'
 });
@@ -51,7 +61,7 @@ const redirectToLogin = (): void => {
   window.location.href = '/auth/login';
 };
 
-// Create axios instance
+// Create axios instance for regular requests
 const createApiClient = (): AxiosInstance => {
   const client = axios.create(API_CONFIG);
 
@@ -152,8 +162,90 @@ const createApiClient = (): AxiosInstance => {
   return client;
 };
 
-// Export configured client
+// Create axios instance for upload requests (no timeout)
+const createUploadClient = (): AxiosInstance => {
+  const client = axios.create(UPLOAD_CONFIG);
+
+  // Request interceptor
+  client.interceptors.request.use(
+    (config) => {
+      // Add auth token if available
+      const token = getToken();
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+      return config;
+    },
+    (error) => {
+      return Promise.reject(error);
+    }
+  );
+
+  // Response interceptor for uploads (simplified error handling)
+  client.interceptors.response.use(
+    (response: AxiosResponse) => {
+      return response;
+    },
+    (error: AxiosError<ApiError>) => {
+      // Handle different error scenarios for uploads
+      if (error.response) {
+        const { status, data } = error.response;
+        
+        // Handle authentication errors
+        if (status === 401) {
+          clearAuth();
+          redirectToLogin();
+          return Promise.reject(new Error('Authentication required'));
+        }
+
+        // Handle server errors
+        if (status >= 500) {
+          const message = data?.message || 'Upload failed. Please try again later.';
+          
+          // Log detailed error info for debugging
+          console.error('🚨 UPLOAD SERVER ERROR (500+):', {
+            status,
+            url: error.config?.url,
+            method: error.config?.method?.toUpperCase(),
+            responseData: data,
+            fullError: error
+          });
+          
+          // Only show toast on client side
+          if (typeof window !== 'undefined') {
+            toast.error(message);
+          }
+          return Promise.reject(new Error(message));
+        }
+
+        // Handle client errors
+        if (status >= 400) {
+          const message = data?.message || 'Upload failed';
+          if (typeof window !== 'undefined') {
+            toast.error(message);
+          }
+          return Promise.reject(new Error(message));
+        }
+      }
+
+      // Handle network errors (no timeout handling for uploads)
+      if (!error.response) {
+        if (typeof window !== 'undefined') {
+          toast.error('Network error. Please check your connection.');
+        }
+        return Promise.reject(new Error('Network error'));
+      }
+
+      return Promise.reject(error);
+    }
+  );
+
+  return client;
+};
+
+// Export configured clients
 export const apiClient = createApiClient();
+export const uploadClient = createUploadClient();
 
 // API endpoints
 export const API_ENDPOINTS = {
@@ -182,6 +274,7 @@ export const API_ENDPOINTS = {
     CONFIG: (id: string) => `/api/v1/campaigns/${id}/config`,
     LEAD_LIST: (id: string) => `/api/v1/campaigns/${id}/lead-list`,
     USER_CONNECTED_ACCOUNTS: '/api/v1/campaigns/user/connected-accounts',
+    SEQUENCES: '/api/v1/campaigns/sequences',
     // New campaign management endpoints
     START: (id: string) => `/api/v1/scheduler/campaigns/${id}/start`,
     PAUSE: (id: string) => `/api/v1/scheduler/campaigns/${id}/pause`,
@@ -189,11 +282,33 @@ export const API_ENDPOINTS = {
     EXECUTIONS: (id: string) => `/api/v1/scheduler/campaigns/${id}/executions`,
     RUNNING: '/api/v1/scheduler/campaigns/running',
   },
+  ICP: {
+    QUESTIONS: '/api/v1/icp/questions',
+    QUESTION_BY_ID: (id: string) => `/api/v1/icp/questions/${id}`,
+    SUBMISSIONS: '/api/v1/icp/submissions',
+    SUBMISSION_BY_ID: (id: string) => `/api/v1/icp/submissions/${id}`,
+    CSV_RECOMMENDATIONS: (submissionId: string) => `/api/v1/icp/submissions/${submissionId}/csv-recommendations`,
+  },
   UPLOAD: {
     CSV: '/api/v1/upload/csv',
+    JOB_STATUS: (jobId: string) => `/api/v1/upload/job/${jobId}/status`,
     PROCESSED_CSV: (campaignId: string) => `/api/v1/upload/csv/processed/${campaignId}`,
     PRESIGNED_URL: (fileName: string) => `/api/v1/upload/presigned-url/${fileName}`,
     LEAD_LIST: '/api/v1/upload/lead-list',
+  },
+  PERSONALIZATION: {
+    PROGRESS: (jobId: string) => `/api/v1/personalization/jobs/${jobId}/progress`,
+  },
+  OUTREACH: {
+    MANUAL_REPLY: '/api/v1/outreach/reply',
+    UNVIEWED_EMAILS: (campaignId: string) => `/api/v1/outreach/unviewed-emails/${campaignId}`,
+    THREAD_HISTORY: (campaignId: string, leadEmail: string, stepId: string) => 
+      `/api/v1/outreach/thread-history/${campaignId}/${encodeURIComponent(leadEmail)}/${stepId}`,
+    THREAD_STATS: (campaignId?: string) => 
+      campaignId ? `/api/v1/outreach/thread-stats/${campaignId}` : '/api/v1/outreach/thread-stats',
+    MARK_VIEWED: (campaignId: string, leadEmail: string, stepId: string, messageId: string) => 
+      `/api/v1/outreach/mark-viewed/${campaignId}/${encodeURIComponent(leadEmail)}/${stepId}/${messageId}`,
+    EMAIL_REPLY: '/api/v1/outreach/email-reply',
   },
 } as const;
 
