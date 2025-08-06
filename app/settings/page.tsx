@@ -25,7 +25,7 @@ export default function SettingsPage() {
           {/* <TabsTrigger value="integrations">Integrations</TabsTrigger> */}
           {/* <TabsTrigger value="team">Team</TabsTrigger> */}
           {/* <TabsTrigger value="notifications">Notifications</TabsTrigger> */}
-          <TabsTrigger value="ai">AI Settings</TabsTrigger>
+          {/* <TabsTrigger value="ai">AI Settings</TabsTrigger> */}
         </TabsList>
 
         <TabsContent value="account" className="space-y-6">
@@ -536,7 +536,7 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="ai" className="space-y-6">
+        {/* <TabsContent value="ai" className="space-y-6">
           <Card>
             <CardHeader>
               <CardTitle>AI Settings</CardTitle>
@@ -641,7 +641,7 @@ export default function SettingsPage() {
               <Button>Save AI Settings</Button>
             </CardFooter>
           </Card>
-        </TabsContent>
+        </TabsContent> */}
       </Tabs>
     </div>
   )

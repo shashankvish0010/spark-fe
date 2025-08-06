@@ -19,14 +19,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Bot, Edit, Loader2, ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react"
+import { Mail, Clock, GitBranch, Save, Play, Trash2, Settings, Zap, Edit, Loader2, ChevronLeft, ChevronRight, Eye, EyeOff, ZoomIn, ZoomOut, RotateCcw } from "lucide-react"
 import { CampaignPayload } from "@/src/types/campaign"
 import { 
   convertVisualSequencerToPayload, 
   convertPayloadToVisualSequencer,
   loadCampaignFromDatabase 
 } from "@/src/utils/campaign"
-import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts, useGenerateAI } from "@/features/campaigns"
+import { useCreateCampaignSequence, useCreateSequence, useCreateUserScripts } from "@/src/features/campaigns/hooks"
 import { useSearchParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useConfirmationDialog } from "@/components/ui/confirmation-dialog"
@@ -48,10 +48,8 @@ interface SequencerNode {
     subject?: string
     message?: string
     messageId?: string
-    messageType?: "custom" | "ai_generated"
+    messageType?: "custom"
     messageFormat?: "html" | "text"
-    aiPrompt?: string
-    aiResponse?: string
     delay?: number
     delayUnit?: "minutes" | "hours" | "days"
     condition?: string
@@ -200,6 +198,12 @@ export default function SequencerPage() {
   const [messageFormat, setMessageFormat] = useState<"html" | "text">("html")
   const [showPreview, setShowPreview] = useState(false)
   
+  // Zoom state
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [isPanning, setIsPanning] = useState(false)
+  const [lastPanPoint, setLastPanPoint] = useState({ x: 0, y: 0 })
+  
   // New state for change tracking and modals
   const [hasChanges, setHasChanges] = useState(false)
   const [initialSequencerState, setInitialSequencerState] = useState<VisualSequencer | null>(null)
@@ -218,7 +222,6 @@ export default function SequencerPage() {
   const createCampaignSequenceMutation = useCreateCampaignSequence()
   const createStandaloneSequenceMutation = useCreateSequence()
   const createUserScriptsMutation = useCreateUserScripts()
-  const generateAIMessageMutation = useGenerateAI()
 
   console.log('Sequencer mode:', campaignId ? 'Campaign Sequence' : 'Standalone Sequence')
   console.log(selectedSequencer)
@@ -388,62 +391,14 @@ export default function SequencerPage() {
     })
   }
 
-  // AI Generation function
-  const generateAIMessage = async (prompt: string, channel: string) => {
-    try {
-      const channelType = channel === "linkedin" ? "linkedin" : channel === "sms" ? "message" : "email"
-      
-      console.log('🔵 [FRONTEND] Calling AI generate API:', {
-        channelType,
-        prompt: prompt.substring(0, 100) + (prompt.length > 100 ? '...' : '')
-      })
-      
-      const response = await generateAIMessageMutation.mutateAsync({
-        message: prompt,
-        channel: channelType,
-        tone: "Professional",
-        leadData: {
-          firstName: "{{first_name}}",
-          lastName: "{{last_name}}",
-          company: "{{company}}",
-          title: "{{title}}",
-          industry: "{{industry}}"
-        }
-      })
+  // AI Generation function - REMOVED
+  // const generateAIMessage = async (prompt: string, channel: string) => {
+  //   // This function has been removed as AI generation is no longer supported
+  // }
 
-      console.log('✅ [FRONTEND] AI generate success:', {
-        hasResponse: !!response.response,
-        responseLength: response.response?.length
-      })
-      
-      return response.response || "Generated message content"
-    } catch (error) {
-      console.error('❌ [FRONTEND] AI Generation Error:', error)
-      return "Error generating AI message. Please try again or use custom message."
-    }
-  }
-
-  const handleGenerateAI = async () => {
-    if (!selectedNode || !selectedNode.data.aiPrompt || !selectedNode.channel) return
-    
-    const aiResponse = await generateAIMessage(selectedNode.data.aiPrompt, selectedNode.channel)
-    
-    // Convert plain text response to HTML format
-    const htmlResponse = messageFormat === "html" ? textToHTML(aiResponse) : aiResponse
-    
-    setSelectedNode((prev) =>
-      prev ? { ...prev, data: { ...prev.data, aiResponse: htmlResponse, message: htmlResponse } } : null
-    )
-    
-    setSelectedSequencer((prev) => ({
-      ...prev,
-      nodes: prev.nodes.map((n) =>
-        n.id === selectedNode.id
-          ? { ...n, data: { ...n.data, aiResponse: htmlResponse, message: htmlResponse } }
-          : n
-      ),
-    }))
-  }
+  // const handleGenerateAI = async () => {
+  //   // This function has been removed as AI generation is no longer supported
+  // }
 
   const updateNodeData = (field: string, value: any) => {
     if (!selectedNode) return
@@ -465,7 +420,7 @@ export default function SequencerPage() {
   const handleSaveScript = async () => {
     if (!selectedNode || selectedNode.type !== 'action') return
     
-    const { message, subject, messageType } = selectedNode.data
+    const { message, subject } = selectedNode.data
     const { channel } = selectedNode
     
     if (!message) {
@@ -476,12 +431,9 @@ export default function SequencerPage() {
     try {
       setIsSavingScript(true)
       
-      // Map messageType to backend expected values
-      const backendMessageType = messageType === 'ai_generated' ? 'ai' : 'custom'
-      
       const result = await createUserScriptsMutation.mutateAsync({
         message,
-        messageType: backendMessageType as 'custom' | 'ai',
+        messageType: 'custom',
         messageFormat: messageFormat,
         channel: channel as any,
         subject
@@ -611,19 +563,30 @@ export default function SequencerPage() {
   const handleNodeMouseDown = (e: React.MouseEvent, node: SequencerNode) => {
     e.stopPropagation();
     setDraggingNodeId(node.id);
-    setDragOffset({
-      x: e.clientX - node.position.x,
-      y: e.clientY - node.position.y,
-    });
+    
+    if (canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect()
+      const adjustedX = (e.clientX - rect.left - pan.x) / zoom
+      const adjustedY = (e.clientY - rect.top - pan.y) / zoom
+      
+      setDragOffset({
+        x: adjustedX - node.position.x,
+        y: adjustedY - node.position.y,
+      });
+    }
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (draggingNodeId) {
+    if (draggingNodeId && canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect()
+      const adjustedX = (e.clientX - rect.left - pan.x) / zoom
+      const adjustedY = (e.clientY - rect.top - pan.y) / zoom
+      
       setSelectedSequencer((prev) => ({
         ...prev,
         nodes: prev.nodes.map((n) =>
           n.id === draggingNodeId
-            ? { ...n, position: { x: e.clientX - dragOffset.x, y: e.clientY - dragOffset.y } }
+            ? { ...n, position: { x: adjustedX - dragOffset.x, y: adjustedY - dragOffset.y } }
             : n
         ),
       }));
@@ -631,8 +594,72 @@ export default function SequencerPage() {
   };
 
   const handleMouseUp = () => {
-    setDraggingNodeId(null);
-  };
+    setDraggingNodeId(null)
+    setIsPanning(false)
+  }
+
+  // Zoom control functions
+  const handleZoomIn = () => {
+    setZoom(prev => Math.min(prev + 0.25, 3))
+  }
+
+  const handleZoomOut = () => {
+    setZoom(prev => Math.max(prev - 0.25, 0.25))
+  }
+
+  const handleResetZoom = () => {
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+  }
+
+  const handleCanvasMouseDown = (e: React.MouseEvent) => {
+    if (e.button === 1 || (e.button === 0 && e.altKey)) { // Middle mouse or Alt + Left click
+      e.preventDefault()
+      setIsPanning(true)
+      setLastPanPoint({ x: e.clientX, y: e.clientY })
+    }
+  }
+
+  const handleCanvasMouseMove = (e: React.MouseEvent) => {
+    // Handle panning
+    if (isPanning) {
+      const deltaX = e.clientX - lastPanPoint.x
+      const deltaY = e.clientY - lastPanPoint.y
+      setPan(prev => ({
+        x: prev.x + deltaX,
+        y: prev.y + deltaY
+      }))
+      setLastPanPoint({ x: e.clientX, y: e.clientY })
+    }
+    
+    // Handle node dragging
+    handleMouseMove(e)
+    
+    // Handle connection drawing with zoom/pan compensation
+    if (connectingFromNodeId && canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect()
+      const adjustedX = (e.clientX - rect.left - pan.x) / zoom
+      const adjustedY = (e.clientY - rect.top - pan.y) / zoom
+      setMousePosition({ x: adjustedX, y: adjustedY })
+    }
+  }
+
+  const handleCanvasWheel = (e: React.WheelEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      // Only prevent default and handle zoom when cursor is over the canvas
+      if (canvasRef.current) {
+        const rect = canvasRef.current.getBoundingClientRect()
+        const isOverCanvas = e.clientX >= rect.left && e.clientX <= rect.right && 
+                           e.clientY >= rect.top && e.clientY <= rect.bottom
+        
+        if (isOverCanvas) {
+          e.preventDefault()
+          const delta = e.deltaY > 0 ? -0.1 : 0.1
+          setZoom(prev => Math.max(0.25, Math.min(3, prev + delta)))
+        }
+      }
+    }
+  }
 
   return (
     <div className="h-full flex flex-col">
@@ -816,18 +843,50 @@ export default function SequencerPage() {
 
         {/* Main Canvas */}
         <div className="flex-1 relative overflow-hidden">
+          {/* Zoom Controls */}
+          <div className="absolute top-4 right-4 z-50 flex flex-col items-end space-y-2">
+            <div className="flex items-center space-x-2 bg-white rounded-lg shadow-lg border p-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleZoomOut}
+                disabled={zoom <= 0.25}
+                className="h-8 w-8 p-0"
+                title="Zoom Out"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </Button>
+              <div className="px-2 text-sm font-medium min-w-[60px] text-center">
+                {Math.round(zoom * 100)}%
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleZoomIn}
+                disabled={zoom >= 3}
+                className="h-8 w-8 p-0"
+                title="Zoom In"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleResetZoom}
+                className="h-8 w-8 p-0"
+                title="Reset Zoom"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
           <div
             ref={canvasRef}
             className="w-full h-full bg-gray-25 relative"
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleCanvasDrop}
-            onMouseMove={(e) => {
-              handleMouseMove(e);
-              if (connectingFromNodeId && canvasRef.current) {
-                const rect = canvasRef.current.getBoundingClientRect();
-                setMousePosition({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-              }
-            }}
+            onMouseMove={handleCanvasMouseMove}
             onMouseUp={(e) => {
               handleMouseUp();
               if (connectingFromNodeId) {
@@ -835,102 +894,113 @@ export default function SequencerPage() {
                 setMousePosition(null);
               }
             }}
+            onMouseDown={handleCanvasMouseDown}
+            onWheel={handleCanvasWheel}
           >
-            {/* Grid background */}
-            <div className="absolute inset-0 opacity-30">
-              <svg width="100%" height="100%">
-                <defs>
-                  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e5e7eb" strokeWidth="1" />
-                  </pattern>
-                </defs>
-                <rect width="100%" height="100%" fill="url(#grid)" />
-              </svg>
-            </div>
-
-            {/* Connections */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none">
-              <g className="pointer-events-auto">{selectedSequencer.connections.map(renderConnection)}</g>
-            </svg>
-
-            {/* Temporary connection line */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none z-50">
-              {connectingFromNodeId && mousePosition && (() => {
-                const sourceNode = selectedSequencer.nodes.find(n => n.id === connectingFromNodeId);
-                if (!sourceNode) return null;
-                const startX = sourceNode.position.x + 144;
-                const startY = sourceNode.position.y + 40;
-                return (
-                  <line
-                    x1={startX}
-                    y1={startY}
-                    x2={mousePosition.x}
-                    y2={mousePosition.y}
-                    stroke="#f59e0b"
-                    strokeWidth="3"
-                    strokeDasharray="4"
-                  />
-                );
-              })()}
-            </svg>
-
-            {/* Nodes */}
-            {selectedSequencer.nodes.map((node) => (
-              <div
-                key={node.id}
-                className={`absolute w-36 h-20 rounded-lg border-2 cursor-pointer transition-all hover:shadow-lg ${getNodeColor(node)} ${
-                  selectedNode?.id === node.id ? "ring-2 ring-yellow-400 ring-offset-2" : ""
-                }`}
-                style={{
-                  left: node.position.x,
-                  top: node.position.y,
-                  cursor: draggingNodeId === node.id ? "grabbing" : "grab",
-                }}
-                onClick={() => handleNodeClick(node)}
-                onMouseDown={(e) => handleNodeMouseDown(e, node)}
-                onMouseUp={(e) => {
-                  if (connectingFromNodeId && connectingFromNodeId !== node.id) {
-                    setSelectedSequencer((prev) => ({
-                      ...prev,
-                      connections: [
-                        ...prev.connections,
-                        {
-                          id: `conn_${Date.now()}`,
-                          source: connectingFromNodeId,
-                          target: node.id,
-                          delay: 0,
-                          delayUnit: "minutes",
-                        },
-                      ],
-                    }));
-                  }
-                  setConnectingFromNodeId(null);
-                  setMousePosition(null);
-                }}
-              >
-                {/* Connection handle */}
-                <div
-                  className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-yellow-400 rounded-full cursor-crosshair z-10"
-                  onMouseDown={(e) => {
-                    e.stopPropagation();
-                    setConnectingFromNodeId(node.id);
-                    setMousePosition({ x: node.position.x + 144, y: node.position.y + 40 });
-                  }}
-                />
-                <div className="p-3 h-full flex flex-col">
-                  <div className="flex items-center space-x-2 mb-1">
-                    {getNodeIcon(node)}
-                    <span className="text-xs font-medium truncate">{node.data.title}</span>
-                  </div>
-                  {node.data.description && <p className="text-xs opacity-75 line-clamp-2">{node.data.description}</p>}
-                  {node.channel && (
-                    <Badge variant="secondary" className="text-xs mt-auto self-start">
-                      {node.channel}
-                    </Badge>
-                  )}
-                </div>
+            {/* Transform container for zoom and pan */}
+            <div 
+              className="absolute inset-0 origin-top-left"
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                transformOrigin: '0 0'
+              }}
+            >
+              {/* Grid background */}
+              <div className="absolute inset-0 opacity-30">
+                <svg width="100%" height="100%">
+                  <defs>
+                    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e5e7eb" strokeWidth="1" />
+                    </pattern>
+                  </defs>
+                  <rect width="100%" height="100%" fill="url(#grid)" />
+                </svg>
               </div>
-            ))}
+
+              {/* Connections */}
+              <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                <g className="pointer-events-auto">{selectedSequencer.connections.map(renderConnection)}</g>
+              </svg>
+
+              {/* Temporary connection line */}
+              <svg className="absolute inset-0 w-full h-full pointer-events-none z-50">
+                {connectingFromNodeId && mousePosition && (() => {
+                  const sourceNode = selectedSequencer.nodes.find(n => n.id === connectingFromNodeId);
+                  if (!sourceNode) return null;
+                  const startX = sourceNode.position.x + 144;
+                  const startY = sourceNode.position.y + 40;
+                  return (
+                    <line
+                      x1={startX}
+                      y1={startY}
+                      x2={mousePosition.x}
+                      y2={mousePosition.y}
+                      stroke="#f59e0b"
+                      strokeWidth="3"
+                      strokeDasharray="4"
+                    />
+                  );
+                })()}
+              </svg>
+
+              {/* Nodes */}
+              {selectedSequencer.nodes.map((node) => (
+                <div
+                  key={node.id}
+                  className={`absolute w-36 h-20 rounded-lg border-2 cursor-pointer transition-all hover:shadow-lg ${getNodeColor(node)} ${
+                    selectedNode?.id === node.id ? "ring-2 ring-yellow-400 ring-offset-2" : ""
+                  }`}
+                  style={{
+                    left: node.position.x,
+                    top: node.position.y,
+                    cursor: draggingNodeId === node.id ? "grabbing" : "grab",
+                  }}
+                  onClick={() => handleNodeClick(node)}
+                  onMouseDown={(e) => handleNodeMouseDown(e, node)}
+                  onMouseUp={(e) => {
+                    if (connectingFromNodeId && connectingFromNodeId !== node.id) {
+                      setSelectedSequencer((prev) => ({
+                        ...prev,
+                        connections: [
+                          ...prev.connections,
+                          {
+                            id: `conn_${Date.now()}`,
+                            source: connectingFromNodeId,
+                            target: node.id,
+                            delay: 0,
+                            delayUnit: "minutes",
+                          },
+                        ],
+                      }));
+                    }
+                    setConnectingFromNodeId(null);
+                    setMousePosition(null);
+                  }}
+                >
+                  {/* Connection handle */}
+                  <div
+                    className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 bg-yellow-400 rounded-full cursor-crosshair z-10"
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setConnectingFromNodeId(node.id);
+                      setMousePosition({ x: node.position.x + 144, y: node.position.y + 40 });
+                    }}
+                  />
+                  <div className="p-3 h-full flex flex-col">
+                    <div className="flex items-center space-x-2 mb-1">
+                      {getNodeIcon(node)}
+                      <span className="text-xs font-medium truncate">{node.data.title}</span>
+                    </div>
+                    {node.data.description && <p className="text-xs opacity-75 line-clamp-2">{node.data.description}</p>}
+                    {node.channel && (
+                      <Badge variant="secondary" className="text-xs mt-auto self-start">
+                        {node.channel}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -1038,137 +1108,46 @@ export default function SequencerPage() {
 
                   <div>
                     <Label htmlFor="message-type">Message Type</Label>
-                    <Select
-                      value={selectedNode.data.messageType || "custom"}
-                      onValueChange={(value) => updateNodeData("messageType", value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select message type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="custom">Custom Message</SelectItem>
-                        <SelectItem value="ai_generated">AI Generated</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <div className="p-3 bg-gray-50 rounded-xl border border-gray-200">
+                      <span className="text-gray-600">Custom Message</span>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1">Only custom messages are supported</p>
                   </div>
-
-                  {selectedNode.data.messageType === "ai_generated" && (
-                    <Card className="border-blue-200 bg-blue-50">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-sm font-medium text-blue-800 flex items-center gap-2">
-                          <Bot className="h-4 w-4" />
-                          AI Message Generation
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-3">
-                        <div>
-                          <Label htmlFor="ai-prompt" className="text-sm text-blue-700">
-                            Prompt for AI
-                          </Label>
-                          <Textarea
-                            id="ai-prompt"
-                            value={selectedNode.data.aiPrompt || ""}
-                            onChange={(e) => updateNodeData("aiPrompt", e.target.value)}
-                            className="mt-1 min-h-[80px] border-blue-200 focus:border-blue-400"
-                            placeholder="Describe what kind of message you want AI to generate..."
-                          />
-                        </div>
-                        
-                        <Button
-                          onClick={handleGenerateAI}
-                          disabled={!selectedNode.data.aiPrompt || generateAIMessageMutation.isPending}
-                          className="w-full bg-blue-600 hover:bg-blue-700"
-                          size="sm"
-                        >
-                          {generateAIMessageMutation.isPending ? (
-                            <>
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              Generating...
-                            </>
-                          ) : (
-                            <>
-                              <Bot className="h-4 w-4 mr-2" />
-                              Generate Message
-                            </>
-                          )}
-                        </Button>
-
-                        {selectedNode.data.aiResponse && (
-                          <div>
-                            <div className="flex items-center justify-between mb-2">
-                              <Label htmlFor="ai-response" className="text-sm text-blue-700">
-                                Generated Message
-                              </Label>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => updateNodeData("message", selectedNode.data.aiResponse)}
-                                className="text-blue-600 hover:text-blue-700 h-auto p-1"
-                              >
-                                <Edit className="h-3 w-3 mr-1" />
-                                Use
-                              </Button>
-                            </div>
-                            {messageFormat === "html" ? (
-                              <RichTextEditor
-                                value={selectedNode.data.aiResponse}
-                                onChange={(value) => updateNodeData("aiResponse", value)}
-                                className="min-h-[100px] border-blue-200 focus:border-blue-400"
-                                placeholder="AI generated message will appear here..."
-                              />
-                            ) : (
-                              <Textarea
-                                id="ai-response"
-                                value={selectedNode.data.aiResponse}
-                                onChange={(e) => updateNodeData("aiResponse", e.target.value)}
-                                className="min-h-[100px] border-blue-200 focus:border-blue-400"
-                                placeholder="AI generated message will appear here..."
-                              />
-                            )}
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  )}
 
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center space-x-2">
-                        <Label htmlFor="message">
-                          {selectedNode.data.messageType === "ai_generated" ? "Final Message" : "Message"}
-                        </Label>
-                        <div className="flex items-center space-x-1">
-                          <Button
-                            variant={messageFormat === "html" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => setMessageFormat("html")}
-                            className="h-6 px-2 text-xs"
-                          >
-                            HTML
-                          </Button>
-                          <Button
-                            variant={messageFormat === "text" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => setMessageFormat("text")}
-                            className="h-6 px-2 text-xs"
-                          >
-                            Text
-                          </Button>
-                        </div>
+                      <Label htmlFor="message">Message</Label>
+                      <div className="flex items-center space-x-1">
+                        <Button
+                          variant={messageFormat === "html" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setMessageFormat("html")}
+                          className="h-6 px-2 text-xs"
+                        >
+                          HTML
+                        </Button>
+                        <Button
+                          variant={messageFormat === "text" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setMessageFormat("text")}
+                          className="h-6 px-2 text-xs"
+                        >
+                          Text
+                        </Button>
                       </div>
-                      <div className="flex items-center space-x-2">
-                        {selectedNode.data.message && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setShowPreview(!showPreview)}
-                            className="h-auto py-1 px-2"
-                          >
-                            {showPreview ? <EyeOff className="h-3 w-3 mr-1" /> : <Eye className="h-3 w-3 mr-1" />}
-                            {showPreview ? "Hide" : "Preview"}
-                          </Button>
-                        )}
-                      </div>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      {selectedNode.data.message && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShowPreview(!showPreview)}
+                          className="h-auto py-1 px-2"
+                        >
+                          {showPreview ? <EyeOff className="h-3 w-3 mr-1" /> : <Eye className="h-3 w-3 mr-1" />}
+                          {showPreview ? "Hide" : "Preview"}
+                        </Button>
+                      )}
                     </div>
 
                     {showPreview && selectedNode.data.message ? (
@@ -1184,11 +1163,7 @@ export default function SequencerPage() {
                           <RichTextEditor
                             value={selectedNode.data.message || ""}
                             onChange={(value) => updateNodeData("message", value)}
-                            placeholder={
-                              selectedNode.data.messageType === "ai_generated"
-                                ? "Your final message (generated or manually edited)"
-                                : "Enter your message content..."
-                            }
+                            placeholder="Enter your message content..."
                             className="min-h-[120px]"
                           />
                         ) : (
@@ -1197,20 +1172,10 @@ export default function SequencerPage() {
                             value={selectedNode.data.message || ""}
                             onChange={(e) => updateNodeData("message", e.target.value)}
                             className="min-h-[120px]"
-                            placeholder={
-                              selectedNode.data.messageType === "ai_generated"
-                                ? "Your final message (generated or manually edited)"
-                                : "Enter your message content..."
-                            }
+                            placeholder="Enter your message content..."
                           />
                         )}
                       </div>
-                    )}
-
-                    {selectedNode.data.messageType === "ai_generated" && (
-                      <p className="text-xs text-gray-500 mt-1">
-                        You can edit the AI-generated message or write your own
-                      </p>
                     )}
                     
                     {/* Save Script Button - Repositioned below the editor */}

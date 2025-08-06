@@ -253,6 +253,9 @@ export const API_ENDPOINTS = {
     LOGIN: '/api/v1/auth/login',
     SIGNUP: '/api/v1/auth/signup',
   },
+  DASHBOARD: {
+    DATA: '/api/v1/dashboard/data',
+  },
   AI: {
     GENERATE: '/api/v1/ai/generate',
   },

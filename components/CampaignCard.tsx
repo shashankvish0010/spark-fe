@@ -119,7 +119,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => handleEditCampaign(campaign.id)}>Edit</DropdownMenuItem>
-              <DropdownMenuItem>Duplicate</DropdownMenuItem>
+              {/* <DropdownMenuItem>Duplicate</DropdownMenuItem> */}
               <DropdownMenuItem 
                 onClick={() => handleDeleteCampaign(campaign.id)}
                 className="text-red-600"

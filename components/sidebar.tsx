@@ -35,11 +35,6 @@ const routes = [
     icon: Mail,
   },
   {
-    name: "Inbox",
-    path: "/inbox",
-    icon: Mail,
-  },
-  {
     name: "Inbound Agent",
     path: "/inbound-agent",
     icon: Bot,
@@ -49,11 +44,11 @@ const routes = [
     path: "/qualified-leads",
     icon: Users,
   },
-  {
-    name: "CRM Hub",
-    path: "/crm",
-    icon: Database,
-  },
+  // {
+  //   name: "CRM Hub",
+  //   path: "/crm",
+  //   icon: Database,
+  // },
   // {
   //   name: "Booked Meetings",
   //   path: "/meetings",

@@ -1,6 +1,7 @@
 // Export all features
 export * from './auth';
 export * from './campaigns';
+export * from './dashboard';
 export * from './icp';
 export * from './outreach';
 export * from './uploads';
