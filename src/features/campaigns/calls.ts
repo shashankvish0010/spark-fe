@@ -601,17 +601,17 @@ export const campaignCalls = {
 
 
 
-  // Get campaign sequences
-  getCampaignSequences: async (): Promise<CampaignSequencesResponse> => {
-    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.SEQUENCES);
-    return response.data;
-  },
+  // // Get campaign sequences
+  // getCampaignSequences: async (): Promise<CampaignSequencesResponse> => {
+  //   const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.SEQUENCES);
+  //   return response.data;
+  // },
 
-  // Get personalization job progress
-  getPersonalizationProgress: async (jobId: string): Promise<PersonalizationProgressResponse> => {
-    const response = await apiClient.get(API_ENDPOINTS.PERSONALIZATION.PROGRESS(jobId));
-    return response.data;
-  },
+  // // Get personalization job progress
+  // getPersonalizationProgress: async (jobId: string): Promise<PersonalizationProgressResponse> => {
+  //   const response = await apiClient.get(API_ENDPOINTS.PERSONALIZATION.PROGRESS(jobId));
+  //   return response.data;
+  // },
 
 
 
