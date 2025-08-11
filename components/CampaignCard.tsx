@@ -1,14 +1,14 @@
 "use client"
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
+import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye } from "lucide-react"
-import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress } from "@/features/campaigns"
+import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress } from "@/features/campaigns"
 import Link from "next/link"
 import { toast } from "sonner"
 
@@ -31,6 +31,79 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
   const personalizationJobId = getPersonalizationJobId(campaign)
   const { data: personalizationProgress } = usePersonalizationProgress(personalizationJobId, !!personalizationJobId)
 
+  // Get campaign progress data
+  const { data: campaignProgress, error: progressError, isLoading: progressLoading, refetch: refetchProgress } = useCampaignProgress(
+    campaign.id, 
+    campaign.status === 'running' || campaign.status === 'paused' || campaign.status === 'completed'
+  )
+
+  useEffect(() => {
+    if (campaignProgress) {
+      console.log('Campaign progress updated:', campaignProgress)
+    }
+    if (progressError) {
+      console.error('Progress API error:', progressError)
+    }
+  }, [campaignProgress, progressError])
+
+  // Determine which progress data to use
+  const getProgressData = () => {
+    // Use real-time progress data if available and campaign is active
+    if (campaignProgress && (campaign.status === 'running' || campaign.status === 'paused' || campaign.status === 'completed')) {
+      console.log('Using real-time progress data:', campaignProgress)
+      
+      // Calculate percentage if not provided by API
+      let calculatedPercentage = campaignProgress.progress.percentage || 0
+      if (calculatedPercentage === 0 && campaignProgress.progress.totalLeads > 0) {
+        calculatedPercentage = (campaignProgress.progress.processedLeads / campaignProgress.progress.totalLeads) * 100
+      }
+      
+      return {
+        percentage: calculatedPercentage,
+        totalLeads: campaignProgress.progress.totalLeads || 0,
+        processedLeads: campaignProgress.progress.processedLeads || 0,
+        emailsSent: campaignProgress.progress.emailsSent || 0,
+        emailsFailed: campaignProgress.progress.emailsFailed || 0,
+        emailsDelivered: campaignProgress.progress.emailsDelivered || 0,
+        emailsOpened: campaignProgress.progress.emailsOpened || 0,
+        emailsClicked: campaignProgress.progress.emailsClicked || 0,
+        repliesReceived: campaignProgress.progress.repliesReceived || 0,
+        openRate: campaignProgress.performance?.openRate || 0,
+        clickRate: campaignProgress.performance?.clickRate || 0,
+        replyRate: campaignProgress.performance?.replyRate || 0,
+        bounceRate: campaignProgress.performance?.bounceRate || 0,
+        isRealTime: true
+      }
+    }
+    
+    // Fall back to campaign metrics
+    console.log('Using fallback campaign metrics:', campaign.metrics)
+    
+    // Calculate percentage from metrics if not provided
+    let fallbackPercentage = campaign.metrics?.progress ?? 0
+    if (fallbackPercentage === 0 && campaign.metrics?.leadsCount && campaign.metrics?.sentCount) {
+      fallbackPercentage = (campaign.metrics.sentCount / campaign.metrics.leadsCount) * 100
+    }
+    
+    return {
+      percentage: fallbackPercentage,
+      totalLeads: campaign.metrics?.leadsCount ?? 0,
+      processedLeads: campaign.metrics?.sentCount ?? 0,
+      emailsSent: campaign.metrics?.sentCount ?? 0,
+      emailsFailed: 0,
+      emailsDelivered: 0,
+      emailsOpened: 0,
+      emailsClicked: 0,
+      repliesReceived: campaign.metrics?.repliesCount ?? 0,
+      openRate: campaign.metrics?.openRate ?? 0,
+      clickRate: 0,
+      replyRate: parseFloat(campaign.metrics?.replyRate || '0'),
+      bounceRate: 0,
+      isRealTime: false
+    }
+  }
+
+  const progressData = getProgressData()
 
 
   const getChannelIcon = (channel: CampaignChannel) => {
@@ -138,7 +211,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
               campaign.status === "running" ? "default" : campaign.status === "paused" ? "secondary" : "outline"
             }
           >
-            {campaign.status === "running" ? "Running" : campaign.status === "paused" ? "Paused" : "Draft"}
+            {campaign.status.charAt(0).toUpperCase() + campaign.status.slice(1)}
           </Badge>
           {availableChannels.length > 0 ? (
             availableChannels.map((channel: CampaignChannel) => (
@@ -162,7 +235,10 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
           <div className="flex items-center justify-between text-sm">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-gray-500" />
-              <span>{campaign.metrics?.leadsCount ?? 0} total leads</span>
+              <span>{progressData.totalLeads} total leads</span>
+              {progressData.isRealTime && (
+                <span className="text-green-600 text-xs">• LIVE</span>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-gray-500" />
@@ -178,19 +254,22 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
           </div>
 
           {/* Campaign Stats */}
-          {campaign.metrics?.leadsCount && campaign.metrics.leadsCount > 0 && (
+          {progressData.totalLeads > 0 && (
             <div className="flex items-center justify-between text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded">
               <div className="flex items-center gap-1">
                 <span>Sent:</span>
-                <span className="font-medium">{campaign.metrics?.sentCount ?? 0}</span>
+                <span className="font-medium">{progressData.emailsSent}</span>
+                {progressData.isRealTime && (
+                  <span className="text-green-600 text-[10px]">LIVE</span>
+                )}
               </div>
               <div className="flex items-center gap-1">
                 <span>Replies:</span>
-                <span className="font-medium">{campaign.metrics?.repliesCount ?? 0}</span>
+                <span className="font-medium">{progressData.repliesReceived}</span>
               </div>
               <div className="flex items-center gap-1">
-                <span>Open Rate:</span>
-                <span className="font-medium">{campaign.metrics?.openRate ?? 0}%</span>
+                <span>Reply Rate:</span>
+                <span className="font-medium">{progressData.replyRate.toFixed(1)}%</span>
               </div>
             </div>
           )}
@@ -205,16 +284,31 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
 
           {/* Progress - Always show this row */}
           <div className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span>Progress</span>
-              <span>{campaign.metrics?.progress ?? 0}%</span>
-            </div>
-            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-600 rounded-full transition-all duration-300"
-                style={{ width: `${campaign.metrics?.progress ?? 0}%` }}
-              ></div>
-            </div>
+            <ModernProgressBar
+              value={progressData.percentage}
+              max={100}
+              variant={progressData.isRealTime ? "primary" : "default"}
+              size="md"
+              showAnimation={progressData.isRealTime}
+              showLabel={true}
+              label="Progress"
+              showPercentage={true}
+              showIcon={progressData.isRealTime}
+              status={progressData.isRealTime ? "loading" : undefined}
+              animated={progressData.isRealTime}
+              striped={progressData.isRealTime}
+            />
+            {progressData.isRealTime && campaignProgress && (
+              <div className="text-xs text-gray-500">
+                {campaignProgress.progress.processedLeads} of {campaignProgress.progress.totalLeads} leads processed
+              </div>
+            )}
+            {progressError && progressData.isRealTime && (
+              <div className="text-xs text-red-500">
+                Error loading progress data
+              </div>
+            )}
+                        
           </div>
 
           {/* Additional metrics row */}
@@ -256,23 +350,27 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
         </div>
       )}
 
-      {/* Personalization Progress - Show when job is running */}
-      {campaign.config?.clustering && personalizationJobId && personalizationProgress?.status !== 'completed' && (
-        <div className="px-6 pb-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">Personalization Progress</span>
-              <span className="font-medium">{personalizationProgress?.progress || 0}%</span>
-            </div>
-            <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-blue-600 rounded-full transition-all duration-300"
-                style={{ width: `${personalizationProgress?.progress || 0}%` }}
-              ></div>
-            </div>
-            <div className="text-xs text-gray-500">
-              {personalizationProgress?.currentPhase || 'Initializing...'}
-            </div>
+                {/* Personalization Progress - Show when job is running */}
+          {campaign.config?.clustering && personalizationJobId && personalizationProgress?.status !== 'completed' && (
+            <div className="px-6 pb-4">
+              <div className="space-y-3">
+                <ModernProgressBar
+                  value={personalizationProgress?.progress || 0}
+                  max={100}
+                  variant="info"
+                  size="md"
+                  showAnimation={true}
+                  showLabel={true}
+                  label="Personalization Progress"
+                  showPercentage={true}
+                  showIcon={true}
+                  status="loading"
+                  animated={true}
+                  striped={true}
+                />
+                <div className="text-xs text-gray-500">
+                  {personalizationProgress?.currentPhase || 'Initializing...'}
+                </div>
             
             {/* Tier Distribution */}
             {personalizationProgress && (
@@ -320,7 +418,9 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
               variant="outline" 
               className="w-full"
               onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-              disabled={updateStatusMutation.isPending}
+              disabled={updateStatusMutation.isPending || (campaign.config?.clustering && personalizationProgress?.status !== 'completed')}
+              title={campaign.config?.clustering && personalizationProgress?.status !== 'completed' ? 
+                'Campaign cannot be resumed until personalization is complete' : undefined}
             >
               {updateStatusMutation.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -328,19 +428,27 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
                 <Play className="mr-2 h-4 w-4" />
               )}
               Resume Campaign
+              {campaign.config?.clustering && personalizationProgress?.status !== 'completed' && (
+                <span className="ml-2 text-xs text-amber-600">(Waiting for Personalization)</span>
+              )}
             </Button>
           ) : (
             <Button 
               className="w-full"
               onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-              disabled={updateStatusMutation.isPending}
+              disabled={updateStatusMutation.isPending || (campaign.config?.clustering && personalizationProgress?.status !== 'completed')}
+              title={campaign.config?.clustering && personalizationProgress?.status !== 'completed' ? 
+                'Campaign cannot be launched until personalization is complete' : undefined}
             >
               {updateStatusMutation.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
                 <Play className="mr-2 h-4 w-4" />
               )}
-              Launch Campaign
+              {campaign.config?.clustering ? 'Launch & Pause' : 'Launch Campaign'}
+              {campaign.config?.clustering && personalizationProgress?.status !== 'completed' && (
+                <span className="ml-2 text-xs text-amber-600">(Waiting for Personalization)</span>
+              )}
             </Button>
           )}
         </div>

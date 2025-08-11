@@ -99,6 +99,73 @@ export interface CampaignMetrics {
   isActive: boolean;
   daysRunning: number;
   estimatedCompletion: number;
+  
+  // Channel-specific metrics
+  emailsSent?: number;
+  emailsDelivered?: number;
+  emailsOpened?: number;
+  emailsClicked?: number;
+  emailsBounced?: number;
+  emailsFailed?: number;
+  emailReplyRate?: number;
+  emailNegativeReplies?: number;
+  emailNegativeReplyRate?: number;
+  emailCallsBooked?: number;
+  emailBestSubjectLine?: string;
+  emailBestSubjectOpenRate?: number;
+  emailBestSubjectOpens?: number;
+  emailBestFirstMessageReplyRate?: number;
+  emailBestFirstMessageReplies?: number;
+  emailBestAIPromptReplyRate?: number;
+  emailBestAIPromptCount?: number;
+  avgTimeToOpen?: string;
+  avgTimeToReply?: string;
+  clickRate?: number;
+  
+  linkedinSent?: number;
+  linkedinOpened?: number;
+  linkedinConnectionRequests?: number;
+  linkedinConnectionsAccepted?: number;
+  linkedinConnectionRate?: number;
+  linkedinMessages?: number;
+  linkedinReplyRate?: number;
+  linkedinNegativeReplies?: number;
+  linkedinNegativeReplyRate?: number;
+  linkedinCallsBooked?: number;
+  linkedinProfileViews?: number;
+  linkedinBestConnectionMessage?: string;
+  linkedinBestConnectionRate?: number;
+  linkedinBestConnectionReplies?: number;
+  linkedinBestFirstMessageReplyRate?: number;
+  linkedinBestFirstMessageReplies?: number;
+  linkedinBestAIPromptAcceptanceRate?: number;
+  linkedinBestAIPromptCount?: number;
+  linkedinAvgTimeToConnect?: string;
+  linkedinAvgTimeToReply?: string;
+  
+  smsSent?: number;
+  smsDelivered?: number;
+  smsFailed?: number;
+  smsDeliveryRate?: number;
+  smsReplyRate?: number;
+  smsNegativeReplies?: number;
+  smsNegativeReplyRate?: number;
+  smsCallsBooked?: number;
+  smsOptOuts?: number;
+  smsOptOutRate?: number;
+  smsFailureRate?: number;
+  smsBestMessage?: string;
+  smsBestReplyRate?: number;
+  smsBestReplies?: number;
+  smsBestFollowUpReplyRate?: number;
+  smsBestFollowUpReplies?: number;
+  smsBestAIPromptReplyRate?: number;
+  smsBestAIPromptCount?: number;
+  smsAvgTimeToReply?: string;
+  smsAvgMessageLength?: number;
+  
+  // Overall metrics
+  callsBooked?: number;
 }
 
 export interface Campaign {
@@ -352,6 +419,73 @@ export interface CampaignMetricsData {
   isActive: boolean;
   daysRunning: number;
   estimatedCompletion: number;
+  
+  // Channel-specific metrics
+  emailsSent?: number;
+  emailsDelivered?: number;
+  emailsOpened?: number;
+  emailsClicked?: number;
+  emailsBounced?: number;
+  emailsFailed?: number;
+  emailReplyRate?: number;
+  emailNegativeReplies?: number;
+  emailNegativeReplyRate?: number;
+  emailCallsBooked?: number;
+  emailBestSubjectLine?: string;
+  emailBestSubjectOpenRate?: number;
+  emailBestSubjectOpens?: number;
+  emailBestFirstMessageReplyRate?: number;
+  emailBestFirstMessageReplies?: number;
+  emailBestAIPromptReplyRate?: number;
+  emailBestAIPromptCount?: number;
+  avgTimeToOpen?: string;
+  avgTimeToReply?: string;
+  clickRate?: number;
+  
+  linkedinSent?: number;
+  linkedinOpened?: number;
+  linkedinConnectionRequests?: number;
+  linkedinConnectionsAccepted?: number;
+  linkedinConnectionRate?: number;
+  linkedinMessages?: number;
+  linkedinReplyRate?: number;
+  linkedinNegativeReplies?: number;
+  linkedinNegativeReplyRate?: number;
+  linkedinCallsBooked?: number;
+  linkedinProfileViews?: number;
+  linkedinBestConnectionMessage?: string;
+  linkedinBestConnectionRate?: number;
+  linkedinBestConnectionReplies?: number;
+  linkedinBestFirstMessageReplyRate?: number;
+  linkedinBestFirstMessageReplies?: number;
+  linkedinBestAIPromptAcceptanceRate?: number;
+  linkedinBestAIPromptCount?: number;
+  linkedinAvgTimeToConnect?: string;
+  linkedinAvgTimeToReply?: string;
+  
+  smsSent?: number;
+  smsDelivered?: number;
+  smsFailed?: number;
+  smsDeliveryRate?: number;
+  smsReplyRate?: number;
+  smsNegativeReplies?: number;
+  smsNegativeReplyRate?: number;
+  smsCallsBooked?: number;
+  smsOptOuts?: number;
+  smsOptOutRate?: number;
+  smsFailureRate?: number;
+  smsBestMessage?: string;
+  smsBestReplyRate?: number;
+  smsBestReplies?: number;
+  smsBestFollowUpReplyRate?: number;
+  smsBestFollowUpReplies?: number;
+  smsBestAIPromptReplyRate?: number;
+  smsBestAIPromptCount?: number;
+  smsAvgTimeToReply?: string;
+  smsAvgMessageLength?: number;
+  
+  // Overall metrics
+  callsBooked?: number;
 }
 
 export interface CampaignMetricsResponse {
@@ -419,6 +553,86 @@ export interface PersonalizationProgressResponse {
   success: boolean;
   message: string;
   data: PersonalizationJobProgress;
+}
+
+// Campaign Progress API Types
+export const ProgressStatus = {
+  PENDING: 'pending',
+  IN_PROGRESS: 'in_progress',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+  PAUSED: 'paused'
+} as const;
+
+export type ProgressStatusType = typeof ProgressStatus[keyof typeof ProgressStatus];
+
+export const ExecutionPhase = {
+  INITIALIZATION: 'initialization',
+  ORIGINAL_EMAILS: 'original_emails',
+  FOLLOW_UPS: 'follow_ups',
+  COMPLETED: 'completed'
+} as const;
+
+export interface EmailProgressStep {
+  stepId: string;
+  stepName: string;
+  totalLeads: number;
+  sentLeads: number;
+  percentage: number;
+  contribution: number;
+  isFollowUp: boolean;
+  lastSentAt: string | null;
+}
+
+export interface CampaignProgressData {
+  campaignId: string;
+  status: ProgressStatusType;
+  currentPhase: keyof typeof ExecutionPhase;
+  progress: {
+    percentage: number;
+    totalLeads: number;
+    processedLeads: number;
+    emailsSent: number;
+    emailsFailed: number;
+    emailsQueued: number;
+    emailsDelivered: number;
+    emailsBounced: number;
+    emailsOpened: number;
+    emailsClicked: number;
+    repliesReceived: number;
+  };
+  enhancedProgress: {
+    overallPercentage: number;
+    totalSteps: number;
+    emailProgress: EmailProgressStep[];
+  };
+  timing: {
+    startedAt: string;
+    completedAt: string | null;
+    lastUpdated: string;
+    nextExecutionTime: string;
+    estimatedTimeRemaining: number;
+  };
+  performance: {
+    averageEmailsPerMinute: number;
+    openRate: number;
+    clickRate: number;
+    replyRate: number;
+    bounceRate: number;
+  };
+  campaign: {
+    name: string;
+    processingMethod: string;
+    isFollowUpDay: boolean;
+    currentStepId: string;
+  };
+  error: string | null;
+  retryCount: number;
+}
+
+export interface CampaignProgressResponse {
+  success: boolean;
+  data: CampaignProgressData;
 }
 
 // API Calls
@@ -533,15 +747,7 @@ export const campaignCalls = {
 
   // Update campaign lead list
   updateCampaignLeadList: async (id: string, data: UpdateCampaignLeadListRequest): Promise<UpdateCampaignLeadListResponse> => {
-    const apiClient = axios.create({
-      baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
-      timeout: 0, // No timeout for lead list processing
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('token') : null}`,
-      },
-    });
-
+    // Use the campaigns endpoint for updating lead lists
     const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.LEAD_LIST(id), data);
     return response.data;
   },
@@ -596,6 +802,12 @@ export const campaignCalls = {
   // Get personalization job progress
   getPersonalizationProgress: async (jobId: string): Promise<PersonalizationProgressResponse> => {
     const response = await apiClient.get(API_ENDPOINTS.PERSONALIZATION.PROGRESS(jobId));
+    return response.data;
+  },
+
+  // Get campaign progress (for polling)
+  getCampaignProgress: async (campaignId: string): Promise<CampaignProgressResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.PROGRESS(campaignId));
     return response.data;
   },
 

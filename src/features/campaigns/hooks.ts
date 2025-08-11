@@ -32,6 +32,10 @@ import {
   type CampaignSequence,
   type PersonalizationJobProgress,
   type PersonalizationProgressResponse,
+  type CampaignProgressData,
+  type CampaignProgressResponse,
+  type ProgressStatusType,
+  ProgressStatus,
   CampaignChannel
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
@@ -584,6 +588,59 @@ export const usePersonalizationProgress = (jobId: string | null, enabled: boolea
   }, [query.data?.status]);
 
   return query;
+};
+
+// Get campaign progress query with intelligent polling
+export const useCampaignProgress = (campaignId: string | null, enabled: boolean = true) => {
+  const [shouldPoll, setShouldPoll] = useState(true);
+  
+  // Determine polling interval based on status
+  const getPollingInterval = (status: ProgressStatusType) => {
+    switch (status) {
+      case 'in_progress':
+        return 30000; // 30 seconds for active campaigns
+      case 'paused':
+      case 'completed':
+      case 'failed':
+        return 300000; // 5 minutes for inactive campaigns
+      default:
+        return 60000; // 1 minute for error states
+    }
+  };
+
+  const query = useQuery({
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'progress'],
+    queryFn: () => campaignCalls.getCampaignProgress(campaignId!),
+    enabled: !!campaignId && enabled && shouldPoll,
+    refetchInterval: (query) => {
+      const raw = query.state.data as CampaignProgressResponse | undefined;
+      const status = raw?.data?.status;
+      if (!status) return 60000; // Default 1 minute when no prior data
+      return getPollingInterval(status);
+    },
+    select: (data: CampaignProgressResponse) => data.data,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+  });
+
+  // Stop polling when campaign is completed or failed
+  useEffect(() => {
+    if (query.data?.status === 'completed' || query.data?.status === 'failed') {
+      setShouldPoll(false);
+    }
+  }, [query.data?.status]);
+
+  return query;
+};
+
+// Get campaign configuration by ID
+export const useCampaignConfig = (campaignId: string) => {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(campaignId), 'config'],
+    queryFn: () => campaignCalls.getCampaignById(campaignId),
+    enabled: !!campaignId,
+    staleTime: 300000, // 5 minutes
+  });
 };
 
  

@@ -9,6 +9,10 @@ import {
 
 // Conversion Functions
 export const convertVisualSequencerToPayload = (sequencer: VisualSequencer): CampaignPayload => {
+  // Debug: Log the input sequencer
+  console.log('🔍 convertVisualSequencerToPayload input:', sequencer)
+  console.log('🔍 sequencer.name:', sequencer.name)
+  
   // Sort nodes by their connections to create execution order
   const sortedSteps: CampaignStep[] = []
   const visitedNodes = new Set<string>()
@@ -82,10 +86,10 @@ export const convertVisualSequencerToPayload = (sequencer: VisualSequencer): Cam
   // Build the sequence starting from trigger
   buildSequence(triggerNode.id)
   
-  return {
+  const payload = {
     name: sequencer.name,
     description: sequencer.description,
-    status: sequencer.isActive ? 'active' : 'draft',
+    status: (sequencer.isActive ? 'active' : 'draft') as 'active' | 'draft' | 'paused' | 'completed',
     config: {
       startTrigger: triggerNode.id,
       maxExecutionTime: 30, // 30 days default
@@ -98,6 +102,12 @@ export const convertVisualSequencerToPayload = (sequencer: VisualSequencer): Cam
     },
     steps: sortedSteps
   }
+  
+  // Debug: Log the output payload
+  console.log('🔍 convertVisualSequencerToPayload output:', payload)
+  console.log('🔍 payload.name:', payload.name)
+  
+  return payload
 }
 
 export const getCategoryFromType = (type: string, channel?: string): CampaignStep['category'] => {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
+import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -319,7 +319,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
               <div className="text-sm text-gray-500">Progress</div>
               <div className="flex items-center space-x-2">
                 <span className="text-2xl font-bold">{campaignData.progress}%</span>
-                <Progress value={campaignData.progress} className="w-16 h-2" />
+                <ModernProgressBar
+              value={campaignData.progress}
+              max={100}
+              variant="primary"
+              size="sm"
+              showAnimation={false}
+              showLabel={false}
+              showPercentage={false}
+              animated={false}
+            />
               </div>
             </div>
 
@@ -371,7 +380,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
           <CardContent>
             <div className="text-3xl font-bold text-green-600">{combinedMetrics.overallOpenRate}%</div>
             <div className="text-sm text-gray-500">Across all channels</div>
-            <Progress value={parseFloat(combinedMetrics.overallOpenRate)} className="mt-2 h-2" />
+                          <ModernProgressBar
+                value={parseFloat(combinedMetrics.overallOpenRate)}
+                max={100}
+                variant="success"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             <div className="text-xs text-gray-500 mt-1">
               Email: {sendGridAnalytics.openRate}% • LinkedIn: {(heyReachAnalytics.profileViews / heyReachAnalytics.totalSent * 100).toFixed(1)}%
           </div>
@@ -387,7 +405,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
             <div className="text-sm text-gray-500">
               {sendGridAnalytics.positiveReplies + heyReachAnalytics.positiveReplies + twilioAnalytics.positiveReplies} positive replies
             </div>
-            <Progress value={parseFloat(combinedMetrics.overallPositiveReplyRate)} className="mt-2 h-2" />
+                          <ModernProgressBar
+                value={parseFloat(combinedMetrics.overallPositiveReplyRate)}
+                max={100}
+                variant="info"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             <div className="text-xs text-gray-500 mt-1">
               Email: {sendGridAnalytics.positiveReplyRate}% • LinkedIn: {heyReachAnalytics.positiveReplyRate}% • SMS: {twilioAnalytics.positiveReplyRate}%
             </div>
@@ -441,7 +468,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
               <div className="text-sm text-gray-500">
                 {sendGridAnalytics.opens.toLocaleString()} of {sendGridAnalytics.delivered.toLocaleString()} delivered
               </div>
-              <Progress value={sendGridAnalytics.openRate} className="mt-2 h-2" />
+              <ModernProgressBar
+                value={sendGridAnalytics.openRate}
+                max={100}
+                variant="success"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             </CardContent>
           </Card>
 
@@ -452,7 +488,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
             <CardContent>
               <div className="text-2xl font-bold text-green-600">{sendGridAnalytics.positiveReplyRate}%</div>
               <div className="text-sm text-gray-500">{sendGridAnalytics.positiveReplies} positive replies</div>
-              <Progress value={sendGridAnalytics.positiveReplyRate} className="mt-2 h-2" />
+              <ModernProgressBar
+                value={sendGridAnalytics.positiveReplyRate}
+                max={100}
+                variant="info"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             </CardContent>
           </Card>
 
@@ -605,7 +650,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
               <div className="text-sm text-gray-500">
                 {heyReachAnalytics.connectionsAccepted} of {heyReachAnalytics.connectionRequests}
               </div>
-              <Progress value={heyReachAnalytics.connectionRate} className="mt-2 h-2" />
+              <ModernProgressBar
+                value={heyReachAnalytics.connectionRate}
+                max={100}
+                variant="success"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             </CardContent>
           </Card>
 
@@ -616,7 +670,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
             <CardContent>
               <div className="text-2xl font-bold text-green-600">{heyReachAnalytics.positiveReplyRate}%</div>
               <div className="text-sm text-gray-500">{heyReachAnalytics.positiveReplies} positive replies</div>
-              <Progress value={heyReachAnalytics.positiveReplyRate} className="mt-2 h-2" />
+              <ModernProgressBar
+                value={heyReachAnalytics.positiveReplyRate}
+                max={100}
+                variant="info"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             </CardContent>
           </Card>
 
@@ -765,7 +828,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
               <div className="text-sm text-gray-500">
                 {twilioAnalytics.delivered} of {twilioAnalytics.totalSent} sent
               </div>
-              <Progress value={twilioAnalytics.deliveryRate} className="mt-2 h-2" />
+              <ModernProgressBar
+                value={twilioAnalytics.deliveryRate}
+                max={100}
+                variant="success"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             </CardContent>
           </Card>
 
@@ -776,7 +848,16 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
             <CardContent>
               <div className="text-2xl font-bold text-green-600">{twilioAnalytics.positiveReplyRate}%</div>
               <div className="text-sm text-gray-500">{twilioAnalytics.positiveReplies} positive replies</div>
-              <Progress value={twilioAnalytics.positiveReplyRate} className="mt-2 h-2" />
+              <ModernProgressBar
+                value={twilioAnalytics.positiveReplyRate}
+                max={100}
+                variant="info"
+                size="sm"
+                showAnimation={false}
+                showLabel={false}
+                showPercentage={false}
+                animated={false}
+              />
             </CardContent>
           </Card>
 
@@ -1060,29 +1141,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
             </div>
           </div>
 
-          {/* Overall Best Performers Summary */}
-          <div className="mt-6 pt-6 border-t">
-            <h4 className="font-semibold mb-4">Overall Top Performers</h4>
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="text-center p-4 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg">
-                <div className="text-xs font-medium text-blue-600 mb-1">HIGHEST REPLY RATE</div>
-                <div className="text-sm font-medium">LinkedIn First Message</div>
-                <div className="text-2xl font-bold text-blue-700">34.2%</div>
-              </div>
-              
-              <div className="text-center p-4 bg-gradient-to-br from-green-50 to-green-100 rounded-lg">
-                <div className="text-xs font-medium text-green-600 mb-1">MOST CALLS BOOKED</div>
-                <div className="text-sm font-medium">Email Subject Line</div>
-                <div className="text-2xl font-bold text-green-700">34</div>
-              </div>
-              
-              <div className="text-center p-4 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg">
-                <div className="text-xs font-medium text-purple-600 mb-1">BEST AI PROMPT</div>
-                <div className="text-sm font-medium">LinkedIn Connection</div>
-                <div className="text-2xl font-bold text-purple-700">71.4%</div>
-              </div>
-            </div>
-          </div>
+          
         </CardContent>
       </Card>
 
@@ -1238,7 +1297,20 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
                 <div className="text-sm text-gray-600 mb-4">
                   Uploading and validating your CSV data
                 </div>
-                <Progress value={uploadProgress} className="w-full max-w-md mx-auto" />
+                <ModernProgressBar
+              value={uploadProgress}
+              max={100}
+              variant="primary"
+              size="md"
+              showAnimation={true}
+              showLabel={true}
+              label="Upload Progress"
+              showPercentage={true}
+              showIcon={true}
+              status="loading"
+              animated={true}
+              striped={true}
+            />
                 <div className="text-sm text-gray-500 mt-2">{uploadProgress}% complete</div>
               </div>
             )}

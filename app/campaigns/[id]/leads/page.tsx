@@ -111,7 +111,7 @@ export default function LeadsPage() {
       const interval = setInterval(() => {
         // The usePersonalizationProgress hook will automatically refetch
         // We just need to trigger a re-render
-      }, 3000)
+      }, 30000)
       
       setPollingInterval(interval)
       
