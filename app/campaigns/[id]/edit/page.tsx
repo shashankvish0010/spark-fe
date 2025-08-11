@@ -803,8 +803,8 @@ export default function EditCampaignPage({ params }: { params: Promise<{ id: str
                             <Badge key={account} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
                               {account}
                             </Badge>
-                          ))}
-                        </div>
+                ))}
+              </div>
                       </div>
                     </div>
                   )}
@@ -927,11 +927,11 @@ export default function EditCampaignPage({ params }: { params: Promise<{ id: str
                       <div className="space-y-2">
                         <div className="text-sm font-medium text-amber-700">Channel enabled but no accounts connected</div>
                         <p className="text-xs text-amber-600">This channel was enabled in the campaign but no accounts are currently connected.</p>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
               {/* Summary */}
               {(Object.values(selectedChannelAccounts).some(channels => channels.length > 0) || 

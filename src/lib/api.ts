@@ -90,6 +90,7 @@ const createApiClient = (): AxiosInstance => {
       if (error.response) {
         const { status, data } = error.response;
         const isLoginRequest = error.config?.url?.includes('/auth/login');
+        const isManyChatRequest = error.config?.url?.includes('/manychat');
         
         // Handle authentication errors
         if (status === 401) {
@@ -97,6 +98,12 @@ const createApiClient = (): AxiosInstance => {
           if (isLoginRequest) {
             // Preserve the original error message from backend
             const errorMessage = data?.message || 'Invalid credentials';
+            return Promise.reject(new Error(errorMessage));
+          }
+
+          // Don't logout for ManyChat API validation errors - just show the error
+          if (isManyChatRequest) {
+            const errorMessage = data?.message || 'ManyChat API validation failed';
             return Promise.reject(new Error(errorMessage));
           }
 
