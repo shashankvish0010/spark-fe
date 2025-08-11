@@ -48,7 +48,43 @@ export const useThreadStats = (campaignId?: string) => {
 export const useManualEmailReply = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: ManualReplyRequest) => outreachCalls.manualReply(payload),
+    mutationFn: (payload: ManualReplyRequest) => {
+      // Ensure fromEmail is the owned/agent email if not explicitly provided
+      if (!payload.fromEmail) {
+        try {
+          const threadsQueries = queryClient.getQueriesData<{ data: EmailConversation[] }>({
+            queryKey: ['outreach', 'threads'],
+          });
+
+          let agentFromEmail: string | undefined;
+          for (const [, queryData] of threadsQueries) {
+            const conversations = queryData?.data || [];
+            const match = conversations.find(
+              (c) =>
+                c.campaignId === payload.campaignId &&
+                c.leadEmail === payload.leadEmail &&
+                c.stepId === payload.stepId
+            );
+            if (match?.participants?.agent?.email) {
+              agentFromEmail = match.participants.agent.email;
+              break;
+            }
+          }
+
+          const resolvedPayload: ManualReplyRequest = {
+            ...payload,
+            fromEmail: payload.fromEmail ?? agentFromEmail,
+          };
+
+          return outreachCalls.manualReply(resolvedPayload);
+        } catch (_) {
+          // Fallback to original payload if cache lookup fails
+          return outreachCalls.manualReply(payload);
+        }
+      }
+
+      return outreachCalls.manualReply(payload);
+    },
     onSuccess: () => {
       toast.success('Reply sent');
       queryClient.invalidateQueries({ queryKey: outreachKeys.all });

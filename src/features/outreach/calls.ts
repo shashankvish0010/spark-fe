@@ -67,6 +67,7 @@ export interface ManualReplyRequest {
   subject: string;
   body: string; // HTML or text
   replyTo?: string;
+  fromEmail?: string;
 }
 
 export const outreachCalls = {

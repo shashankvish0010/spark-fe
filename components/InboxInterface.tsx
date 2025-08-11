@@ -295,9 +295,10 @@ export const InboxInterface: React.FC = () => {
         leadEmail: selectedThread.leadEmail,
         stepId: selectedThread.stepId,
         messageId: latestMessage.id,
-        subject: `Re: ${selectedThread.subject}`,
+        subject: `${selectedThread.subject}`,
         body: replyContent,
-        replyTo: undefined
+        replyTo: undefined,
+        fromEmail: selectedThread.participants?.agent?.email
       });
 
       setReplyContent('');

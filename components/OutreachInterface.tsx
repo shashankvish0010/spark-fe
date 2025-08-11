@@ -99,6 +99,13 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
     }
 
     try {
+      const agentEmail = threads?.data?.find(
+        (t: any) =>
+          t.campaignId === (campaignId === 'all' ? 'default' : campaignId) &&
+          t.leadEmail === (leadEmail || 'default@example.com') &&
+          t.stepId === (stepId || 'default')
+      )?.participants?.agent?.email;
+
       await manualReply({
         campaignId: campaignId === 'all' ? 'default' : campaignId,
         leadEmail: leadEmail || 'default@example.com',
@@ -106,7 +113,8 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
         messageId: emailId,
         subject: replyData.subject,
         body: replyData.body,
-        replyTo: replyData.replyTo || undefined
+        replyTo: replyData.replyTo || undefined,
+        fromEmail: agentEmail
       });
 
       // Clear form
@@ -189,7 +197,7 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
         <CardHeader>
           <CardTitle>Unviewed Emails</CardTitle>
           <CardDescription>
-            {unviewedLoading ? 'Loading...' : `${unviewedEmails?.count || 0} unviewed emails`}
+            {unviewedLoading ? 'Loading...' : `${unviewedEmails?.data?.length || 0} unviewed emails`}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -334,8 +342,8 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
                       </span>
                     </div>
                     <div className="text-sm">
-                      <p className="font-medium">Message ID: {thread.messageId}</p>
-                      <p className="text-gray-600 mt-1">{thread.messageThread}</p>
+                      <p className="font-medium">Message ID: {thread.id}</p>
+                      <p className="text-gray-600 mt-1">{thread.snippet}</p>
                     </div>
                   </div>
                 ))}
@@ -366,27 +374,26 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
             </div>
           ) : threads?.data && threads.data.length > 0 ? (
             <div className="space-y-4">
-              {threads.data.slice(0, 10).map((thread) => (
-                <div key={thread.id} className="border rounded-lg p-4">
+              {threads.data.slice(0, 10).map((conversation) => (
+                <div key={conversation.conversationKey} className="border rounded-lg p-4">
                   <div className="flex justify-between items-start mb-2">
                     <div>
-                      <h4 className="font-medium">{thread.subject}</h4>
+                      <h4 className="font-medium">{conversation.subject || 'No subject'}</h4>
                       <p className="text-sm text-gray-600">
-                        {thread.direction === 'sent' ? 'To: ' : 'From: '}
-                        {thread.direction === 'sent' ? thread.to : thread.from}
+                        With: {conversation.participants?.lead?.name || conversation.participants?.lead?.email}
                       </p>
                     </div>
                     <div className="flex items-center space-x-2">
-                      <Badge variant={thread.direction === 'sent' ? 'default' : 'secondary'}>
-                        {thread.direction === 'sent' ? 'Sent' : 'Received'}
-                      </Badge>
+                      {conversation.unreadCount > 0 && (
+                        <Badge variant="secondary">{conversation.unreadCount} unread</Badge>
+                      )}
                       <span className="text-sm text-gray-500">
-                        {new Date(thread.timestamp).toLocaleDateString()}
+                        {new Date(conversation.lastMessageAt).toLocaleDateString()}
                       </span>
                     </div>
                   </div>
                   <p className="text-sm text-gray-600 line-clamp-2">
-                    {thread.text || thread.html?.replace(/<[^>]*>/g, '')}
+                    {conversation.snippet}
                   </p>
                 </div>
               ))}
