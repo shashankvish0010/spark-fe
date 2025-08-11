@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Progress } from "@/components/ui/progress"
+import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { Badge } from "@/components/ui/badge"
 import { Upload, AlertCircle, CheckCircle, ArrowRight } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -266,16 +266,24 @@ export default function UploadLeadsPage() {
             <CardTitle>Processing Leads</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
-            <Progress value={progress} className="h-2" />
-
-            <div className="flex justify-between text-sm">
-              <span>
-                {progress < 75 ? 'Processing and validating data...' : 
-                 progress < 85 ? 'Uploading original file...' :
-                 progress < 100 ? 'Uploading processed file...' : 'Complete!'}
-              </span>
-              <span>{progress}%</span>
-            </div>
+            <ModernProgressBar
+              value={progress}
+              max={100}
+              variant={progress >= 100 ? "success" : "primary"}
+              size="md"
+              showAnimation={progress < 100}
+              showLabel={true}
+              label={
+                progress < 75 ? 'Processing and validating data...' : 
+                progress < 85 ? 'Uploading original file...' :
+                progress < 100 ? 'Uploading processed file...' : 'Complete!'
+              }
+              showPercentage={true}
+              showIcon={true}
+              status={progress >= 100 ? "success" : "loading"}
+              animated={progress < 100}
+              striped={progress < 100}
+            />
 
             {isComplete && (
               <div className="space-y-4">

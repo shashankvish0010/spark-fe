@@ -288,6 +288,8 @@ export const API_ENDPOINTS = {
     TRIGGER: (id: string) => `/api/v1/scheduler/campaigns/${id}/trigger`,
     EXECUTIONS: (id: string) => `/api/v1/scheduler/campaigns/${id}/executions`,
     RUNNING: '/api/v1/scheduler/campaigns/running',
+    // Campaign progress endpoint
+    PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}`,
   },
   ICP: {
     QUESTIONS: '/api/v1/icp/questions',
@@ -307,7 +309,7 @@ export const API_ENDPOINTS = {
     PROGRESS: (jobId: string) => `/api/v1/personalization/jobs/${jobId}/progress`,
   },
   OUTREACH: {
-    MANUAL_REPLY: '/api/v1/outreach/reply',
+    MANUAL_REPLY: '/api/v1/outreach/manual-reply',
     UNVIEWED_EMAILS: (campaignId: string) => `/api/v1/outreach/unviewed-emails/${campaignId}`,
     THREAD_HISTORY: (campaignId: string, leadEmail: string, stepId: string) => 
       `/api/v1/outreach/thread-history/${campaignId}/${encodeURIComponent(leadEmail)}/${stepId}`,
@@ -315,7 +317,7 @@ export const API_ENDPOINTS = {
       campaignId ? `/api/v1/outreach/thread-stats/${campaignId}` : '/api/v1/outreach/thread-stats',
     MARK_VIEWED: (campaignId: string, leadEmail: string, stepId: string, messageId: string) => 
       `/api/v1/outreach/mark-viewed/${campaignId}/${encodeURIComponent(leadEmail)}/${stepId}/${messageId}`,
-    EMAIL_REPLY: '/api/v1/outreach/email-reply',
+    THREADS: (limit?: number) => `/api/v1/outreach/threads${limit ? `?limit=${limit}` : ''}`,
   },
 } as const;
 
