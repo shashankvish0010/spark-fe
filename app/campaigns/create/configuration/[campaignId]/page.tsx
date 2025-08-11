@@ -11,10 +11,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
 import { Checkbox } from "@/components/ui/checkbox"
-import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar } from "lucide-react"
+import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar, Pause } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys } from "@/features/campaigns"
+import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys, useCampaign, usePersonalizationProgress } from "@/features/campaigns"
 import { useQueryClient } from "@tanstack/react-query"
 
 const DAYS_OF_WEEK = [
@@ -79,6 +79,27 @@ export default function ConfigurationPage() {
   const updateStatusMutation = useUpdateCampaignStatus()
   const queryClient = useQueryClient()
   
+  // Get campaign data to check clustering configuration
+  const { data: campaign } = useCampaign(campaignId)
+  
+  // Get personalization progress if clustering is enabled
+  const { data: personalizationProgress } = usePersonalizationProgress(
+    campaign?.personalizationJobId || null, 
+    !!campaign?.personalizationJobId
+  )
+  
+  // Check if clustering is enabled
+  const isClusteringEnabled = campaign?.config?.clustering || false
+  
+  // Check if personalization is completed (100% progress)
+  const isPersonalizationCompleted = personalizationProgress?.status === 'completed' && personalizationProgress?.progress === 100
+  
+  // Check if launch button should be disabled
+  const isLaunchDisabled = isClusteringEnabled && !isPersonalizationCompleted
+  
+  // Check if campaign can be launched (not clustering or personalization completed)
+  const canLaunchCampaign = !isClusteringEnabled || isPersonalizationCompleted
+  
   useEffect(() => {
     setIsMounted(true)
   }, [])
@@ -131,6 +152,12 @@ export default function ConfigurationPage() {
         }
       })
       
+      // Update campaign status to draft
+      await updateStatusMutation.mutateAsync({
+        id: campaignId,
+        status: CampaignStatus.DRAFT
+      })
+      
       toast.success('Campaign saved as draft successfully!')
       router.push('/campaigns')
     } catch (error) {
@@ -159,17 +186,29 @@ export default function ConfigurationPage() {
         }
       })
       
-      // Then update status to running
+      // Determine the status based on clustering configuration
+      let targetStatus: CampaignStatus
+      
+      if (isClusteringEnabled) {
+        // If clustering is enabled, set status to paused until personalization is complete
+        targetStatus = CampaignStatus.PAUSED
+        toast.info('Campaign launched but paused until personalization is complete')
+      } else {
+        // If clustering is disabled, set status to running
+        targetStatus = CampaignStatus.RUNNING
+        toast.success('Campaign launched successfully!')
+      }
+      
+      // Update campaign status
       await updateStatusMutation.mutateAsync({
         id: campaignId,
-        status: CampaignStatus.RUNNING
+        status: targetStatus
       })
       
-      // Invalidate campaign queries to refetch updated data with personalizationJobId
+      // Invalidate campaign queries to refetch updated data
       queryClient.invalidateQueries({ queryKey: campaignKeys.detail(campaignId) })
       queryClient.invalidateQueries({ queryKey: campaignKeys.lists() })
       
-      toast.success('Campaign launched successfully!')
       router.push('/campaigns')
     } catch (error) {
       console.error('❌ Error launching campaign:', error)
@@ -393,7 +432,7 @@ export default function ConfigurationPage() {
                   checked={formData.advancedSettings.aiResponses}
                   onCheckedChange={(checked) => setFormData(prev => ({
                     ...prev,
-                    advancedSettings: { ...prev.advancedSettings, autoStopOnReply: checked }
+                    advancedSettings: { ...prev.advancedSettings, aiResponses: checked }
                   }))}
                 />
               </div>
@@ -404,7 +443,7 @@ export default function ConfigurationPage() {
                   checked={formData.advancedSettings.trackEngagement}
                   onCheckedChange={(checked) => setFormData(prev => ({
                     ...prev,
-                    advancedSettings: { ...prev.advancedSettings, personalization: checked }
+                    advancedSettings: { ...prev.advancedSettings, trackEngagement: checked }
                   }))}
                 />
               </div>
@@ -412,12 +451,42 @@ export default function ConfigurationPage() {
           </CardContent>
         </Card>
 
-        <div className="flex items-start space-x-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-          <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5" />
-          <div className="text-sm text-blue-800">
-            <strong>Note:</strong> You can modify these settings later from the campaign dashboard.
+        {/* Clustering Information */}
+        {isClusteringEnabled && (
+          <div className="mt-4 p-4 border border-amber-200 rounded-lg bg-amber-50">
+            <div className="flex items-start space-x-2">
+              <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5" />
+              <div className="text-sm text-amber-800">
+                <strong>Clustering Enabled:</strong> This campaign uses AI clustering for personalized messaging.
+                {personalizationProgress && (
+                  <div className="mt-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <span>Personalization Progress:</span>
+                      <span className="font-medium">{personalizationProgress.progress}%</span>
+                    </div>
+                    <Progress value={personalizationProgress.progress} className="h-2" />
+                    <div className="text-xs mt-1">
+                      Status: {personalizationProgress.status === 'completed' ? '✅ Complete' : 
+                               personalizationProgress.status === 'in_progress' ? '🔄 In Progress' : 
+                               personalizationProgress.status === 'pending' ? '⏳ Pending' : '❌ Failed'}
+                    </div>
+                    {personalizationProgress.status === 'in_progress' && (
+                      <div className="text-xs mt-1 text-amber-700">
+                        {personalizationProgress.phaseMessage}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {!isPersonalizationCompleted && (
+                  <div className="mt-2 text-xs text-amber-700">
+                    The campaign will be paused until personalization is 100% complete. 
+                    You can resume it from the campaign dashboard once ready.
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Navigation */}
         <div className="flex justify-between pt-6">
@@ -450,7 +519,7 @@ export default function ConfigurationPage() {
             
             <Button 
               onClick={handleLaunchCampaign}
-              disabled={isProcessing || syncConfigMutation.isPending || updateStatusMutation.isPending}
+              disabled={isProcessing || syncConfigMutation.isPending || updateStatusMutation.isPending || isLaunchDisabled}
               className="min-w-[120px]"
             >
               {isProcessing || syncConfigMutation.isPending || updateStatusMutation.isPending ? (
@@ -460,11 +529,19 @@ export default function ConfigurationPage() {
                 </>
               ) : (
                 <>
-                  <Play className="mr-2 h-4 w-4" />
-                  Launch Campaign
+                  {isClusteringEnabled ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
+                  {isClusteringEnabled ? 'Launch & Pause' : 'Launch Campaign'}
                 </>
               )}
             </Button>
+          </div>
+        </div>
+
+        {/* Note */}
+        <div className="flex items-start space-x-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5" />
+          <div className="text-sm text-blue-800">
+            <strong>Note:</strong> You can modify these settings later from the campaign dashboard.
           </div>
         </div>
       </div>

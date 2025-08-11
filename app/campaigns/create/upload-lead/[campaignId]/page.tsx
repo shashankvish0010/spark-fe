@@ -382,13 +382,19 @@ export default function UploadLeadPage() {
   }
 
   const handleNextStep = async () => {
-    // Check if user has either uploaded CSV or selected a sequencer
+    // Check if user has both uploaded CSV and selected a sequencer (both are mandatory)
     const hasUploadResults = uploadResults && uploadResults.total > 0
     const hasSequencer = selectedSequencer !== null
     const hasSequenceId = searchParams.get('sequenceId')
 
-    if (!hasUploadResults && !hasSequencer && !hasSequenceId) {
-      toast.error('Please upload a CSV file or select a sequencer before proceeding')
+    // Both upload and sequencer are required
+    if (!hasUploadResults) {
+      toast.error('Please upload and process a CSV file before proceeding')
+      return
+    }
+
+    if (!hasSequencer && !hasSequenceId) {
+      toast.error('Please select a sequencer before proceeding')
       return
     }
 
@@ -535,11 +541,14 @@ export default function UploadLeadPage() {
         {/* CSV Upload Section */}
         <Card>
           <CardHeader>
-            <CardTitle>Upload Lead List (Optional)</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              Upload Lead List
+              <Badge variant="destructive" className="text-xs">Required</Badge>
+            </CardTitle>
             <CardDescription>
               {searchParams.get('sequenceId')
-                ? "Upload a CSV file with your leads, or proceed with the sequence already associated with this campaign."
-                : "Upload a CSV file with your leads, or select a sequencer below. You can do either or both."}
+                ? "Upload a CSV file with your leads. A sequence is already associated with this campaign."
+                : "Upload a CSV file with your leads. You must also select a sequencer below to proceed."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -811,9 +820,12 @@ export default function UploadLeadPage() {
         {/* Sequencer Selection */}
         <Card>
           <CardHeader>
-            <CardTitle>Select Sequencer (Optional)</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              Select Sequencer
+              <Badge variant="destructive" className="text-xs">Required</Badge>
+            </CardTitle>
             <CardDescription>
-              Choose a pre-built sequencer or create a custom one. This is independent of the CSV upload above.
+              Choose a pre-built sequencer or create a custom one. You must select a sequencer to proceed with the campaign.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -917,6 +929,63 @@ export default function UploadLeadPage() {
           </CardContent>
         </Card>
 
+        {/* Requirements Summary */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Requirements Summary</CardTitle>
+            <CardDescription>
+              Both requirements must be completed before proceeding to the next step.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className={`flex items-center gap-3 p-3 rounded-lg border ${
+                (uploadResults && uploadResults.total > 0) 
+                  ? 'bg-green-50 border-green-200' 
+                  : 'bg-red-50 border-red-200'
+              }`}>
+                {uploadResults && uploadResults.total > 0 ? (
+                  <CheckCircle className="h-5 w-5 text-green-600" />
+                ) : (
+                  <AlertTriangle className="h-5 w-5 text-red-600" />
+                )}
+                <div>
+                  <div className="font-medium text-sm">Lead List Upload</div>
+                  <div className="text-xs text-gray-600">
+                    {uploadResults && uploadResults.total > 0 
+                      ? `${uploadResults.valid} valid leads uploaded`
+                      : 'No leads uploaded yet'
+                    }
+                  </div>
+                </div>
+              </div>
+              
+              <div className={`flex items-center gap-3 p-3 rounded-lg border ${
+                (selectedSequencer || searchParams.get('sequenceId'))
+                  ? 'bg-green-50 border-green-200' 
+                  : 'bg-red-50 border-red-200'
+              }`}>
+                {(selectedSequencer || searchParams.get('sequenceId')) ? (
+                  <CheckCircle className="h-5 w-5 text-green-600" />
+                ) : (
+                  <AlertTriangle className="h-5 w-5 text-red-600" />
+                )}
+                <div>
+                  <div className="font-medium text-sm">Sequencer Selection</div>
+                  <div className="text-xs text-gray-600">
+                    {selectedSequencer 
+                      ? selectedSequencer.name
+                      : searchParams.get('sequenceId')
+                        ? 'Sequence already associated'
+                        : 'No sequencer selected yet'
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Navigation */}
         <div className="flex justify-between pt-6">
           <Link href={`/campaigns/create/icp/${campaignId}`}>
@@ -928,7 +997,7 @@ export default function UploadLeadPage() {
           
           <Button 
             onClick={handleNextStep}
-            disabled={isSavingData}
+            disabled={isSavingData || !(uploadResults && uploadResults.total > 0) || !(selectedSequencer || searchParams.get('sequenceId'))}
             className="min-w-[120px]"
           >
             {isSavingData ? (

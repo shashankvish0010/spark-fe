@@ -3,7 +3,7 @@
 import React from 'react'
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Progress } from "@/components/ui/progress"
+import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { Badge } from "@/components/ui/badge"
 import {
   Brain,
@@ -66,16 +66,29 @@ export function PersonalizationProgressCard({
     }
   }
 
-  const getProgressColor = () => {
+  const getProgressVariant = () => {
     switch (status) {
       case 'completed':
-        return 'bg-green-500'
+        return 'success'
       case 'failed':
-        return 'bg-red-500'
+        return 'error'
       case 'in_progress':
-        return 'bg-blue-500'
+        return 'info'
       default:
-        return 'bg-yellow-500'
+        return 'warning'
+    }
+  }
+
+  const getProgressStatus = () => {
+    switch (status) {
+      case 'completed':
+        return 'success'
+      case 'failed':
+        return 'error'
+      case 'in_progress':
+        return 'loading'
+      default:
+        return 'pending'
     }
   }
 
@@ -94,16 +107,20 @@ export function PersonalizationProgressCard({
 
           {/* Progress Bar */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">{currentPhase}</span>
-              <span className="font-medium text-gray-900">{progress}%</span>
-            </div>
-            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${getProgressColor()}`}
-                style={{ width: `${progress}%` }}
-              ></div>
-            </div>
+            <ModernProgressBar
+              value={progress}
+              max={100}
+              variant={getProgressVariant()}
+              size="md"
+              showAnimation={status === 'in_progress'}
+              showLabel={true}
+              label={currentPhase}
+              showPercentage={true}
+              showIcon={true}
+              status={getProgressStatus()}
+              animated={status === 'in_progress'}
+              striped={status === 'in_progress'}
+            />
             <p className="text-xs text-gray-500">{phaseMessage}</p>
           </div>
 

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
-import { Progress } from "@/components/ui/progress"
+import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { ArrowLeft, ArrowRight, Loader2, Mail, MessageSquare, Smartphone, CheckCircle, ExternalLink, AlertCircle } from "lucide-react"
 import { useConnectedAccounts } from "@/features/user-accounts"
 import { CampaignChannel, useSyncCampaignChannels } from "@/features/campaigns"
@@ -159,11 +159,17 @@ export default function ChannelsPage() {
 
       {/* Progress */}
       <div className="mb-8">
-        <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 2 of 5</span>
-          <span>40%</span>
-        </div>
-        <Progress value={40} className="h-2" />
+        <ModernProgressBar
+          value={40}
+          max={100}
+          variant="primary"
+          size="md"
+          showAnimation={false}
+          showLabel={true}
+          label="Step 2 of 5"
+          showPercentage={true}
+          animated={false}
+        />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span>Create Campaign</span>
           <span>Connect Channels</span>

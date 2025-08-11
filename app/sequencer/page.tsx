@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { RichTextEditor, HTMLPreview, textToHTML } from "@/components/ui/rich-text-editor"
+
 import { 
   Dialog,
   DialogContent,
@@ -102,7 +102,7 @@ const mockSequencer: VisualSequencer = {
       type: "trigger",
       position: { x: 100, y: 100 },
       data: {
-        title: "Lead Magnet Download",
+        title: "Trigger",
         description: "Triggered when someone downloads our guide",
       },
     },
@@ -156,8 +156,7 @@ export default function SequencerPage() {
   const [lastSavedPayload, setLastSavedPayload] = useState<CampaignPayload | null>(null)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isSavingScript, setIsSavingScript] = useState(false)
-  const [messageFormat, setMessageFormat] = useState<"html" | "text">("html")
-  const [showPreview, setShowPreview] = useState(false)
+
   
   // Zoom state
   const [zoom, setZoom] = useState(1)
@@ -204,20 +203,25 @@ export default function SequencerPage() {
     }
   }, [selectedSequencer, initialSequencerState])
 
-  // Initialize sequence name when modal opens
-  useEffect(() => {
-    if (isSaveModalOpen && !sequenceName) {
-      setSequenceName(selectedSequencer.name || "")
-    }
-  }, [isSaveModalOpen, sequenceName, selectedSequencer.name])
-
   // Save sequence function - handles both campaign and standalone modes
   const handleSaveSequence = async () => {
+    return handleSaveSequenceWithSequencer(selectedSequencer)
+  }
+
+  const handleSaveSequenceWithSequencer = async (sequencer: VisualSequencer) => {
     try {
       setIsSaving(true)
       
+      // Debug: Log the sequencer being converted
+      console.log('🔍 Converting sequencer with name:', sequencer.name)
+      console.log('🔍 Full sequencer object:', sequencer)
+      
       // Convert visual sequencer to database payload
-      const payload = convertVisualSequencerToPayload(selectedSequencer)
+      const payload = convertVisualSequencerToPayload(sequencer)
+      
+      // Debug: Log the payload name
+      console.log('🔍 Payload name:', payload.name)
+      console.log('🔍 Full payload object:', payload)
       
       if (campaignId) {
         // Mode 1: Save as part of campaign sequence
@@ -263,7 +267,7 @@ export default function SequencerPage() {
       
       setLastSavedPayload(payload)
       setHasChanges(false) // Reset changes after successful save
-      setInitialSequencerState(JSON.parse(JSON.stringify(selectedSequencer))) // Update initial state
+      setInitialSequencerState(JSON.parse(JSON.stringify(sequencer))) // Update initial state
     } catch (error) {
       console.error('❌ Error saving sequence:', error)
       
@@ -285,16 +289,30 @@ export default function SequencerPage() {
       return
     }
     
-    // Update sequencer name before saving
-    setSelectedSequencer(prev => ({
-      ...prev,
-      name: sequenceName.trim()
-    }))
+    // Debug: Log the current state
+    console.log('🔍 Current selectedSequencer name:', selectedSequencer.name)
+    console.log('🔍 Modal sequenceName:', sequenceName)
     
-    // Close modal and save
+    // Create updated sequencer with new name
+    const updatedSequencer = {
+      ...selectedSequencer,
+      name: sequenceName.trim()
+    }
+    
+    // Debug: Log the updated sequencer
+    console.log('🔍 Updated sequencer name:', updatedSequencer.name)
+    console.log('🔍 Full updated sequencer:', updatedSequencer)
+    
+    // Update state immediately
+    setSelectedSequencer(updatedSequencer)
+    
+    // Close modal and save with updated sequencer
     setIsSaveModalOpen(false)
     setSequenceName("")
-    handleSaveSequence()
+    
+    // Use the updatedSequencer directly to ensure we have the correct name
+    console.log('🔍 About to call handleSaveSequenceWithSequencer with:', updatedSequencer.name)
+    handleSaveSequenceWithSequencer(updatedSequencer)
   }
 
   // Handle Activate button - auto-save first then open campaign creation modal
@@ -395,13 +413,13 @@ export default function SequencerPage() {
       const result = await createUserScriptsMutation.mutateAsync({
         message,
         messageType: 'custom',
-        messageFormat: messageFormat,
+        messageFormat: 'text',
         channel: channel as any,
         subject
       })
       
       updateNodeData('messageId', result.data.messageId)
-      updateNodeData('messageFormat', messageFormat)
+      updateNodeData('messageFormat', 'text')
       
       updateNodeData('message', '')
       
@@ -707,7 +725,10 @@ export default function SequencerPage() {
               <Input
                 id="sequence-name"
                 value={sequenceName}
-                onChange={(e) => setSequenceName(e.target.value)}
+                onChange={(e) => {
+                  console.log('🔍 Input changed to:', e.target.value)
+                  setSequenceName(e.target.value)
+                }}
                 placeholder="Enter a descriptive name for your sequence"
                 className="w-full"
                 autoFocus
@@ -1076,68 +1097,16 @@ export default function SequencerPage() {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <Label htmlFor="message">Message</Label>
-                      <div className="flex items-center space-x-1">
-                        <Button
-                          variant={messageFormat === "html" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setMessageFormat("html")}
-                          className="h-6 px-2 text-xs"
-                        >
-                          HTML
-                        </Button>
-                        <Button
-                          variant={messageFormat === "text" ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setMessageFormat("text")}
-                          className="h-6 px-2 text-xs"
-                        >
-                          Text
-                        </Button>
-                      </div>
+                    <Label htmlFor="message">Message</Label>
+                    <div className="mt-1">
+                      <Textarea
+                        id="message"
+                        value={selectedNode.data.message || ""}
+                        onChange={(e) => updateNodeData("message", e.target.value)}
+                        className="min-h-[120px]"
+                        placeholder="Enter your message content..."
+                      />
                     </div>
-                    <div className="flex items-center space-x-2">
-                      {selectedNode.data.message && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setShowPreview(!showPreview)}
-                          className="h-auto py-1 px-2"
-                        >
-                          {showPreview ? <EyeOff className="h-3 w-3 mr-1" /> : <Eye className="h-3 w-3 mr-1" />}
-                          {showPreview ? "Hide" : "Preview"}
-                        </Button>
-                      )}
-                    </div>
-
-                    {showPreview && selectedNode.data.message ? (
-                      <div className="mt-1">
-                        <HTMLPreview 
-                          html={selectedNode.data.message} 
-                          className="min-h-[120px]"
-                        />
-                      </div>
-                    ) : (
-                      <div className="mt-1">
-                        {messageFormat === "html" ? (
-                          <RichTextEditor
-                            value={selectedNode.data.message || ""}
-                            onChange={(value) => updateNodeData("message", value)}
-                            placeholder="Enter your message content..."
-                            className="min-h-[120px]"
-                          />
-                        ) : (
-                          <Textarea
-                            id="message"
-                            value={selectedNode.data.message || ""}
-                            onChange={(e) => updateNodeData("message", e.target.value)}
-                            className="min-h-[120px]"
-                            placeholder="Enter your message content..."
-                          />
-                        )}
-                      </div>
-                    )}
                     
                     {/* Save Script Button - Repositioned below the editor */}
                     {selectedNode.data.message && !selectedNode.data.messageId && (

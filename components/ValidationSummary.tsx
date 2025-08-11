@@ -4,7 +4,7 @@ import React from 'react'
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
+import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { CheckCircle, AlertTriangle, XCircle, Download, FileText } from "lucide-react"
 import { ValidationResponse } from '@/src/features/uploads/calls'
 
@@ -64,19 +64,31 @@ export function ValidationSummary({ validationResult, onDownload }: ValidationSu
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <div className="mb-2 flex justify-between text-sm">
-                <span>Valid Emails</span>
-                <span>{getValidationPercentage('valid')}%</span>
-              </div>
-              <Progress value={getValidationPercentage('valid')} className="h-2" />
+              <ModernProgressBar
+                value={getValidationPercentage('valid')}
+                max={100}
+                variant="success"
+                size="sm"
+                showAnimation={false}
+                showLabel={true}
+                label="Valid Emails"
+                showPercentage={true}
+                animated={false}
+              />
               <div className="text-xs text-gray-500 mt-1">{validation?.valid} emails</div>
             </div>
             <div>
-              <div className="mb-2 flex justify-between text-sm">
-                <span>Invalid Emails</span>
-                <span>{getValidationPercentage('invalid')}%</span>
-              </div>
-              <Progress value={getValidationPercentage('invalid')} className="h-2" />
+              <ModernProgressBar
+                value={getValidationPercentage('invalid')}
+                max={100}
+                variant="error"
+                size="sm"
+                showAnimation={false}
+                showLabel={true}
+                label="Invalid Emails"
+                showPercentage={true}
+                animated={false}
+              />
               <div className="text-xs text-gray-500 mt-1">{validation?.invalid} emails</div>
             </div>
           </div>

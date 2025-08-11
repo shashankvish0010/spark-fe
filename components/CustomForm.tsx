@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
+import { ModernProgressBar } from '@/components/ui/ModernProgressBar'
 import { CheckCircle, ChevronLeft, ChevronRight, Send, X } from 'lucide-react'
 import { useFormStore } from '@/src/stores/form-store'
 import { useIcpQuestions, useSubmitIcpForm, useUpdateIcpSubmission } from '@/src/features/icp/hooks'
@@ -254,7 +254,16 @@ export function CustomForm({
 
         {/* Progress Bar */}
         <div className="px-6 py-3 bg-gray-50">
-          <Progress value={progress} className="h-2" />
+          <ModernProgressBar
+            value={progress}
+            max={100}
+            variant="primary"
+            size="sm"
+            showAnimation={true}
+            showLabel={false}
+            showPercentage={false}
+            animated={true}
+          />
         </div>
 
         {/* Form Content */}

@@ -7,6 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { 
   Mail, 
   Reply, 
@@ -20,112 +23,292 @@ import {
   RefreshCw,
   Send,
   Paperclip,
-  Smile
+  Smile,
+  Clock,
+  User,
+  ChevronRight,
+  Bot
 } from 'lucide-react';
 import { 
   useUnviewedEmails, 
-  useThreadHistory, 
-  useThreadStats, 
+  useThreads,
+  useManualEmailReply,
+  useMarkEmailViewed,
   useEmailActions,
-  type UnviewedEmail,
-  type ThreadMessage
-} from '@/features/outreach';
+  outreachKeys
+} from '@/src/features/outreach/hooks';
+import { useInboxStore } from '@/src/stores/inbox-store';
+import { toast } from 'sonner';
 
-interface InboxInterfaceProps {
-  campaignId?: string;
+interface ThreadMessage {
+  id: string;
+  direction: 'sent' | 'received';
+  timestamp: string;
+  subject: string;
+  text: string;
+  renderedHtml: string;
+  snippet: string;
+  isReply: boolean;
+  position: number;
 }
 
-export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'all' }) => {
-  const [selectedEmail, setSelectedEmail] = useState<UnviewedEmail | null>(null);
+interface ConversationParticipant {
+  email: string;
+  name: string;
+}
+
+interface ConversationParticipants {
+  lead: ConversationParticipant;
+  agent: ConversationParticipant;
+}
+
+interface EmailConversation {
+  conversationKey: string;
+  campaignId: string;
+  leadEmail: string;
+  stepId: string;
+  subject: string;
+  lastMessageAt: string;
+  messageCount: number;
+  unreadCount: number;
+  snippet: string;
+  participants: ConversationParticipants;
+  messages: ThreadMessage[];
+  isRead: boolean;
+  hasReplies: boolean;
+  lastActivity: string;
+}
+
+interface UnviewedEmail {
+  id: string;
+  campaignId: string;
+  leadEmail: string;
+  stepId: string;
+  threadId: string;
+  messageId: string;
+  timestamp: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const InboxInterface: React.FC = () => {
+  const [selectedThread, setSelectedThread] = useState<EmailConversation | null>(null);
   const [replyMode, setReplyMode] = useState(false);
   const [replyContent, setReplyContent] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'unread' | 'replied'>('all');
-  const [threadCounts, setThreadCounts] = useState<Record<string, number>>({});
-
-  // Hooks
-  const { data: unviewedEmails, isLoading: loadingEmails, refetch } = useUnviewedEmails(campaignId);
-  const { data: threadStats } = useThreadStats(campaignId);
-  const { markEmailViewed, manualReply, isLoading } = useEmailActions();
+  const [markingViewed, setMarkingViewed] = useState<string | null>(null);
   
-  const { data: threadHistory } = useThreadHistory(
-    selectedEmail?.campaignId || '',
-    selectedEmail?.leadEmail || '',
-    selectedEmail?.stepId || ''
-  );
+  // Store
+  const { unviewedCount, setUnviewedCount } = useInboxStore();
+  
+  // Hooks
+  const { data: unviewedEmails, isLoading: loadingEmails, refetch } = useUnviewedEmails('all');
+  const { data: threads, isLoading: loadingThreads } = useThreads(200);
+  
+  const manualReply = useManualEmailReply();
+  const markViewed = useMarkEmailViewed();
+  const emailActions = useEmailActions();
 
-  // Auto-refresh every 30 seconds
+  // Update unviewed count in store
   useEffect(() => {
-    const interval = setInterval(() => {
-      refetch();
-    }, 30000);
-
-    return () => clearInterval(interval);
-  }, [refetch]);
-
-  // Update thread count when thread history changes
-  useEffect(() => {
-    if (selectedEmail && threadHistory?.data) {
-      const emailKey = `${selectedEmail.campaignId}-${selectedEmail.leadEmail}-${selectedEmail.stepId}`;
-      setThreadCounts(prev => ({
-        ...prev,
-        [emailKey]: threadHistory.data.length
-      }));
+    if (unviewedEmails?.data) {
+      console.log('Unviewed emails loaded:', unviewedEmails.data);
+      setUnviewedCount(unviewedEmails.data.length);
     }
-  }, [selectedEmail, threadHistory]);
+  }, [unviewedEmails?.data, setUnviewedCount]);
 
-  const handleEmailSelect = async (email: UnviewedEmail) => {
-    setSelectedEmail(email);
+  // Create a map of unviewed thread IDs for badge display
+  const unviewedThreadIds = useMemo(() => {
+    if (!unviewedEmails?.data) return new Set();
+    const threadIds = new Set(unviewedEmails.data.map(email => email.threadId));
+    console.log('Unviewed thread IDs:', Array.from(threadIds));
+    console.log('Unviewed emails with threadId:', unviewedEmails.data.map(email => ({
+      id: email.id,
+      threadId: email.threadId,
+      campaignId: email.campaignId,
+      leadEmail: email.leadEmail,
+      stepId: email.stepId
+    })));
+    return threadIds;
+  }, [unviewedEmails?.data]);
+
+  // Use conversations directly (no grouping needed since backend returns conversation objects)
+  const conversations = useMemo(() => {
+    if (!threads?.data) return [];
+    
+    console.log('Threads loaded:', threads.data);
+    console.log('Threads with conversationKey:', threads.data.map(thread => ({
+      conversationKey: thread.conversationKey,
+      campaignId: thread.campaignId,
+      leadEmail: thread.leadEmail,
+      stepId: thread.stepId
+    })));
+    
+    // Sort conversations by latest message
+    return threads.data.sort((a, b) => 
+      new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+    );
+  }, [threads?.data]);
+
+  // Filter conversations based on search and filter
+  const filteredConversations = useMemo(() => {
+    return conversations.filter(conversation => {
+      // Check if this conversation has unviewed emails using multiple methods
+      let hasUnviewed = false;
+      
+      // Method 1: Direct conversationKey match
+      if (unviewedThreadIds.has(conversation.conversationKey)) {
+        hasUnviewed = true;
+      }
+      
+      // Method 2: Match by campaignId, leadEmail, and stepId combination
+      if (!hasUnviewed && unviewedEmails?.data) {
+        hasUnviewed = unviewedEmails.data.some(
+          email => email.campaignId === conversation.campaignId &&
+                   email.leadEmail === conversation.leadEmail &&
+                   email.stepId === conversation.stepId
+        );
+      }
+      
+      // Method 3: Create a potential conversationKey and match
+      if (!hasUnviewed && unviewedEmails?.data) {
+        const potentialConversationKey = `${conversation.campaignId}-${conversation.leadEmail}-${conversation.stepId}`;
+        hasUnviewed = unviewedEmails.data.some(
+          email => email.threadId === potentialConversationKey
+        );
+      }
+      
+      const matchesSearch = searchQuery === '' || 
+        conversation.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        conversation.participants.lead.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        conversation.participants.agent.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        conversation.snippet.toLowerCase().includes(searchQuery.toLowerCase());
+      
+      const matchesFilter = filterType === 'all' || 
+        (filterType === 'unread' && hasUnviewed) ||
+        (filterType === 'replied' && conversation.hasReplies);
+      
+      return matchesSearch && matchesFilter;
+    });
+  }, [conversations, searchQuery, filterType, unviewedThreadIds, unviewedEmails?.data]);
+
+  // For now, assume AI responses are disabled by default
+  // This can be enhanced later with proper campaign config fetching
+  const isAIResponseEnabled = (campaignId: string): boolean => {
+    // TODO: Implement proper campaign config fetching
+    return false; // Default to manual replies
+  };
+
+  const handleThreadSelect = async (thread: EmailConversation) => {
+    console.log('handleThreadSelect called with thread:', thread);
+    console.log('unviewedThreadIds:', Array.from(unviewedThreadIds));
+    console.log('thread.conversationKey:', thread.conversationKey);
+    
+    setSelectedThread(thread);
     setReplyMode(false);
     setReplyContent('');
     
-    // Mark as viewed when selected
-    if (!email.isViewed) {
-      await markEmailViewed(
-        email.campaignId,
-        email.leadEmail,
-        email.stepId,
-        email.messageId,
-        false
-      );
+    // Try multiple ways to match unviewed emails with this thread
+    let threadUnviewedEmails: any[] = [];
+    
+    // Method 1: Direct conversationKey match
+    if (unviewedThreadIds.has(thread.conversationKey)) {
+      threadUnviewedEmails = unviewedEmails?.data?.filter(
+        email => email.threadId === thread.conversationKey
+      ) || [];
+      console.log('Method 1 - Direct match found:', threadUnviewedEmails.length, 'emails');
+    }
+    
+    // Method 2: Match by campaignId, leadEmail, and stepId combination
+    if (threadUnviewedEmails.length === 0) {
+      threadUnviewedEmails = unviewedEmails?.data?.filter(
+        email => email.campaignId === thread.campaignId &&
+                 email.leadEmail === thread.leadEmail &&
+                 email.stepId === thread.stepId
+      ) || [];
+      console.log('Method 2 - Combination match found:', threadUnviewedEmails.length, 'emails');
+    }
+    
+    // Method 3: Create a potential conversationKey and match
+    if (threadUnviewedEmails.length === 0) {
+      const potentialConversationKey = `${thread.campaignId}-${thread.leadEmail}-${thread.stepId}`;
+      threadUnviewedEmails = unviewedEmails?.data?.filter(
+        email => email.threadId === potentialConversationKey
+      ) || [];
+      console.log('Method 3 - Generated key match found:', threadUnviewedEmails.length, 'emails');
+    }
+    
+    console.log('Final unviewed emails for thread:', threadUnviewedEmails);
+    
+    // Mark as viewed if we found any unviewed emails
+    if (threadUnviewedEmails.length > 0) {
+      console.log('Thread has unviewed emails, marking as viewed...');
+      setMarkingViewed(thread.conversationKey);
+      try {
+        console.log('Marking', threadUnviewedEmails.length, 'emails as viewed');
+        // Mark all unviewed emails in this thread as viewed
+        for (const unviewedEmail of threadUnviewedEmails) {
+          console.log('Marking email as viewed:', {
+            campaignId: unviewedEmail.campaignId,
+            leadEmail: unviewedEmail.leadEmail,
+            stepId: unviewedEmail.stepId,
+            messageId: unviewedEmail.messageId
+          });
+          
+          await emailActions.markEmailViewed(
+            unviewedEmail.campaignId,
+            unviewedEmail.leadEmail,
+            unviewedEmail.stepId,
+            unviewedEmail.messageId,
+            false // repliedTo = false
+          );
+          console.log('Email marked as viewed successfully');
+        }
+        
+        // Refetch to update unviewed count
+        console.log('Refetching unviewed emails...');
+        refetch();
+      } catch (error) {
+        console.error('Failed to mark as viewed:', error);
+        // Error handling is already done in the useEmailActions hook
+      } finally {
+        setMarkingViewed(null);
+      }
+    } else {
+      console.log('No unviewed emails found for this thread');
     }
   };
 
   const handleSendReply = async () => {
-    if (!selectedEmail || !replyContent.trim()) return;
+    if (!selectedThread || !replyContent.trim()) return;
 
-    await manualReply({
-      campaignId: selectedEmail.campaignId,
-      leadEmail: selectedEmail.leadEmail,
-      stepId: selectedEmail.stepId,
-      messageId: selectedEmail.messageId,
-      subject: `Re: ${selectedEmail.subject}`,
-      body: formatReplyAsHTML(replyContent),
-      replyTo: 'support@yourdomain.com'
-    });
+    const latestMessage = selectedThread.messages[selectedThread.messages.length - 1];
+    if (!latestMessage?.id) {
+      toast.error('Cannot send reply: No valid message to reply to');
+      return;
+    }
 
-    setReplyContent('');
-    setReplyMode(false);
-    refetch(); // Refresh to get updated thread
-  };
+    try {
+      await emailActions.manualReply({
+        campaignId: selectedThread.campaignId,
+        leadEmail: selectedThread.leadEmail,
+        stepId: selectedThread.stepId,
+        messageId: latestMessage.id,
+        subject: `Re: ${selectedThread.subject}`,
+        body: replyContent,
+        replyTo: undefined
+      });
 
-  const formatReplyAsHTML = (content: string): string => {
-    // Convert plain text to HTML with proper formatting
-    const formattedContent = content
-      .split('\n')
-      .map(line => `<p>${line}</p>`)
-      .join('');
-    
-    return `
-      <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-        ${formattedContent}
-        <br>
-        <p style="color: #666; font-size: 12px; border-top: 1px solid #eee; padding-top: 10px; margin-top: 20px;">
-          Best regards,<br>
-          Your Team
-        </p>
-      </div>
-    `;
+      setReplyContent('');
+      setReplyMode(false);
+      
+      // Refetch to get updated thread
+      refetch();
+    } catch (error) {
+      console.error('Failed to send reply:', error);
+      // Error handling is already done in the useEmailActions hook
+    }
   };
 
   const formatTimestamp = (timestamp: string) => {
@@ -143,33 +326,83 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
   };
 
   const getInitials = (name: string, email: string) => {
-    if (name) {
+    if (name && name !== email) {
       return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
     }
     return email.slice(0, 2).toUpperCase();
   };
 
-  const getThreadCount = (email: UnviewedEmail) => {
-    const emailKey = `${email.campaignId}-${email.leadEmail}-${email.stepId}`;
-    return threadCounts[emailKey] || 0;
+
+
+  // Helper function to safely render text content
+  const renderTextContent = (text: string, maxLength: number = 80) => {
+    if (!text) return 'No content available';
+    
+    // Convert to string if it's an object
+    const textString = typeof text === 'string' ? text : String(text);
+    
+    // Clean the text and truncate
+    const cleanedText = textString
+      .replace(/<[^>]*>/g, '') // Remove HTML tags
+      .replace(/&lt;/g, '<') // Decode HTML entities
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ') // Replace multiple spaces with single space
+      .trim();
+    
+    // For reply content, try to extract just the current reply part
+    if (cleanedText.includes('On ') && cleanedText.includes(' wrote:')) {
+      // Extract content before the "On ... wrote:" part
+      const replyMatch = cleanedText.match(/^(.+?)(?=On .+? wrote:)/);
+      if (replyMatch && replyMatch[1].trim()) {
+        const replyText = replyMatch[1].trim();
+        return replyText.length > maxLength 
+          ? `${replyText.substring(0, maxLength)}...` 
+          : replyText;
+      }
+    }
+    
+    return cleanedText.length > maxLength 
+      ? `${cleanedText.substring(0, maxLength)}...` 
+      : cleanedText;
   };
 
-  const filteredEmails = unviewedEmails?.data?.filter(email => {
-    const matchesSearch = email.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         email.senderName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         email.senderEmail.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         email.body.toLowerCase().includes(searchQuery.toLowerCase());
+  // Helper function to extract reply context from renderedHtml
+  const extractReplyContext = (renderedHtml: string) => {
+    if (!renderedHtml) return null;
     
-    const matchesFilter = filterType === 'all' || 
-                         (filterType === 'unread' && !email.isViewed) ||
-                         (filterType === 'replied' && email.repliedTo);
+    // Extract the sender name from the "On ... wrote:" part
+    // Handle both formats: "On Name, email wrote:" and "On Name &lt;email&gt; wrote:"
+    const wroteMatch = renderedHtml.match(/On (.+?) wrote:/);
+    if (wroteMatch) {
+      let sender = wroteMatch[1];
+      
+      // Clean up HTML entities and extract just the name
+      sender = sender
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'");
+      
+      // Extract just the name part (before the email)
+      const nameMatch = sender.match(/^(.+?)(?:,|\s*<|$)/);
+      if (nameMatch) {
+        const name = nameMatch[1].trim();
+        // If name is too long, truncate it
+        return name.length > 20 ? name.substring(0, 20) + '...' : name;
+      }
+      
+      const cleanSender = sender.trim();
+      return cleanSender.length > 20 ? cleanSender.substring(0, 20) + '...' : cleanSender;
+    }
     
-    return matchesSearch && matchesFilter;
-  }) || [];
+    return null;
+  };
 
-  const unreadCount = unviewedEmails?.data?.filter(email => !email.isViewed).length || 0;
-
-  if (loadingEmails) {
+  if (loadingEmails || loadingThreads) {
     return (
       <div className="flex items-center justify-center h-screen">
         <div className="flex items-center space-x-2">
@@ -182,15 +415,15 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
 
   return (
     <div className="flex h-screen bg-white">
-      {/* Sidebar - Email List */}
+      {/* Left Sidebar - Thread List */}
       <div className="w-96 h-full border-r border-gray-200 flex flex-col">
         {/* Header */}
-        <div className="p-2 border-b border-gray-200">
+        <div className="p-4 border-b border-gray-200">
           <div className="flex items-center justify-between mb-4">
             <h1 className="text-xl font-semibold text-gray-900">Inbox</h1>
             <div className="flex items-center space-x-2">
-              <Badge variant="secondary" className="bg-blue-100 text-blue-800">
-                {unreadCount} unread
+              <Badge variant="secondary" className="bg-red-100 text-red-800">
+                {unviewedCount} unread
               </Badge>
               <Button
                 variant="ghost"
@@ -218,9 +451,40 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
           {/* Filter Tabs */}
           <div className="flex space-x-1">
             {[
-              { key: 'all', label: 'All', count: unviewedEmails?.data?.length || 0 },
-              { key: 'unread', label: 'Unread', count: unreadCount },
-              { key: 'replied', label: 'Replied', count: unviewedEmails?.data?.filter(e => e.repliedTo).length || 0 }
+              { key: 'all', label: 'All', count: conversations.length },
+              { 
+                key: 'unread', 
+                label: 'Unread', 
+                count: conversations.filter(c => {
+                  // Check if this conversation has unviewed emails using multiple methods
+                  let hasUnviewed = false;
+                  
+                  // Method 1: Direct conversationKey match
+                  if (unviewedThreadIds.has(c.conversationKey)) {
+                    hasUnviewed = true;
+                  }
+                  
+                  // Method 2: Match by campaignId, leadEmail, and stepId combination
+                  if (!hasUnviewed && unviewedEmails?.data) {
+                    hasUnviewed = unviewedEmails.data.some(
+                      email => email.campaignId === c.campaignId &&
+                               email.leadEmail === c.leadEmail &&
+                               email.stepId === c.stepId
+                    );
+                  }
+                  
+                  // Method 3: Create a potential conversationKey and match
+                  if (!hasUnviewed && unviewedEmails?.data) {
+                    const potentialConversationKey = `${c.campaignId}-${c.leadEmail}-${c.stepId}`;
+                    hasUnviewed = unviewedEmails.data.some(
+                      email => email.threadId === potentialConversationKey
+                    );
+                  }
+                  
+                  return hasUnviewed;
+                }).length 
+              },
+              { key: 'replied', label: 'Replied', count: conversations.filter(c => c.hasReplies).length }
             ].map((filter) => (
               <button
                 key={filter.key}
@@ -237,89 +501,146 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
           </div>
         </div>
 
-        {/* Email List */}
+        {/* Thread List */}
         <ScrollArea className="flex-1">
           <div className="p-2">
-            {filteredEmails.length === 0 ? (
+            {filteredConversations.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <Mail className="h-12 w-12 mx-auto mb-3 text-gray-300" />
                 <p>No emails found</p>
               </div>
             ) : (
-              filteredEmails.map((email) => {
-                const threadCount = getThreadCount(email);
+              filteredConversations.map((conversation) => {
+                // Check if this conversation has unviewed emails using multiple methods
+                let hasUnviewed = false;
+                
+                // Method 1: Direct conversationKey match
+                if (unviewedThreadIds.has(conversation.conversationKey)) {
+                  hasUnviewed = true;
+                }
+                
+                // Method 2: Match by campaignId, leadEmail, and stepId combination
+                if (!hasUnviewed && unviewedEmails?.data) {
+                  hasUnviewed = unviewedEmails.data.some(
+                    email => email.campaignId === conversation.campaignId &&
+                             email.leadEmail === conversation.leadEmail &&
+                             email.stepId === conversation.stepId
+                  );
+                }
+                
+                // Method 3: Create a potential conversationKey and match
+                if (!hasUnviewed && unviewedEmails?.data) {
+                  const potentialConversationKey = `${conversation.campaignId}-${conversation.leadEmail}-${conversation.stepId}`;
+                  hasUnviewed = unviewedEmails.data.some(
+                    email => email.threadId === potentialConversationKey
+                  );
+                }
+                
+                const isSelected = selectedThread?.conversationKey === conversation.conversationKey;
+                const isMarkingViewed = markingViewed === conversation.conversationKey;
+                
                 return (
-                  <div
-                    key={email.id}
-                    onClick={() => handleEmailSelect(email)}
-                    className={`p-3 rounded-lg cursor-pointer transition-all hover:bg-gray-50 mb-2 ${
-                      selectedEmail?.id === email.id 
-                        ? 'bg-blue-50 border border-blue-200' 
-                        : email.isViewed 
-                          ? 'bg-white' 
-                          : 'bg-blue-50 border-l-4 border-l-blue-500'
-                    }`}
-                  >
-                    <div className="flex items-start space-x-3">
-                      <Avatar className="h-8 w-8 flex-shrink-0">
-                        <AvatarImage src="" />
-                        <AvatarFallback className="text-xs">
-                          {getInitials(email.senderName || '', email.senderEmail)}
-                        </AvatarFallback>
-                      </Avatar>
-                      
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between mb-1">
-                          <div className="flex items-center space-x-2">
-                            <span className={`text-sm font-medium truncate ${
-                              !email.isViewed ? 'text-gray-900' : 'text-gray-700'
-                            }`}>
-                              {email.senderName || email.senderEmail}
+                    <div
+                      key={conversation.conversationKey}
+                      onClick={() => !isMarkingViewed && handleThreadSelect(conversation)}
+                      className={`p-3 rounded-lg transition-all hover:bg-gray-50 mb-2 border ${
+                        isMarkingViewed 
+                          ? 'cursor-not-allowed opacity-75' 
+                          : 'cursor-pointer'
+                      } ${
+                        isSelected 
+                          ? 'bg-blue-50 border-blue-200 shadow-sm' 
+                          : hasUnviewed
+                            ? 'bg-gray-50 border-gray-200 shadow-sm'
+                            : 'bg-white border-gray-100 hover:border-gray-200'
+                      }`}
+                    >
+                      <div className="flex items-start space-x-3">
+                        <Avatar className="h-8 w-8 flex-shrink-0">
+                          <AvatarImage src="" />
+                          <AvatarFallback className="text-xs bg-gray-100">
+                            {getInitials(conversation.participants.lead.name, conversation.participants.lead.email)}
+                          </AvatarFallback>
+                        </Avatar>
+                        
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="flex items-center space-x-2">
+                              <span className={`text-sm font-medium truncate ${
+                                hasUnviewed ? 'text-gray-900' : 'text-gray-700'
+                              }`}>
+                                {conversation.participants.lead.name || conversation.participants.lead.email}
+                              </span>
+                              {hasUnviewed && !isMarkingViewed && (
+                                <div className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0"></div>
+                              )}
+                              {isMarkingViewed && (
+                                <RefreshCw className="h-3 w-3 text-blue-500 animate-spin flex-shrink-0" />
+                              )}
+                            </div>
+                            <span className="text-xs text-gray-500 flex-shrink-0">
+                              {formatTimestamp(conversation.lastMessageAt)}
                             </span>
-                            {!email.isViewed && (
-                              <div className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0"></div>
+                          </div>
+                          
+                          <div className="flex items-start justify-between">
+                            <div className={`text-sm mb-1 truncate flex-1 ${
+                              hasUnviewed ? 'font-medium text-gray-900' : 'text-gray-700'
+                            }`}>
+                              {conversation.subject || 'No subject'}
+                            </div>
+                            {hasUnviewed && (
+                              <Badge 
+                                variant="destructive" 
+                                className="ml-2 flex-shrink-0 text-xs bg-red-500 text-white"
+                              >
+                                {conversation.unreadCount}
+                              </Badge>
                             )}
                           </div>
-                          <span className="text-xs text-gray-500 flex-shrink-0">
-                            {formatTimestamp(email.timestamp)}
-                          </span>
-                        </div>
-                        
-                        <div className={`text-sm mb-1 truncate ${
-                          !email.isViewed ? 'font-medium text-gray-900' : 'text-gray-700'
-                        }`}>
-                          {email.subject}
-                        </div>
-                        
-                        <div className="text-xs text-gray-500 truncate">
-                          {email.body.substring(0, 80)}...
-                        </div>
-                        
-                        <div className="flex items-center justify-between mt-1">
-                          {email.repliedTo && (
-                            <Badge variant="outline" className="text-xs">
-                              Replied
-                            </Badge>
+                          
+                          <div className="text-xs text-gray-500 truncate">
+                            {renderTextContent(conversation.snippet || conversation.messages[conversation.messages.length - 1]?.text, 80)}
+                          </div>
+                          {conversation.messages[conversation.messages.length - 1]?.isReply && conversation.messages[conversation.messages.length - 1]?.renderedHtml && (
+                            <div className="text-xs text-blue-600 mt-1">
+                              ↳ {extractReplyContext(conversation.messages[conversation.messages.length - 1].renderedHtml) || 'previous message'}
+                            </div>
                           )}
-                          {threadCount > 1 && (
-                            <Badge variant="secondary" className="text-xs bg-green-100 text-green-700">
-                              {threadCount - 1} replies
-                            </Badge>
-                          )}
+                          
+                          <div className="flex items-center justify-between mt-1">
+                            <div className="flex items-center space-x-2">
+                              {conversation.hasReplies && (
+                                <Badge variant="outline" className="text-xs">
+                                  Replied
+                                </Badge>
+                              )}
+                              {conversation.messages[0]?.isReply && (
+                                <Badge variant="secondary" className="text-xs bg-blue-100 text-blue-700">
+                                  <Reply className="h-3 w-3 mr-1" />
+                                  Reply
+                                </Badge>
+                              )}
+                            </div>
+                            {conversation.messageCount > 1 && (
+                              <Badge variant="secondary" className="text-xs bg-green-100 text-green-700">
+                                {conversation.messageCount} messages
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                );
+                  );
               })
             )}
           </div>
         </ScrollArea>
       </div>
 
-      {/* Main Content - Email View */}
+      {/* Right Side - Email View */}
       <div className="flex-1 flex flex-col">
-        {selectedEmail ? (
+        {selectedThread ? (
           <>
             {/* Email Header */}
             <div className="p-6 border-b border-gray-200">
@@ -327,38 +648,59 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
                 <div className="flex items-start space-x-4">
                   <Avatar className="h-12 w-12">
                     <AvatarImage src="" />
-                    <AvatarFallback>
-                      {getInitials(selectedEmail.senderName || '', selectedEmail.senderEmail)}
+                    <AvatarFallback className="bg-gray-100">
+                      {getInitials(selectedThread.participants.lead.name, selectedThread.participants.lead.email)}
                     </AvatarFallback>
                   </Avatar>
                   
                   <div>
                     <div className="flex items-center space-x-2 mb-1">
                       <h2 className="text-lg font-semibold text-gray-900">
-                        {selectedEmail.senderName || selectedEmail.senderEmail}
+                        {selectedThread.participants.lead.name || selectedThread.participants.lead.email}
                       </h2>
                       <span className="text-sm text-gray-500">
-                        &lt;{selectedEmail.senderEmail}&gt;
+                        &lt;{selectedThread.participants.lead.email}&gt;
                       </span>
                     </div>
                     <div className="text-sm text-gray-600 mb-2">
-                      {formatTimestamp(selectedEmail.timestamp)}
+                      {formatTimestamp(selectedThread.lastMessageAt)}
                     </div>
-                    <h3 className="text-xl font-medium text-gray-900">
-                      {selectedEmail.subject}
-                    </h3>
+                    <div className="flex items-center space-x-2">
+                      <h3 className="text-xl font-medium text-gray-900">
+                        {selectedThread.subject || 'No subject'}
+                      </h3>
+                      {selectedThread.messages[0]?.isReply && (
+                        <Badge variant="secondary" className="text-xs bg-blue-100 text-blue-700">
+                          <Reply className="h-3 w-3 mr-1" />
+                          Reply
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                 </div>
                 
                 <div className="flex items-center space-x-2">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setReplyMode(!replyMode)}
-                    className="h-10 w-10"
-                  >
-                    <Reply className="h-4 w-4" />
-                  </Button>
+                  {/* Show reply button only if AI responses are disabled */}
+                  {!isAIResponseEnabled(selectedThread.campaignId) && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setReplyMode(!replyMode)}
+                      className="h-10 w-10"
+                      title="Reply to this email"
+                    >
+                      <Reply className="h-4 w-4" />
+                    </Button>
+                  )}
+                  
+                  {/* Show AI indicator if AI responses are enabled */}
+                  {isAIResponseEnabled(selectedThread.campaignId) && (
+                    <div className="flex items-center space-x-2 px-3 py-1 bg-green-100 rounded-full">
+                      <Bot className="h-4 w-4 text-green-600" />
+                      <span className="text-xs text-green-700 font-medium">AI Enabled</span>
+                    </div>
+                  )}
+                  
                   <Button variant="ghost" size="icon" className="h-10 w-10">
                     <MoreVertical className="h-4 w-4" />
                   </Button>
@@ -370,11 +712,16 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
             <ScrollArea className="flex-1 p-6">
               <div className="max-w-4xl">
                 {/* Thread History */}
-                {threadHistory?.data && threadHistory.data.length > 0 && (
+                {selectedThread.messages && selectedThread.messages.length > 1 ? (
                   <div className="mb-6">
-                    <h4 className="text-sm font-medium text-gray-700 mb-3">Thread History</h4>
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="text-sm font-medium text-gray-700">Thread History</h4>
+                      <Badge variant="outline" className="text-xs">
+                        {selectedThread.messageCount} messages in conversation
+                      </Badge>
+                    </div>
                     <div className="space-y-3">
-                      {threadHistory.data.map((message: ThreadMessage) => (
+                      {selectedThread.messages.slice(0, -1).map((message: ThreadMessage) => (
                         <div
                           key={message.id}
                           className={`p-4 rounded-lg border ${
@@ -384,21 +731,46 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
                           }`}
                         >
                           <div className="flex items-center justify-between mb-2">
-                            <span className="text-sm font-medium">
-                              {message.direction === 'sent' ? 'You' : message.metadata.senderName || message.metadata.senderEmail}
-                            </span>
+                            <div className="flex items-center space-x-2">
+                              <span className="text-sm font-medium">
+                                {message.direction === 'sent' ? 'You' : selectedThread.participants.lead.name}
+                              </span>
+                              {message.direction === 'sent' && (
+                                <Badge variant="outline" className="text-xs">
+                                  Sent
+                                </Badge>
+                              )}
+                            </div>
                             <span className="text-xs text-gray-500">
                               {formatTimestamp(message.timestamp)}
                             </span>
                           </div>
-                          <div className="text-sm text-gray-700 mb-2">
-                            {message.subject}
-                          </div>
-                          <div className="text-sm text-gray-600 whitespace-pre-wrap">
-                            {message.body}
+                          <div className="text-sm text-gray-600">
+                            {message.renderedHtml ? (
+                              <div 
+                                className="email-content gmail-style"
+                                dangerouslySetInnerHTML={{ __html: message.renderedHtml }}
+                                style={{
+                                  fontSize: '13px',
+                                  lineHeight: '1.5',
+                                  color: '#5f6368',
+                                }}
+                              />
+                            ) : (
+                              <div className="whitespace-pre-wrap">
+                                {renderTextContent(message.text || '', 200)}
+                              </div>
+                            )}
                           </div>
                         </div>
                       ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mb-6">
+                    <h4 className="text-sm font-medium text-gray-700 mb-3">Thread History</h4>
+                    <div className="text-sm text-gray-500 italic">
+                      No thread history available
                     </div>
                   </div>
                 )}
@@ -406,14 +778,33 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
                 {/* Current Email */}
                 <div className="bg-white border border-gray-200 rounded-lg p-6">
                   <div className="prose max-w-none">
-                    <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
-                      {selectedEmail.body}
-                    </div>
+                    {selectedThread.messages[selectedThread.messages.length - 1]?.renderedHtml ? (
+                      <div 
+                        className="email-content gmail-style"
+                        dangerouslySetInnerHTML={{ __html: selectedThread.messages[selectedThread.messages.length - 1].renderedHtml }}
+                        style={{
+                          fontSize: '14px',
+                          lineHeight: '1.6',
+                          color: '#202124',
+                          fontFamily: 'Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+                        }}
+                      />
+                    ) : selectedThread.messages[selectedThread.messages.length - 1]?.text ? (
+                      <div 
+                        className="whitespace-pre-wrap text-gray-700 leading-relaxed"
+                      >
+                        {renderTextContent(selectedThread.messages[selectedThread.messages.length - 1].text || '', 1000)}
+                      </div>
+                    ) : (
+                      <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
+                        {renderTextContent(selectedThread.messages[selectedThread.messages.length - 1]?.text || '', 1000)}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Reply Section */}
-                {replyMode && (
+                {/* Reply Section - Only show if AI responses are disabled */}
+                {replyMode && !isAIResponseEnabled(selectedThread.campaignId) && (
                   <div className="mt-6 bg-white border border-gray-200 rounded-lg p-6">
                     <div className="flex items-center justify-between mb-4">
                       <h4 className="text-lg font-medium text-gray-900">Reply</h4>
@@ -427,7 +818,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
                       </div>
                     </div>
                     
-                    <textarea
+                    <Textarea
                       value={replyContent}
                       onChange={(e) => setReplyContent(e.target.value)}
                       placeholder="Type your reply..."
@@ -436,7 +827,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
                     
                     <div className="flex items-center justify-between mt-4">
                       <div className="text-sm text-gray-500">
-                        Replying to {selectedEmail.senderName || selectedEmail.senderEmail}
+                        Replying to {selectedThread.participants.lead.name || selectedThread.participants.lead.email}
                       </div>
                       <div className="flex items-center space-x-2">
                         <Button
@@ -447,12 +838,27 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId = 'al
                         </Button>
                         <Button
                           onClick={handleSendReply}
-                          disabled={isLoading || !replyContent.trim()}
+                          disabled={emailActions.isLoading || !replyContent.trim()}
                           className="bg-blue-600 hover:bg-blue-700"
                         >
                           <Send className="h-4 w-4 mr-2" />
-                          {isLoading ? 'Sending...' : 'Send Reply'}
+                          {emailActions.isLoading ? 'Sending...' : 'Send Reply'}
                         </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* AI Response Notice */}
+                {isAIResponseEnabled(selectedThread.campaignId) && (
+                  <div className="mt-6 bg-green-50 border border-green-200 rounded-lg p-4">
+                    <div className="flex items-center space-x-2">
+                      <Bot className="h-5 w-5 text-green-600" />
+                      <div>
+                        <h4 className="text-sm font-medium text-green-800">AI Response Enabled</h4>
+                        <p className="text-sm text-green-700">
+                          This campaign has AI responses enabled. Replies will be handled automatically.
+                        </p>
                       </div>
                     </div>
                   </div>
