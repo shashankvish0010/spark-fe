@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Badge } from "@/components/ui/badge"
 import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw } from "lucide-react"
 import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit } from "@/features/campaigns"
 import Link from "next/link"
@@ -37,11 +38,22 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
   const { data: dailyLimitData, isLoading: dailyLimitLoading, error: dailyLimitError } = useCampaignDailyLimit(campaign.id)
 
   // Get campaign progress data
+  // Only enable progress polling when campaign is running to avoid unnecessary API calls
+  // For completed campaigns, we'll fetch progress once to get final stats
   const { data: campaignProgress, error: progressError, isLoading: progressLoading, refetch: refetchProgress } = useCampaignProgress(
     campaign.id, 
-    // Enable progress polling for all campaign statuses to catch progress during personalization, setup, etc.
-    true
+    campaign.status === 'running'
   )
+  
+  // Fetch progress once for completed campaigns to get final stats
+  useEffect(() => {
+    if (campaign.status === 'completed' && !campaignProgress) {
+      refetchProgress()
+    }
+  }, [campaign.status, campaignProgress, refetchProgress])
+  
+
+
   // Determine which progress data to use
   const getProgressData = () => {
     // Use real-time progress data if available and campaign is active
@@ -52,6 +64,11 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
       let calculatedPercentage = campaignProgress.progress.percentage || 0
       if (calculatedPercentage === 0 && campaignProgress.progress.totalLeads > 0) {
         calculatedPercentage = (campaignProgress.progress.processedLeads / campaignProgress.progress.totalLeads) * 100
+      }
+      
+      // For completed campaigns, ensure we show 100% if all leads were processed
+      if (campaign.status === 'completed' && calculatedPercentage < 100 && campaignProgress.progress.processedLeads >= campaignProgress.progress.totalLeads) {
+        calculatedPercentage = 100
       }
       
       return {
@@ -68,7 +85,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
         clickRate: campaignProgress.performance?.clickRate || 0,
         replyRate: campaignProgress.performance?.replyRate || 0,
         bounceRate: campaignProgress.performance?.bounceRate || 0,
-        isRealTime: true
+        isRealTime: campaign.status === 'running'
       }
     }
     
@@ -100,6 +117,12 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
   }
 
   const progressData = getProgressData()
+
+  // Determine if refresh button should be enabled
+  const isRefreshEnabled = campaign.status === 'running'
+  
+  // Determine if auto-refresh should be shown
+  const showAutoRefresh = campaign.status === 'running'
 
 
   const getChannelIcon = (channel: CampaignChannel) => {
@@ -283,14 +306,14 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
             <ModernProgressBar
               value={progressData.percentage}
               max={100}
-              variant={progressData.isRealTime ? "primary" : "default"}
+              variant={campaign.status === 'completed' ? "success" : progressData.isRealTime ? "primary" : "default"}
               size="md"
               showAnimation={progressData.isRealTime}
               showLabel={true}
-              label="Progress"
+              label={campaign.status === 'completed' ? "Final Progress" : "Progress"}
               showPercentage={true}
               showIcon={progressData.isRealTime}
-              status={progressData.isRealTime ? "loading" : undefined}
+              status={campaign.status === 'completed' ? "success" : progressData.isRealTime ? "loading" : undefined}
               animated={progressData.isRealTime}
               striped={progressData.isRealTime}
             />
@@ -299,7 +322,12 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
                 {campaignProgress.progress.processedLeads} of {campaignProgress.progress.totalLeads} leads processed
               </div>
             )}
-            {progressError && progressData.isRealTime && (
+            {campaign.status === 'completed' && campaignProgress && (
+              <div className="text-xs text-gray-500">
+                Final stats: {campaignProgress.progress.processedLeads} of {campaignProgress.progress.totalLeads} leads processed
+              </div>
+            )}
+            {progressError && (progressData.isRealTime || campaign.status === 'completed') && (
               <div className="text-xs text-red-500">
                 Error loading progress data
               </div>
@@ -307,32 +335,55 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
             
             {/* Manual refresh button */}
             <div className="flex items-center justify-between mt-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => refetchProgress()}
-                disabled={progressLoading}
-                className="text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-              >
-                {progressLoading ? (
-                  <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                ) : (
-                  <RefreshCw className="h-3 w-3 mr-1" />
-                )}
-                Refresh Progress
-              </Button>
-              <div className="flex items-center space-x-2 text-xs text-gray-400">
-                <span>
-                  Auto-refresh: {campaignProgress?.status === 'in_progress' ? '8s' : '15s'}
-                </span>
-                {progressData.isRealTime && (
-                  <div className="flex space-x-1">
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></div>
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }}></div>
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }}></div>
-                  </div>
-                )}
-              </div>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => refetchProgress()}
+                      disabled={progressLoading || !isRefreshEnabled}
+                      className={`text-xs ${isRefreshEnabled ? 'text-blue-600 hover:text-blue-700 hover:bg-blue-50' : 'text-gray-400 cursor-not-allowed'}`}
+                    >
+                      {progressLoading ? (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3 mr-1" />
+                      )}
+                      Refresh Progress
+                    </Button>
+                  </TooltipTrigger>
+                  {!isRefreshEnabled && (
+                    <TooltipContent>
+                      <p>
+                        {campaign.status === 'completed' ? 'Campaign completed - showing final stats' : 
+                         campaign.status === 'paused' ? 'Campaign paused - refresh disabled' : 
+                         campaign.status === 'draft' ? 'Campaign draft - refresh disabled' : 'Refresh disabled for this campaign status'}
+                      </p>
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </TooltipProvider>
+              {showAutoRefresh ? (
+                <div className="flex items-center space-x-2 text-xs text-gray-400">
+                  <span>
+                    Auto-refresh: {campaignProgress?.status === 'in_progress' ? '8s' : '15s'}
+                  </span>
+                  {progressData.isRealTime && (
+                    <div className="flex space-x-1">
+                      <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></div>
+                      <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }}></div>
+                      <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }}></div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-xs text-gray-400">
+                  {campaign.status === 'completed' ? 'Campaign completed - showing final stats' : 
+                   campaign.status === 'paused' ? 'Campaign paused - refresh disabled' : 
+                   campaign.status === 'draft' ? 'Campaign draft - refresh disabled' : 'Refresh disabled'}
+                </div>
+              )}
             </div>
                         
           </div>

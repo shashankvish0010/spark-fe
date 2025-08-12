@@ -19,7 +19,7 @@ import { useCsvRequirementsStore } from "@/src/stores/csv-requirements-store"
 import { useClusteringStore } from "@/src/stores/clustering-store"
 import { DuplicateLeadsSelector } from "@/components/DuplicateLeadsSelector"
 import { ValidationSummary } from "@/components/ValidationSummary"
-import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, uploadCalls } from "@/src/features/uploads/calls"
+import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, uploadCalls, processCSVData } from "@/src/features/uploads/calls"
 
 // Remove hardcoded sequencer options - will use API data instead
 
@@ -82,6 +82,7 @@ export default function UploadLeadPage() {
   const [jobId, setJobId] = useState<string | null>(null)
   const [currentPhase, setCurrentPhase] = useState<string>('')
   const [isUploadComplete, setIsUploadComplete] = useState(false)
+  const [duplicatesResolved, setDuplicatesResolved] = useState(false)
 
   // Sequencer state
   const [selectedSequencer, setSelectedSequencer] = useState<any>(null)
@@ -91,9 +92,9 @@ export default function UploadLeadPage() {
   const updateLeadListMutation = useUpdateCampaignLeadList()
   
   // Enhanced CSV processor (now queue-based)
-  const { processCSVFileWithDuplicates, isProcessing: isEnhancedProcessing } = useEnhancedCSVProcessor()
+  const { processCSVFileWithDuplicates, handleDuplicateResolution, isProcessing: isEnhancedProcessing } = useEnhancedCSVProcessor()
   
-  // Job status polling
+  // Job status polling for CSV upload processing
   const { data: jobStatus, isLoading: isJobLoading } = useJobStatus(jobId, true)
   
   // Get campaign sequences from API
@@ -117,14 +118,19 @@ export default function UploadLeadPage() {
         
         // Check if we have duplicates that need user selection
         // Only show duplicate selection if we haven't already processed duplicates
-        if (result.duplicates && result.duplicates.hasDuplicates && result.duplicates.duplicates.length > 0 && uploadStep !== 4) {
+        if (result.duplicates && result.duplicates.hasDuplicates && result.duplicates.duplicates.length > 0 && uploadStep !== 4 && !duplicatesResolved) {
           setDuplicatesData(result.duplicates.duplicates)
           setUploadStep(4) // Show duplicate selection
         } else {
           // No duplicates or duplicates already handled, show validation summary
           const validationResponse: ValidationResponse = {
             message: 'Processing completed successfully',
-            data: result
+            data: {
+              original: result.original || { fileName: '', fileUrl: '', size: 0 },
+              processed: result.processed || { fileName: '', fileUrl: '', size: 0, processedRows: 0 },
+              validation: result.validation || { total: 0, valid: 0, invalid: 0, validationReasons: { valid: 0, invalid_syntax: 0, domain_not_reachable: 0, no_mx_record: 0 } },
+              duplicates: result.duplicates || { hasDuplicates: false, duplicates: [], totalLeads: 0, duplicatesCount: 0, uniqueLeadsCount: 0 }
+            }
           }
           setValidationResult(validationResponse)
           
@@ -143,15 +149,15 @@ export default function UploadLeadPage() {
           setIsUploadComplete(true)
           
           // Save the processed data to the campaign
-          if (validationData?.valid > 0) {
+          if (validationData && validationData.valid > 0) {
             updateLeadListMutation.mutateAsync({
               id: campaignId,
               data: {
                 processedFileUrl: result.processed?.fileUrl,
                 originalFileUrl: result.original?.fileUrl,
-                totalLeads: validationData?.total || 0,
-                validLeads: validationData?.valid || 0,
-                invalidLeads: validationData?.invalid || 0,
+                totalLeads: validationData.total || 0,
+                validLeads: validationData.valid || 0,
+                invalidLeads: validationData.invalid || 0,
               }
             }).then(() => {
               setCsvDataSaved(true)
@@ -167,6 +173,18 @@ export default function UploadLeadPage() {
         setJobId(null)
         setCurrentPhase('')
         setIsProcessing(false) // Reset processing state when job completes
+        
+        // Show success message
+        toast.success('CSV processing completed successfully!')
+        
+        // Show additional information about what was processed
+        if (result.validation) {
+          const validation = result.validation
+          toast.info(
+            `Validation results: ${validation.valid} valid leads, ${validation.invalid} invalid leads processed. ` +
+            'You can now proceed to select your sequencer and continue with campaign setup.'
+          )
+        }
       } else if (jobStatus.status === 'failed') {
         toast.error(jobStatus.error || 'Job processing failed')
         setJobId(null)
@@ -178,6 +196,20 @@ export default function UploadLeadPage() {
       }
     }
   }, [jobStatus, campaignId, updateLeadListMutation, uploadStep])
+
+  // Helper function to get user-friendly phase messages
+  const getPhaseMessage = (phase: string) => {
+    const phaseMessages: Record<string, string> = {
+      'queued': 'CSV upload job queued...',
+      'initializing': 'Setting up CSV processing...',
+      'downloading_file': 'Processing your CSV file...',
+      'processing_leads': 'Validating and processing lead data...',
+      'checking_duplicates': 'Checking for duplicate leads...',
+      'uploading_results': 'Finalizing and saving results...',
+      'completed': 'CSV processing completed successfully!'
+    }
+    return phaseMessages[phase] || phase
+  }
 
   // Helper function to check if upload is complete
   const isUploadCompleteWithData = () => {
@@ -334,18 +366,34 @@ export default function UploadLeadPage() {
         throw new Error(`Please map all required fields: ${missingFields}`)
       }
 
-      // Use the enhanced CSV processor (now queue-based)
+      setUploadProgress(20)
+
+      // Use the enhanced CSV processor with duplicate handling (queue-based)
       const result = await processCSVFileWithDuplicates(
         uploadedFile,
-        (progress) => setUploadProgress(progress)
+        (progress) => setUploadProgress(20 + (progress * 0.6)) // Progress from 20% to 80%
       )
 
-      setJobId(result.data.jobId)
-      setUploadStep(3) // Show processing step
+      setUploadProgress(80)
+
+      // The result contains a job ID for queue-based processing
+      if (result.data && result.data.jobId) {
+        // Start polling the job status
+        setJobId(result.data.jobId)
+        setCurrentPhase('CSV processing job queued...')
+        setUploadStep(3) // Show processing step
+      } else {
+        // Fallback if no job ID (shouldn't happen with queue-based system)
+        toast.error('No job ID received from upload service')
+        setUploadStep(6) // Show error step
+      }
+
+      setCsvDataSaved(true)
     } catch (error) {
       console.error('❌ Error processing leads:', error)
       toast.error(error instanceof Error ? error.message : 'Failed to process leads')
       setIsProcessing(false)
+      setUploadStep(6) // Show error step
     }
   }
 
@@ -361,29 +409,30 @@ export default function UploadLeadPage() {
     setIsUploadComplete(false); // Reset upload complete state since we're starting a new process
     
     try {
-      // Use the existing resolveDuplicates API with the same endpoint
-      const resolution = {
-        selectedLeads: selectedLeads.map(lead => ({
-          firstname: lead.firstname,
-          lastname: lead.lastname,
-          email: lead.email,
-        })),
-        excludedLeads: excludedLeads.map(lead => ({
-          firstname: lead.firstname,
-          lastname: lead.lastname,
-          email: lead.email,
-        })),
-        duplicateCheck: true,
-      };
+      // Use the enhanced CSV processor to resolve duplicates with user selection
+      const result = await handleDuplicateResolution(
+        uploadedFile,
+        selectedLeads,
+        excludedLeads,
+        (progress) => setUploadProgress(progress)
+      );
 
-      const result = await uploadCalls.resolveDuplicates(uploadedFile, resolution);
-      
-      // Set the jobId for polling
-      setJobId(result.data.jobId);
-      setCurrentPhase('Processing duplicate resolution...');
-      setUploadStep(3); // Show processing step
-      
+      setUploadProgress(80);
+
+      // The result contains a job ID for queue-based processing
+      if (result.data && result.data.jobId) {
+        // Start polling the job status
+        setJobId(result.data.jobId);
+        setCurrentPhase('Processing duplicate resolution...');
+        setUploadStep(3); // Show processing step
+      } else {
+        // Fallback if no job ID (shouldn't happen with queue-based system)
+        toast.error('No job ID received from duplicate resolution service');
+        setUploadStep(6); // Show error step
+      }
+
       toast.success(`Duplicate resolution started. Processing ${selectedLeads.length} selected leads...`);
+      setDuplicatesResolved(true); // Mark duplicates as resolved
     } catch (error) {
       console.error('Error resolving duplicates:', error);
       toast.error('Failed to process duplicate selections');
@@ -410,6 +459,7 @@ export default function UploadLeadPage() {
     setJobId(null)
     setCurrentPhase('')
     setIsUploadComplete(false)
+    setDuplicatesResolved(false)
   }
 
   const handleNextStep = async () => {
@@ -545,6 +595,85 @@ export default function UploadLeadPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {/* Clustering Status */}
+            <div className="mb-4 p-3 rounded-lg border">
+              <div className="flex items-center gap-2 mb-2">
+                <Workflow className="h-4 w-4 text-emerald-600" />
+                <span className="font-medium text-sm">Processing Mode</span>
+              </div>
+              <div className="text-sm">
+                {isClusteringEnabled() ? (
+                  <div className="text-emerald-700">
+                    <span className="font-medium">AI-Powered Clustering Enabled</span>
+                    <p className="text-xs mt-1">
+                      Your leads will be automatically categorized and clustered using AI analysis. 
+                      Processing happens in the background and may take several minutes.
+                    </p>
+                    
+                    {/* Job Status Indicator */}
+                    {jobId && (
+                      <div className="mt-2 p-2 bg-emerald-50 border border-emerald-200 rounded">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Loader2 className="h-3 w-3 animate-spin text-emerald-600" />
+                            <span className="text-xs font-medium text-emerald-700">
+                              Lead categorization in progress...
+                            </span>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-xs"
+                            onClick={() => {
+                              // Force a refresh of the job status
+                              window.location.reload()
+                            }}
+                          >
+                            Refresh
+                          </Button>
+                        </div>
+                        <div className="mt-1 text-xs text-emerald-600">
+                          Phase: {getPhaseMessage(currentPhase) || 'Initializing...'}
+                        </div>
+                        <div className="mt-1 w-full bg-emerald-200 rounded-full h-1">
+                          <div
+                            className="bg-emerald-600 h-1 rounded-full transition-all duration-300"
+                            style={{ width: `${uploadProgress}%` }}
+                          ></div>
+                        </div>
+                        <div className="mt-1 text-xs text-emerald-600">
+                          Progress: {Math.round(uploadProgress)}%
+                        </div>
+                        
+                        {/* Estimated time remaining */}
+                        {uploadProgress > 0 && uploadProgress < 100 && (
+                          <div className="mt-1 text-xs text-emerald-500">
+                            Estimated time remaining: {Math.ceil((100 - uploadProgress) / 10)} minutes
+                          </div>
+                        )}
+                        
+                        {/* Job ID for reference */}
+                        <div className="mt-1 text-xs text-emerald-500">
+                          Job ID: {jobId}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-gray-700">
+                    <span className="font-medium">Standard Processing</span>
+                    <p className="text-xs mt-1">
+                      Leads will be processed immediately without AI clustering. 
+                      Results are available instantly.
+                    </p>
+                    <p className="text-xs mt-1 text-gray-600">
+                      This mode is faster but doesn't provide AI-powered lead categorization or clustering.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-red-50 border border-red-200 rounded-lg p-3">
                 <div className="flex items-center gap-2 mb-2">
@@ -581,6 +710,25 @@ export default function UploadLeadPage() {
                 </p>
               </div>
             )}
+            
+            {/* Help Section */}
+            <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <div className="flex items-center gap-2 mb-2">
+                <Info className="h-4 w-4 text-blue-600" />
+                <span className="font-medium text-sm text-blue-800">How It Works</span>
+              </div>
+              <div className="text-xs text-blue-700 space-y-1">
+                <p>• <strong>Upload:</strong> Select and map your CSV file fields</p>
+                <p>• <strong>Process:</strong> System validates and processes your leads</p>
+                {isClusteringEnabled() && (
+                  <>
+                    <p>• <strong>AI Analysis:</strong> Leads are categorized and clustered using AI</p>
+                    <p>• <strong>Background Processing:</strong> Large files are processed in the background</p>
+                  </>
+                )}
+                <p>• <strong>Results:</strong> View validation summary and proceed to sequencer selection</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -826,20 +974,38 @@ export default function UploadLeadPage() {
                 <div className="space-y-4 text-center">
                   <Loader2 className="h-12 w-12 animate-spin mx-auto text-blue-600" />
                   <div className="space-y-2">
-                    <h3 className="text-lg font-medium">Processing Leads in Background...</h3>
+                    <h3 className="text-lg font-medium">
+                      {jobId ? 'Processing CSV Upload...' : 'Processing Leads...'}
+                    </h3>
                     <p className="text-gray-600">
-                      Current phase: {currentPhase || 'Initializing...'}
+                      {getPhaseMessage(currentPhase) || 'Initializing...'}
                     </p>
-                    <div className="w-full bg-gray-200 rounded-full h-2 max-w-xs mx-auto">
+                    
+                    {/* Progress Bar */}
+                    <div className="w-full bg-gray-200 rounded-full h-3 max-w-md mx-auto">
                       <div
-                        className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                        className="bg-blue-600 h-3 rounded-full transition-all duration-500 ease-out"
                         style={{ width: `${uploadProgress}%` }}
                       ></div>
                     </div>
-                    <p className="text-sm text-gray-500">{Math.round(uploadProgress)}% complete</p>
-                    {jobId && (
-                      <p className="text-xs text-gray-400">Job ID: {jobId}</p>
-                    )}
+                    
+                    {/* Progress Details */}
+                    <div className="space-y-2">
+                      <p className="text-sm text-gray-600">{Math.round(uploadProgress)}% complete</p>
+                      
+                      {jobId && (
+                        <div className="space-y-2 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                          <p className="text-xs text-blue-600 font-medium">CSV Processing Job</p>
+                          <p className="text-xs text-blue-500">Job ID: {jobId}</p>
+                          <p className="text-xs text-blue-500">
+                            This process is running in the background and may take several minutes for large files.
+                          </p>
+                          <p className="text-xs text-blue-500">
+                            You can continue using the app while this processes.
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -861,6 +1027,38 @@ export default function UploadLeadPage() {
                     console.log('Download requested:', type);
                   }}
                 />
+              )}
+
+              {uploadStep === 6 && (
+                <div className="space-y-4 text-center">
+                  <AlertTriangle className="h-12 w-12 mx-auto text-red-600" />
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-medium text-red-600">Processing Failed</h3>
+                    <p className="text-gray-600">
+                      There was an error processing your leads. Please try again or contact support if the problem persists.
+                    </p>
+                    <div className="flex justify-center gap-3">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setUploadStep(2)
+                          setIsProcessing(false)
+                          setUploadProgress(0)
+                        }}
+                      >
+                        Try Again
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          resetUploadDialog()
+                        }}
+                      >
+                        Start Over
+                      </Button>
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
           </CardContent>
