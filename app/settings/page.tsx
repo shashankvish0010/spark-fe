@@ -418,7 +418,7 @@ export default function SettingsPage() {
                       <div className="flex-1">
                         <p className="text-sm font-medium">Current Logo</p>
                         <p className="text-xs text-gray-500">Your custom logo is currently active</p>
-                      </div>
+                </div>
                     </div>
                   )}
 
@@ -495,10 +495,10 @@ export default function SettingsPage() {
                             className="flex-1"
                             disabled
                           />
-                        </div>
-                      </div>
-                      
-                      <div className="space-y-2">
+                </div>
+              </div>
+
+                  <div className="space-y-2">
                         <Label htmlFor="secondary-color" className="text-xs">Secondary Color (Fixed)</Label>
                         <div className="flex items-center space-x-2">
                           <Input 
@@ -516,9 +516,9 @@ export default function SettingsPage() {
                             disabled
                           />
                         </div>
-                      </div>
-                      
-                      <div className="space-y-2">
+                  </div>
+
+                  <div className="space-y-2">
                         <Label htmlFor="sidebar-icon-color" className="text-xs">Sidebar Icon Color</Label>
                         <div className="flex items-center space-x-2">
                           <Input 
@@ -534,9 +534,9 @@ export default function SettingsPage() {
                             className="flex-1"
                           />
                         </div>
-                      </div>
-                      
-                      <div className="space-y-2">
+                  </div>
+
+                  <div className="space-y-2">
                         <Label htmlFor="background-color" className="text-xs">Background Color (Fixed)</Label>
                         <div className="flex items-center space-x-2">
                           <Input 
@@ -552,10 +552,10 @@ export default function SettingsPage() {
                             onChange={(e) => handleWhiteLabelChange('customColors', { background: e.target.value })}
                             className="flex-1"
                             disabled
-                          />
-                        </div>
-                      </div>
+                    />
+                  </div>
                 </div>
+              </div>
                   </div>
                 )}
               </div>

@@ -3,11 +3,15 @@
 import React, { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
-import { 
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useDropzone } from "react-dropzone"
+import {
   ArrowLeft,
   Mail,
   MessageSquare,
@@ -28,719 +32,489 @@ import {
   Clock,
   Calendar,
   Phone,
+  Upload,
+  FileText,
+  Plus,
   BarChart3,
-  Activity,
   Target,
-  Zap,
-  ArrowUpRight,
-  ArrowDownRight,
-  Minus
+  Activity,
 } from "lucide-react"
 import Link from "next/link"
-import { useCampaignChannelsProgress } from "@/features/campaigns"
-import { CampaignChannelsProgressResponse, CampaignStatus, campaignCalls } from "@/src/features/campaigns/calls"
-import { useQuery } from "@tanstack/react-query"
-import { campaignKeys } from "@/features/campaigns"
 
-// Utility functions
-const formatNumber = (num: number) => {
-  if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M'
-  if (num >= 1000) return (num / 1000).toFixed(1) + 'K'
-  return num.toString()
+// Mock campaign data
+const campaignData = {
+  id: 1,
+  name: "Tech Startups Outreach",
+  description: "Targeting early-stage tech startups for product demo",
+  status: "running",
+  leads: 124,
+  channels: ["email", "linkedin", "sms"],
+  progress: 68,
+  startDate: "2023-05-15",
+  endDate: "2023-07-15",
+  sequencer: "High Net Worth Outreach",
 }
 
-const formatPercentage = (num: number) => {
-  return num.toFixed(1) + '%'
-}
-
-const getTrendIcon = (current: number, previous: number) => {
-  if (current > previous) return <ArrowUpRight className="h-4 w-4 text-green-500" />
-  if (current < previous) return <ArrowDownRight className="h-4 w-4 text-red-500" />
-  return <Minus className="h-4 w-4 text-gray-400" />
-}
-
-const getTrendColor = (current: number, previous: number) => {
-  if (current > previous) return "text-green-600"
-  if (current < previous) return "text-red-600"
-  return "text-gray-600"
-}
-
-const getChannelIcon = (channel: string) => {
-  switch (channel) {
-    case "email":
-      return <Mail className="h-5 w-5" />
-    case "linkedin":
-      return <MessageSquare className="h-5 w-5" />
-    case "sms":
-      return <Smartphone className="h-5 w-5" />
-    default:
-      return <Mail className="h-5 w-5" />
+// Channel-specific metrics
+const channelMetrics = {
+  email: {
+    status: "active",
+    leadsProcessed: 89,
+    totalLeads: 124,
+    progress: 72,
+    totalReplies: 23,
+    replyRate: 25.8,
+    positiveReplies: 18,
+    negativeReplies: 5,
+    openRate: 67.4,
+    delivered: 89,
+    failed: 3,
+    bounces: 2
+  },
+  sms: {
+    status: "active",
+    leadsProcessed: 67,
+    totalLeads: 124,
+    progress: 54,
+    totalReplies: 15,
+    replyRate: 22.4,
+    positiveReplies: 12,
+    negativeReplies: 3,
+    deliveryRate: 98.5,
+    delivered: 66,
+    failed: 1
+  },
+  linkedin: {
+    status: "active",
+    leadsProcessed: 45,
+    totalLeads: 124,
+    progress: 36,
+    totalReplies: 8,
+    replyRate: 17.8,
+    positiveReplies: 6,
+    negativeReplies: 2,
+    connectionRate: 73.2,
+    connectionsSent: 45,
+    connectionsAccepted: 33,
+    profileViews: 67
   }
 }
 
-const getChannelColor = (channel: string) => {
-  switch (channel) {
-    case "email":
-      return "bg-blue-50 text-blue-700 border-blue-200"
-    case "linkedin":
-      return "bg-blue-50 text-blue-700 border-blue-200"
-    case "sms":
-      return "bg-green-50 text-green-700 border-green-200"
-    default:
-      return "bg-gray-50 text-gray-700 border-gray-200"
+// Combined metrics for comparison
+const combinedMetrics = {
+  totalLeads: 124,
+  totalProcessed: 201, // Sum of all channels
+  overallReplyRate: 22.0, // Average across channels
+  channelPerformance: {
+    email: channelMetrics.email.replyRate,
+    sms: channelMetrics.sms.replyRate,
+    linkedin: channelMetrics.linkedin.replyRate
   }
 }
 
 export default function CampaignDashboardPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
   const resolvedParams = React.use(params)
-  const campaignId = resolvedParams.id
-  
-  // Get campaign data for status first
-  const { data: campaignData } = useQuery({
-    queryKey: [...campaignKeys.detail(campaignId || ''), 'status'],
-    queryFn: () => campaignCalls.getCampaignById(campaignId!),
-    enabled: !!campaignId,
-    staleTime: 30000, // 30 seconds
-  });
-  
-  // Fetch campaign channels progress data only when campaign is running
-  const { data: channelsProgress, isLoading, error, refetch } = useCampaignChannelsProgress(
-    campaignId, 
-    campaignData?.data?.status === CampaignStatus.RUNNING
-  )
-  
-  // Mock previous week data for trend comparison (in real app, this would come from API)
-  const previousWeekData = {
-    overallReplyRate: 8.2,
-    emailReplyRate: 7.8,
-    linkedinReplyRate: 9.1,
-    smsReplyRate: 6.5,
-    totalOutreach: 2100,
-    totalReplies: 172
+  const [activeTab, setActiveTab] = useState("overview")
+  const [selectedNode, setSelectedNode] = useState<any>(null)
+  const [selectedConnection, setSelectedConnection] = useState<any>(null)
+  const [isNodeDialogOpen, setIsNodeDialogOpen] = useState(false)
+  const [isConnectionDialogOpen, setIsConnectionDialogOpen] = useState(false)
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false)
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null)
+  const [uploadProgress, setUploadProgress] = useState(0)
+
+  const handleBack = () => {
+    router.push(`/campaigns/${resolvedParams.id}`)
   }
 
-  if (isLoading || !channelsProgress) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">
-            {campaignData?.data?.status === CampaignStatus.RUNNING 
-              ? "Loading campaign data..." 
-              : "Loading campaign status..."
-            }
-          </p>
-        </div>
-      </div>
-    )
-  }
-
-  if (error || !channelsProgress) {
-    // If campaign is not running, show a different message
-    if (campaignData?.data?.status !== CampaignStatus.RUNNING) {
-      return (
-        <div className="text-center py-12">
-          <div className="text-amber-600 mb-4">
-            <Clock className="h-12 w-12 mx-auto" />
-          </div>
-          <h3 className="text-lg font-semibold mb-2">Campaign Not Running</h3>
-          <p className="text-gray-600 mb-4">
-            This campaign is currently {campaignData?.data?.status || 'inactive'}. 
-            Real-time data will be available when the campaign is running.
-          </p>
-          <div className="space-y-4">
-            <div className="text-sm text-gray-500">
-              Campaign Status: <Badge variant="outline">{campaignData?.data?.status || 'Unknown'}</Badge>
-            </div>
-            <Button onClick={() => refetch()} variant="outline">
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Refresh Status
-            </Button>
-          </div>
-        </div>
-      )
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'active':
+        return 'bg-green-100 text-green-800'
+      case 'paused':
+        return 'bg-yellow-100 text-yellow-800'
+      case 'completed':
+        return 'bg-blue-100 text-blue-800'
+      case 'draft':
+        return 'bg-gray-100 text-gray-800'
+      default:
+        return 'bg-gray-100 text-gray-800'
     }
-    
-    // If there's an error and campaign is running, show error state
-    return (
-      <div className="text-center py-12">
-        <div className="text-red-600 mb-4">
-          <XCircle className="h-12 w-12 mx-auto" />
-        </div>
-        <h3 className="text-lg font-semibold mb-2">Failed to load campaign data</h3>
-        <p className="text-gray-600 mb-4">There was an error loading the campaign dashboard.</p>
-        <Button onClick={() => refetch()} variant="outline">
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Retry
-        </Button>
-      </div>
-    )
   }
 
-  const { data } = channelsProgress as unknown as CampaignChannelsProgressResponse
-  const { overallMetrics, channelTotals, channels } = data
+  const getChannelIcon = (channel: string) => {
+    switch (channel) {
+      case 'email':
+        return <Mail className="h-4 w-4" />
+      case 'sms':
+        return <Smartphone className="h-4 w-4" />
+      case 'linkedin':
+        return <MessageSquare className="h-4 w-4" />
+      default:
+        return <MessageSquare className="h-4 w-4" />
+    }
+  }
+
+  const getChannelColor = (channel: string) => {
+    switch (channel) {
+      case 'email':
+        return 'border-blue-200 text-blue-700 bg-blue-50'
+      case 'sms':
+        return 'border-green-200 text-green-700 bg-green-50'
+      case 'linkedin':
+        return 'border-purple-200 text-purple-700 bg-purple-50'
+      default:
+        return 'border-gray-200 text-gray-700 bg-gray-50'
+    }
+  }
+
+  const getChannelName = (channel: string) => {
+    switch (channel) {
+      case 'email':
+        return 'Email'
+      case 'sms':
+        return 'SMS'
+      case 'linkedin':
+        return 'LinkedIn'
+      default:
+        return channel
+    }
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
+      <div className="max-w-7xl mx-auto space-y-8">
+        {/* Header Section */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
       <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <Button variant="ghost" size="icon" asChild>
-            <Link href="/campaigns">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+            <div className="flex items-center space-x-6">
+              <Button variant="outline" size="sm" onClick={handleBack} className="rounded-xl">
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Back to Campaign
           </Button>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{data.campaignName}</h1>
-            <p className="text-gray-600">Campaign Performance Dashboard</p>
-            {campaignData?.data?.status === CampaignStatus.RUNNING ? (
-              <div className="flex items-center space-x-2 mt-1">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                <span className="text-sm text-green-600 font-medium">Real-time updates active</span>
-              </div>
-            ) : (
-              <div className="flex items-center space-x-2 mt-1">
-                <div className="w-2 h-2 bg-gray-400 rounded-full"></div>
-                <span className="text-sm text-gray-500 font-medium">Static data - campaign not running</span>
-              </div>
-            )}
+                <h1 className="text-4xl font-bold text-gray-900 mb-2">{campaignData.name}</h1>
+                <p className="text-lg text-gray-600">{campaignData.description}</p>
           </div>
         </div>
-        <div className="flex items-center space-x-2">
-          <Button variant="outline" size="icon" onClick={() => refetch()}>
-            <RefreshCw className="h-4 w-4" />
+            <div className="flex items-center space-x-4">
+              <Badge 
+                variant={campaignData.status === "running" ? "default" : "secondary"} 
+                className="capitalize px-4 py-2 text-sm font-medium rounded-xl"
+              >
+                {campaignData.status}
+              </Badge>
+              <Button variant="outline" size="sm" className="rounded-xl">
+                <Settings className="h-4 w-4 mr-2" />
+              Edit Campaign
           </Button>
-          <Button variant="outline">
-            <Download className="mr-2 h-4 w-4" />
-            Export
-          </Button>
-          <Link href={`/campaigns/${campaignId}/edit`}>
-            <Button variant="outline">
-              <Settings className="mr-2 h-4 w-4" />
-              Edit
-            </Button>
-          </Link>
+            </div>
         </div>
       </div>
 
-      {/* Campaign Status Overview */}
-      <Card className="border-0 shadow-sm bg-gradient-to-r from-blue-50 to-indigo-50">
-        <CardContent className="p-6">
+      {/* Campaign Overview */}
           <div className="grid gap-6 md:grid-cols-4">
-            <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-600">Campaign Status</div>
-              <div className="flex items-center space-x-2">
-                <Badge 
-                  variant={campaignData?.data?.status === CampaignStatus.RUNNING ? "default" : "secondary"} 
-                  className="capitalize text-sm px-3 py-1"
-                >
-                  {campaignData?.data?.status || 'Loading...'}
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 text-center">
+            <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+              <Badge variant="outline" className="border-blue-200 text-blue-700 bg-blue-50 px-3 py-1 rounded-lg">
+                  {campaignData.status}
                 </Badge>
-                {campaignData?.data?.status === CampaignStatus.RUNNING && (
-                  <div className="flex items-center space-x-1 text-xs text-green-600">
-                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                    <span>Live</span>
-                  </div>
-                )}
               </div>
+            <h3 className="text-sm font-medium text-gray-600 mb-2">Campaign Status</h3>
+            <p className="text-2xl font-bold text-gray-900">{campaignData.status}</p>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-600">Progress</div>
-              <div className="flex items-center space-x-3">
-                <span className="text-2xl font-bold text-gray-900">
-                  {overallMetrics.progressPercentage.toFixed(1)}%
-                </span>
-                <Progress 
-                  value={overallMetrics.progressPercentage} 
-                  className="flex-1 h-2"
-                />
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 text-center">
+            <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+              <div className="text-2xl font-bold text-green-600">{campaignData.progress}%</div>
               </div>
+            <h3 className="text-sm font-medium text-gray-600 mb-2">Overall Progress</h3>
+            <Progress value={campaignData.progress} className="h-3 w-full" />
             </div>
 
-            <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-600">Total Leads</div>
-              <div className="flex items-center space-x-2">
-                <Users className="h-5 w-5 text-gray-500" />
-                <span className="text-2xl font-bold text-gray-900">
-                  {formatNumber(overallMetrics.totalLeads)}
-                </span>
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 text-center">
+            <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+              <Users className="h-6 w-6 text-purple-600" />
               </div>
+            <h3 className="text-sm font-medium text-gray-600 mb-2">Total Leads</h3>
+            <p className="text-2xl font-bold text-gray-900">{campaignData.leads}</p>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-600">Next Execution</div>
-              <div className="flex items-center space-x-2">
-                <Clock className="h-5 w-5 text-gray-500" />
-                <span className="text-sm font-medium text-gray-900">
-                  {new Date(data.nextExecutionTime).toLocaleTimeString()}
-                </span>
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 text-center">
+            <div className="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+              <div className="flex space-x-1">
+                {campaignData.channels.map((channel) => (
+                  <div key={channel} className="w-2 h-2 rounded-full bg-orange-500"></div>
+                ))}
+              </div>
+            </div>
+            <h3 className="text-sm font-medium text-gray-600 mb-2">Active Channels</h3>
+            <div className="flex justify-center space-x-2">
+                {campaignData.channels.map((channel) => (
+                  <Badge key={channel} variant="outline" className={getChannelColor(channel)}>
+                    {getChannelIcon(channel)}
+                  <span className="ml-1 capitalize text-xs">{getChannelName(channel)}</span>
+                  </Badge>
+                ))}
               </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Key Performance Metrics */}
-      <div className="grid gap-6 md:grid-cols-4">
-        <Card className="border-0 shadow-sm">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-gray-600 flex items-center space-x-2">
-              <Target className="h-4 w-4" />
-              <span>Overall Reply Rate</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-blue-600 mb-2">
-              {formatPercentage(overallMetrics.overallReplyRate)}
+        {/* Channel Performance Cards */}
+        <div className="space-y-6">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-xl flex items-center justify-center">
+              <BarChart3 className="h-5 w-5 text-white" />
+              </div>
+            <h2 className="text-2xl font-bold text-gray-900">Channel Performance</h2>
             </div>
-            <div className="flex items-center space-x-2 text-sm">
-              {getTrendIcon(overallMetrics.overallReplyRate, previousWeekData.overallReplyRate)}
-              <span className={getTrendColor(overallMetrics.overallReplyRate, previousWeekData.overallReplyRate)}>
-                {overallMetrics.overallReplyRate > previousWeekData.overallReplyRate ? '+' : ''}
-                {(overallMetrics.overallReplyRate - previousWeekData.overallReplyRate).toFixed(1)}%
-              </span>
-              <span className="text-gray-500">vs last week</span>
-            </div>
-            <div className="text-xs text-gray-500 mt-2">
-              {formatNumber(overallMetrics.totalReplies)} replies from {formatNumber(overallMetrics.totalOutreach)} outreach
-            </div>
-          </CardContent>
-        </Card>
 
-        <Card className="border-0 shadow-sm">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-gray-600 flex items-center space-x-2">
-              <Eye className="h-4 w-4" />
-              <span>Open Rate</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-green-600 mb-2">
-              {formatPercentage(overallMetrics.openRate)}
-            </div>
-            <div className="text-sm text-gray-600 mb-2">
-              {formatNumber(overallMetrics.emailsOpened)} of {formatNumber(overallMetrics.emailsDelivered)} delivered
-            </div>
-            <Progress 
-              value={overallMetrics.openRate} 
-              className="h-2"
-            />
-          </CardContent>
-        </Card>
+          <div className="grid gap-6 md:grid-cols-3">
+            {/* Email Channel Card */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow duration-300">
+              <div className="h-2 bg-gradient-to-r from-blue-500 to-blue-600"></div>
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                      <Mail className="h-5 w-5 text-blue-600" />
+          </div>
+                <div>
+                      <h3 className="text-lg font-semibold text-gray-900">Email</h3>
+                      <p className="text-sm text-gray-500">Primary Channel</p>
+                </div>
+                  </div>
+                  <Badge className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(channelMetrics.email.status)}`}>
+                    {channelMetrics.email.status}
+                  </Badge>
+                </div>
 
-        <Card className="border-0 shadow-sm">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-gray-600 flex items-center space-x-2">
-              <MousePointer className="h-4 w-4" />
-              <span>Click Rate</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-purple-600 mb-2">
-              {formatPercentage(overallMetrics.clickRate)}
-            </div>
-            <div className="text-sm text-gray-600 mb-2">
-              {formatNumber(overallMetrics.emailsClicked)} clicks
-            </div>
-            <Progress 
-              value={overallMetrics.clickRate} 
-              className="h-2"
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-sm">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-gray-600 flex items-center space-x-2">
-              <Zap className="h-4 w-4" />
-              <span>Delivery Rate</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-orange-600 mb-2">
-              {formatPercentage(overallMetrics.deliveryRate)}
-            </div>
-            <div className="text-sm text-gray-600 mb-2">
-              {formatNumber(overallMetrics.emailsDelivered)} delivered
-            </div>
-            <Progress 
-              value={overallMetrics.deliveryRate} 
-              className="h-2"
-            />
-          </CardContent>
-        </Card>
+                {/* Progress Section */}
+                <div className="space-y-4 mb-6">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-700">Progress</span>
+                    <span className="text-lg font-bold text-blue-600">{channelMetrics.email.progress}%</span>
+                    </div>
+                  <Progress value={channelMetrics.email.progress} className="h-3 w-full" />
+                  <p className="text-xs text-gray-500 text-center">
+                    {channelMetrics.email.leadsProcessed} of {channelMetrics.email.totalLeads} leads processed
+                  </p>
       </div>
 
-      {/* Channel Performance Tabs */}
-      <Card className="border-0 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <BarChart3 className="h-5 w-5" />
-            <span>Channel Performance</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Tabs defaultValue="email" className="w-full">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="email" className="flex items-center space-x-2">
-                <Mail className="h-4 w-4" />
-                <span>Email</span>
-                {channels.email.enabled && (
-                  <Badge variant="secondary" className="ml-1">
-                    {channels.email.totalLeads}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="linkedin" className="flex items-center space-x-2">
-                <MessageSquare className="h-4 w-4" />
-                <span>LinkedIn</span>
-                {channels.linkedin.enabled && (
-                  <Badge variant="secondary" className="ml-1">
-                    {channels.linkedin.totalLeads}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="sms" className="flex items-center space-x-2">
-                <Smartphone className="h-4 w-4" />
-                <span>SMS</span>
-                {channels.sms.enabled && (
-                  <Badge variant="secondary" className="ml-1">
-                    {channels.sms.totalLeads}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="email" className="mt-6">
-              {channels.email.enabled ? (
-                <div className="space-y-6">
-                  {/* Email Performance Overview */}
-                  <div className="grid gap-4 md:grid-cols-4">
-                    <div className="text-center p-4 bg-blue-50 rounded-lg">
-                      <div className="text-2xl font-bold text-blue-600">
-                        {formatNumber(channelTotals.email.totalOutreach)}
-                      </div>
-                      <div className="text-sm text-gray-600">Total Sent</div>
-                    </div>
-                    <div className="text-center p-4 bg-green-50 rounded-lg">
-                      <div className="text-2xl font-bold text-green-600">
-                        {formatPercentage(channelTotals.email.averageReplyRate)}
-                      </div>
-                      <div className="text-sm text-gray-600">Reply Rate</div>
-                    </div>
-                    <div className="text-center p-4 bg-purple-50 rounded-lg">
-                      <div className="text-2xl font-bold text-purple-600">
-                        {formatNumber(channelTotals.email.totalReplies)}
-                      </div>
-                      <div className="text-sm text-gray-600">Total Replies</div>
-                    </div>
-                    <div className="text-center p-4 bg-orange-50 rounded-lg">
-                      <div className="text-2xl font-bold text-orange-600">
-                        {formatNumber(channelTotals.email.totalSteps)}
-                      </div>
-                      <div className="text-sm text-gray-600">Sequence Steps</div>
-                    </div>
-                  </div>
-
-                  {/* Email Sequence Steps */}
-                  <div>
-                    <h3 className="text-lg font-semibold mb-4">Sequence Progress</h3>
-                    <div className="space-y-3">
-                      {channels.email.steps.map((step: any, index: number) => (
-                        <div key={step.stepId} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-                              <span className="text-sm font-medium text-blue-600">{index + 1}</span>
-                            </div>
-                            <div>
-                              <div className="font-medium">{step.stepName}</div>
-                              <div className="text-sm text-gray-500">
-                                {step.isFollowUp ? 'Follow-up' : 'Initial'} • {step.totalLeads} leads
-                              </div>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-medium">{step.percentage.toFixed(1)}%</div>
-                            <div className="text-sm text-gray-500">
-                              {step.outreachCount} sent
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  <Mail className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p>Email channel is not enabled for this campaign</p>
-                </div>
-              )}
-            </TabsContent>
-
-            <TabsContent value="linkedin" className="mt-6">
-              {channels.linkedin.enabled ? (
-                <div className="space-y-6">
-                  {/* LinkedIn Performance Overview */}
-                  <div className="grid gap-4 md:grid-cols-4">
-                    <div className="text-center p-4 bg-blue-50 rounded-lg">
-                      <div className="text-2xl font-bold text-blue-600">
-                        {formatNumber(channelTotals.linkedin.totalOutreach)}
-                      </div>
-                      <div className="text-sm text-gray-600">Total Sent</div>
-                    </div>
-                    <div className="text-center p-4 bg-green-50 rounded-lg">
-                      <div className="text-2xl font-bold text-green-600">
-                        {formatPercentage(channelTotals.linkedin.averageReplyRate)}
-                      </div>
-                      <div className="text-sm text-gray-600">Reply Rate</div>
-                    </div>
-                    <div className="text-center p-4 bg-purple-50 rounded-lg">
-                      <div className="text-2xl font-bold text-purple-600">
-                        {formatNumber(channelTotals.linkedin.totalReplies)}
-                      </div>
-                      <div className="text-sm text-gray-600">Total Replies</div>
-                    </div>
-                    <div className="text-center p-4 bg-orange-50 rounded-lg">
-                      <div className="text-2xl font-bold text-orange-600">
-                        {formatNumber(channelTotals.linkedin.totalSteps)}
-                      </div>
-                      <div className="text-sm text-gray-600">Sequence Steps</div>
-                    </div>
-                  </div>
-
-                  {/* LinkedIn Sequence Steps */}
-                  <div>
-                    <h3 className="text-lg font-semibold mb-4">Sequence Progress</h3>
-                    <div className="space-y-3">
-                      {channels.linkedin.steps.map((step: any, index: number) => (
-                        <div key={step.stepId} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-                              <span className="text-sm font-medium text-blue-600">{index + 1}</span>
-                            </div>
-                            <div>
-                              <div className="font-medium">{step.stepName}</div>
-                              <div className="text-sm text-gray-500">
-                                {step.isFollowUp ? 'Follow-up' : 'Initial'} • {step.totalLeads} leads
-                              </div>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-medium">{step.percentage.toFixed(1)}%</div>
-                            <div className="text-sm text-gray-500">
-                              {step.outreachCount} sent
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  <MessageSquare className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p>LinkedIn channel is not enabled for this campaign</p>
-                </div>
-              )}
-            </TabsContent>
-
-            <TabsContent value="sms" className="mt-6">
-              {channels.sms.enabled ? (
-                <div className="space-y-6">
-                  {/* SMS Performance Overview */}
-                  <div className="grid gap-4 md:grid-cols-4">
-                    <div className="text-center p-4 bg-blue-50 rounded-lg">
-                      <div className="text-2xl font-bold text-blue-600">
-                        {formatNumber(channelTotals.sms.totalOutreach)}
-                      </div>
-                      <div className="text-sm text-gray-600">Total Sent</div>
-                    </div>
-                    <div className="text-center p-4 bg-green-50 rounded-lg">
-                      <div className="text-2xl font-bold text-green-600">
-                        {formatPercentage(channelTotals.sms.averageReplyRate)}
-                      </div>
-                      <div className="text-sm text-gray-600">Reply Rate</div>
-                    </div>
-                    <div className="text-center p-4 bg-purple-50 rounded-lg">
-                      <div className="text-2xl font-bold text-purple-600">
-                        {formatNumber(channelTotals.sms.totalReplies)}
-                      </div>
-                      <div className="text-sm text-gray-600">Total Replies</div>
-                    </div>
-                    <div className="text-center p-4 bg-orange-50 rounded-lg">
-                      <div className="text-2xl font-bold text-orange-600">
-                        {formatNumber(channelTotals.sms.totalSteps)}
-                      </div>
-                      <div className="text-sm text-gray-600">Sequence Steps</div>
-                    </div>
-                  </div>
-
-                  {/* SMS Sequence Steps */}
-                  <div>
-                    <h3 className="text-lg font-semibold mb-4">Sequence Progress</h3>
-                    <div className="space-y-3">
-                      {channels.sms.steps.map((step: any, index: number) => (
-                        <div key={step.stepId} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-                              <span className="text-sm font-medium text-blue-600">{index + 1}</span>
-                            </div>
-                            <div>
-                              <div className="font-medium">{step.stepName}</div>
-                              <div className="text-sm text-gray-500">
-                                {step.isFollowUp ? 'Follow-up' : 'Initial'} • {step.totalLeads} leads
-                              </div>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-medium">{step.percentage.toFixed(1)}%</div>
-                            <div className="text-sm text-gray-500">
-                              {step.outreachCount} sent
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  <Smartphone className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p>SMS channel is not enabled for this campaign</p>
-                </div>
-              )}
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
-
-      {/* Performance Insights */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card className="border-0 shadow-sm">
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Activity className="h-5 w-5" />
-              <span>Performance Insights</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center space-x-3">
-                <TrendingUp className="h-5 w-5 text-green-600" />
-                <div>
-                  <div className="font-medium text-green-800">Strong Reply Rate</div>
-                  <div className="text-sm text-green-600">
-                    {formatPercentage(overallMetrics.overallReplyRate)} overall reply rate
-                  </div>
-                </div>
-              </div>
-              <Badge variant="secondary" className="bg-green-100 text-green-800">
-                Excellent
-              </Badge>
-            </div>
-
-            <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-              <div className="flex items-center space-x-3">
-                <Eye className="h-5 w-5 text-blue-600" />
-                <div>
-                  <div className="font-medium text-blue-800">Good Open Rate</div>
-                  <div className="text-sm text-blue-600">
-                    {formatPercentage(overallMetrics.openRate)} email open rate
-                  </div>
-                </div>
-              </div>
-              <Badge variant="secondary" className="bg-blue-100 text-blue-800">
-                Good
-              </Badge>
-            </div>
-
-            <div className="flex items-center justify-between p-3 bg-orange-50 rounded-lg">
-              <div className="flex items-center space-x-3">
-                <Clock className="h-5 w-5 text-orange-600" />
-                <div>
-                  <div className="font-medium text-orange-800">Campaign Progress</div>
-                  <div className="text-sm text-orange-600">
-                    {overallMetrics.progressPercentage.toFixed(1)}% complete
-                  </div>
-                </div>
-              </div>
-              <Badge variant="secondary" className="bg-orange-100 text-orange-800">
-                In Progress
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-sm">
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Calendar className="h-5 w-5" />
-              <span>Campaign Timeline</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                <div>
-                  <div className="font-medium">Campaign Started</div>
-                  <div className="text-sm text-gray-500">
-                    {new Date(data.lastUpdated).toLocaleDateString()}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-                <div>
-                  <div className="font-medium">Next Execution</div>
-                  <div className="text-sm text-gray-500">
-                    {new Date(data.nextExecutionTime).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-3 h-3 bg-purple-500 rounded-full"></div>
-                <div>
-                  <div className="font-medium">Estimated Completion</div>
-                  <div className="text-sm text-gray-500">
-                    {data.estimatedTimeRemaining > 0 
-                      ? `${Math.ceil(data.estimatedTimeRemaining / 3600)} hours remaining`
-                      : 'Calculating...'
-                    }
-                  </div>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Last Updated */}
-      <div className="text-center text-sm text-gray-500 py-4">
-        <div className="mb-2">
-          Last updated: {new Date(data.lastUpdated).toLocaleString()}
+                {/* Key Metrics */}
+                <div className="grid grid-cols-2 gap-4 mb-6">
+                  <div className="bg-blue-50 rounded-xl p-4 text-center">
+                    <div className="text-2xl font-bold text-blue-600 mb-1">{channelMetrics.email.totalReplies}</div>
+                    <div className="text-xs text-blue-600 font-medium">Total Replies</div>
         </div>
-        {campaignData?.data?.status === CampaignStatus.RUNNING ? (
-          <div className="text-green-600">
-            ✅ Real-time updates active - data refreshes every 8 seconds
-          </div>
-        ) : (
-          <div className="text-amber-600">
-            ⚠️ Static data mode - campaign is {campaignData?.data?.status || 'inactive'}
-            <br />
-            <span className="text-xs">No API polling until campaign is running</span>
-          </div>
-        )}
+                  <div className="bg-green-50 rounded-xl p-4 text-center">
+                    <div className="text-2xl font-bold text-green-600 mb-1">{channelMetrics.email.replyRate}%</div>
+                    <div className="text-xs text-green-600 font-medium">Reply Rate</div>
+              </div>
+              </div>
+
+                {/* Additional Metrics */}
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600">Open Rate</span>
+                    <span className="text-sm font-semibold text-gray-900">{channelMetrics.email.openRate}%</span>
+              </div>
+                  <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600">Delivered</span>
+                    <span className="text-sm font-semibold text-gray-900">{channelMetrics.email.delivered}</span>
+        </div>
+                  <div className="flex justify-between items-center py-2">
+                    <span className="text-sm text-gray-600">Failed</span>
+                    <span className="text-sm font-semibold text-red-600">{channelMetrics.email.failed}</span>
+                  </div>
+                  </div>
+                  </div>
+                </div>
+
+            {/* SMS Channel Card */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow duration-300">
+              <div className="h-2 bg-gradient-to-r from-green-500 to-green-600"></div>
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+                      <Smartphone className="h-5 w-5 text-green-600" />
+                  </div>
+                <div>
+                      <h3 className="text-lg font-semibold text-gray-900">SMS</h3>
+                      <p className="text-sm text-gray-500">Mobile Channel</p>
+                </div>
+                  </div>
+                  <Badge className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(channelMetrics.sms.status)}`}>
+                    {channelMetrics.sms.status}
+                  </Badge>
+                </div>
+
+                {/* Progress Section */}
+                <div className="space-y-4 mb-6">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-700">Progress</span>
+                    <span className="text-lg font-bold text-green-600">{channelMetrics.sms.progress}%</span>
+                    </div>
+                  <Progress value={channelMetrics.sms.progress} className="h-3 w-full" />
+                  <p className="text-xs text-gray-500 text-center">
+                    {channelMetrics.sms.leadsProcessed} of {channelMetrics.sms.totalLeads} leads processed
+                  </p>
       </div>
+
+                {/* Key Metrics */}
+                <div className="grid grid-cols-2 gap-4 mb-6">
+                  <div className="bg-green-50 rounded-xl p-4 text-center">
+                    <div className="text-2xl font-bold text-green-600 mb-1">{channelMetrics.sms.totalReplies}</div>
+                    <div className="text-xs text-green-600 font-medium">Total Replies</div>
+        </div>
+                  <div className="bg-blue-50 rounded-xl p-4 text-center">
+                    <div className="text-2xl font-bold text-blue-600 mb-1">{channelMetrics.sms.replyRate}%</div>
+                    <div className="text-xs text-blue-600 font-medium">Reply Rate</div>
+              </div>
+              </div>
+
+                {/* Additional Metrics */}
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600">Delivery Rate</span>
+                    <span className="text-sm font-semibold text-gray-900">{channelMetrics.sms.deliveryRate}%</span>
+              </div>
+                  <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600">Delivered</span>
+                    <span className="text-sm font-semibold text-gray-900">{channelMetrics.sms.delivered}</span>
+        </div>
+                  <div className="flex justify-between items-center py-2">
+                    <span className="text-sm text-gray-600">Failed</span>
+                    <span className="text-sm font-semibold text-red-600">{channelMetrics.sms.failed}</span>
+                  </div>
+                  </div>
+                  </div>
+                </div>
+
+            {/* LinkedIn Channel Card */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow duration-300">
+              <div className="h-2 bg-gradient-to-r from-purple-500 to-purple-600"></div>
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
+                      <MessageSquare className="h-5 w-5 text-purple-600" />
+                  </div>
+                <div>
+                      <h3 className="text-lg font-semibold text-gray-900">LinkedIn</h3>
+                      <p className="text-sm text-gray-500">Professional Network</p>
+                </div>
+                  </div>
+                  <Badge className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(channelMetrics.linkedin.status)}`}>
+                    {channelMetrics.linkedin.status}
+                  </Badge>
+                </div>
+
+                {/* Progress Section */}
+                <div className="space-y-4 mb-6">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-700">Progress</span>
+                    <span className="text-lg font-bold text-purple-600">{channelMetrics.linkedin.progress}%</span>
+                    </div>
+                  <Progress value={channelMetrics.linkedin.progress} className="h-3 w-full" />
+                  <p className="text-xs text-gray-500 text-center">
+                    {channelMetrics.linkedin.leadsProcessed} of {channelMetrics.linkedin.totalLeads} leads processed
+                  </p>
+      </div>
+
+                {/* Key Metrics */}
+                <div className="grid grid-cols-2 gap-4 mb-6">
+                  <div className="bg-purple-50 rounded-xl p-4 text-center">
+                    <div className="text-2xl font-bold text-purple-600 mb-1">{channelMetrics.linkedin.totalReplies}</div>
+                    <div className="text-xs text-purple-600 font-medium">Total Replies</div>
+              </div>
+                  <div className="bg-blue-50 rounded-xl p-4 text-center">
+                    <div className="text-2xl font-bold text-blue-600 mb-1">{channelMetrics.linkedin.replyRate}%</div>
+                    <div className="text-xs text-blue-600 font-medium">Reply Rate</div>
+              </div>
+            </div>
+
+                {/* Additional Metrics */}
+              <div className="space-y-3">
+                  <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600">Connection Rate</span>
+                    <span className="text-sm font-semibold text-gray-900">{channelMetrics.linkedin.connectionRate}%</span>
+                  </div>
+                  <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                    <span className="text-sm text-gray-600">Connections</span>
+                    <span className="text-sm font-semibold text-gray-900">{channelMetrics.linkedin.connectionsAccepted}/{channelMetrics.linkedin.connectionsSent}</span>
+                </div>
+                  <div className="flex justify-between items-center py-2">
+                    <span className="text-sm text-gray-600">Profile Views</span>
+                    <span className="text-sm font-semibold text-gray-900">{channelMetrics.linkedin.profileViews}</span>
+                  </div>
+                  </div>
+                </div>
+                </div>
+              </div>
+            </div>
+
+        {/* Channel Performance Comparison */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
+          <div className="flex items-center space-x-3 mb-8">
+            <div className="w-10 h-10 bg-gradient-to-r from-orange-500 to-red-600 rounded-xl flex items-center justify-center">
+              <Target className="h-5 w-5 text-white" />
+              </div>
+                    <div>
+              <h2 className="text-2xl font-bold text-gray-900">Channel Performance Comparison</h2>
+              <p className="text-gray-600">Reply rate comparison across all channels</p>
+                    </div>
+                </div>
+          
+          <div className="space-y-6">
+            {Object.entries(combinedMetrics.channelPerformance).map(([channel, rate]) => (
+              <div key={channel} className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                      channel === 'email' ? 'bg-blue-100' : 
+                      channel === 'sms' ? 'bg-green-100' : 'bg-purple-100'
+                    }`}>
+                      {getChannelIcon(channel)}
+                    </div>
+                    <span className="font-semibold text-gray-900 capitalize">{getChannelName(channel)}</span>
+                    </div>
+                  <span className="text-xl font-bold text-gray-900">{rate}%</span>
+                  </div>
+                <Progress 
+                  value={rate} 
+                  className="h-3 w-full" 
+                  style={{
+                    '--progress-color': channel === 'email' ? '#3B82F6' : 
+                                       channel === 'sms' ? '#10B981' : '#8B5CF6'
+                  } as React.CSSProperties}
+                />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+        {/* Quick Actions */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
+          <h2 className="text-2xl font-bold text-gray-900 mb-6">Quick Actions</h2>
+          <div className="grid gap-6 md:grid-cols-3">
+            <Button variant="outline" className="h-24 flex-col space-y-3 rounded-xl border-2 border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-all duration-200">
+              <Users className="h-8 w-8 text-blue-600" />
+              <span className="font-medium">View All Leads</span>
+                  </Button>
+            <Button variant="outline" className="h-24 flex-col space-y-3 rounded-xl border-2 border-gray-200 hover:border-green-300 hover:bg-green-50 transition-all duration-200">
+              <Activity className="h-8 w-8 text-green-600" />
+              <span className="font-medium">Detailed Analytics</span>
+            </Button>
+            <Button variant="outline" className="h-24 flex-col space-y-3 rounded-xl border-2 border-gray-200 hover:border-purple-300 hover:bg-purple-50 transition-all duration-200">
+              <Download className="h-8 w-8 text-purple-600" />
+              <span className="font-medium">Export Report</span>
+                  </Button>
+                </div>
+              </div>
+          </div>
     </div>
   )
 }
