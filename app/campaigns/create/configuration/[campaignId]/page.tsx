@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar, Pause } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys, useCampaign, usePersonalizationProgress } from "@/features/campaigns"
+import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys, useCampaign, usePersonalizationProgress, useCampaignDailyLimit } from "@/features/campaigns"
 import { useQueryClient } from "@tanstack/react-query"
 
 const DAYS_OF_WEEK = [
@@ -82,10 +82,13 @@ export default function ConfigurationPage() {
   // Get campaign data to check clustering configuration
   const { data: campaign } = useCampaign(campaignId)
   
+  // Get campaign daily limit
+  const { data: dailyLimitData, isLoading: dailyLimitLoading, error: dailyLimitError } = useCampaignDailyLimit(campaignId)
+  
   // Get personalization progress if clustering is enabled
   const { data: personalizationProgress } = usePersonalizationProgress(
     campaign?.personalizationJobId || null, 
-    !!campaign?.personalizationJobId
+    !!campaign?.personalizationJobId && !!campaign?.config?.clustering
   )
   
   // Check if clustering is enabled
@@ -119,6 +122,16 @@ export default function ConfigurationPage() {
       }))
     }
   }, [formData.sendingWindow])
+
+  // Update daily limit when API data is available
+  useEffect(() => {
+    if (dailyLimitData?.totalDailyLimit !== undefined) {
+      setFormData(prev => ({
+        ...prev,
+        dailyLimit: dailyLimitData.totalDailyLimit
+      }))
+    }
+  }, [dailyLimitData?.totalDailyLimit])
 
   if (!campaignId) {
       return (
@@ -282,22 +295,84 @@ export default function ConfigurationPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="daily-limit">Daily Contact Limit</Label>
-                <Input
-                  id="daily-limit"
-                  type="number"
-                  placeholder="50"
-                  min="1"
-                  max="1000"
-                  value={formData.dailyLimit}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    const numValue = parseInt(value, 10);
-                    if(numValue < 40) toast.error("Daily contact limit must be at least 40")
-                    setFormData(prev => ({ ...prev, dailyLimit: numValue }));
-                  }}
-                  className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="daily-limit"
+                    type="number"
+                    placeholder="50"
+                    min="1"
+                    max="1000"
+                    value={dailyLimitLoading ? "Loading..." : (dailyLimitData?.totalDailyLimit || formData.dailyLimit)}
+                    disabled={true}
+                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-gray-50"
+                  />
+                  <span className="text-sm text-gray-500">(Auto-calculated)</span>
+                  {dailyLimitLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
+                </div>
+                {dailyLimitError && (
+                  <div className="text-xs text-red-600 mt-1">
+                    Error loading daily limit: {dailyLimitError.message}
+                  </div>
+                )}
+                {dailyLimitData?.connectedEmailAccounts && dailyLimitData.connectedEmailAccounts.length > 0 && (
+                  <div className="text-xs text-gray-600 mt-1">
+                    Based on {dailyLimitData.totalConnectedAccounts} connected email account{dailyLimitData.totalConnectedAccounts !== 1 ? 's' : ''}
+                  </div>
+                )}
+                {dailyLimitData?.totalDailyLimit === 0 && (
+                  <div className="text-xs text-gray-600 mt-1">
+                    No email channels connected to this campaign. Standard daily limit of 50 will be applied.
+                  </div>
+                )}
+                {dailyLimitData?.connectedEmailAccounts && dailyLimitData.connectedEmailAccounts.length > 0 && (
+                  <div className="mt-3 p-3 bg-gray-50 rounded-lg">
+                    <div className="text-sm font-medium text-gray-700 mb-2">Connected Email Accounts</div>
+                    <div className="space-y-2">
+                      {dailyLimitData.connectedEmailAccounts.map((account, index) => (
+                        <div key={index} className="flex items-center justify-between text-xs">
+                          <span className="text-gray-600">{account.email}</span>
+                          <div className="flex items-center gap-2">
+                            <span className={`px-2 py-1 rounded-full text-xs ${
+                              account.isAvailable ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                            }`}>
+                              {account.isAvailable ? 'Available' : 'Unavailable'}
+                            </span>
+                            <span className="text-gray-500">
+                              {account.emailsSent}/{account.dailyLimit} sent
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
+              
+              {/* Daily Limit Summary */}
+              {dailyLimitData && (
+                <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                  <div className="text-sm font-medium text-blue-700 mb-2">Daily Limit Summary</div>
+                  <div className="grid grid-cols-2 gap-4 text-xs">
+                    <div>
+                      <span className="text-gray-600">Total Daily Limit:</span>
+                      <span className="ml-2 font-medium text-blue-700">{dailyLimitData.totalDailyLimit}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-600">Connected Accounts:</span>
+                      <span className="ml-2 font-medium text-blue-700">{dailyLimitData.totalConnectedAccounts}</span>
+                    </div>
+                    {dailyLimitData.date && (
+                      <div className="col-span-2">
+                        <span className="text-gray-600">Last Updated:</span>
+                        <span className="ml-2 font-medium text-blue-700">
+                          {new Date(dailyLimitData.date).toLocaleDateString()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              
               <div className="space-y-2">
                 <Label htmlFor="start-date">Start Date</Label>
                 <Input

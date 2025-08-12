@@ -36,7 +36,9 @@ import {
   type CampaignProgressResponse,
   type ProgressStatusType,
   ProgressStatus,
-  CampaignChannel
+  CampaignChannel,
+  type CampaignDailyLimitResponse,
+  type CampaignChannelsProgressResponse
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 
@@ -574,10 +576,10 @@ export const usePersonalizationProgress = (jobId: string | null, enabled: boolea
     queryKey: [...campaignKeys.all, 'personalization', jobId],
     queryFn: () => campaignCalls.getPersonalizationProgress(jobId!),
     enabled: !!jobId && enabled && shouldPoll,
-    refetchInterval: shouldPoll ? 2000 : false, // Poll every 2 seconds only when shouldPoll is true
+    refetchInterval: shouldPoll ? 3000 : false, // Poll every 3 seconds (reduced from 2 seconds to be more reasonable)
     select: (data: PersonalizationProgressResponse) => data.data,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: true, // Enable background polling
+    refetchOnWindowFocus: true, // Enable refetch on focus
   });
 
   // Stop polling when job is completed or failed
@@ -596,36 +598,51 @@ export const useCampaignProgress = (campaignId: string | null, enabled: boolean 
   
   // Determine polling interval based on status
   const getPollingInterval = (status: ProgressStatusType) => {
-    switch (status) {
-      case 'in_progress':
-        return 30000; // 30 seconds for active campaigns
-      case 'paused':
-      case 'completed':
-      case 'failed':
-        return 300000; // 5 minutes for inactive campaigns
-      default:
-        return 60000; // 1 minute for error states
-    }
+    const interval = (() => {
+      switch (status) {
+        case 'in_progress':
+          return 8000; // 8 seconds for active campaigns (more responsive)
+        case 'paused':
+          return 15000; // 15 seconds for paused campaigns
+        case 'completed':
+        case 'failed':
+          return 120000; // 2 minutes for inactive campaigns (reduced from 5 min)
+        default:
+          return 30000; // 30 seconds for other states (reduced from 1 min)
+      }
+    })();
+    
+    console.log(`useCampaignProgress - Status: ${status}, Polling interval: ${interval}ms`);
+    return interval;
   };
 
   const query = useQuery({
     queryKey: [...campaignKeys.detail(campaignId || ''), 'progress'],
-    queryFn: () => campaignCalls.getCampaignProgress(campaignId!),
+    queryFn: () => {
+      console.log(`useCampaignProgress - Making API call for campaign: ${campaignId}`);
+      return campaignCalls.getCampaignProgress(campaignId!);
+    },
     enabled: !!campaignId && enabled && shouldPoll,
     refetchInterval: (query) => {
       const raw = query.state.data as CampaignProgressResponse | undefined;
       const status = raw?.data?.status;
-      if (!status) return 60000; // Default 1 minute when no prior data
-      return getPollingInterval(status);
+      const interval = (() => {
+        if (!status) return 15000; // Default 15 seconds when no prior data (more responsive)
+        return getPollingInterval(status);
+      })();
+      
+      console.log(`useCampaignProgress - Refetch interval calculated: ${interval}ms for status: ${status || 'unknown'}`);
+      return interval;
     },
     select: (data: CampaignProgressResponse) => data.data,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: true, // Enable background polling for real-time updates
+    refetchOnWindowFocus: true, // Enable refetch on focus for better UX
   });
 
   // Stop polling when campaign is completed or failed
   useEffect(() => {
     if (query.data?.status === 'completed' || query.data?.status === 'failed') {
+      console.log('useCampaignProgress - Stopping polling, campaign completed or failed');
       setShouldPoll(false);
     }
   }, [query.data?.status]);
@@ -643,4 +660,96 @@ export const useCampaignConfig = (campaignId: string) => {
   });
 };
 
- 
+// Get user available accounts for campaigns
+export const useUserAvailableAccounts = () => {
+  return useQuery({
+    queryKey: [...campaignKeys.all, 'available-accounts'],
+    queryFn: () => campaignCalls.getUserAvailableAccounts(),
+    enabled: true,
+    staleTime: 300000, // 5 minutes - accounts don't change frequently
+    select: (data) => data.data,
+  });
+};
+
+// Get campaign daily limit
+export const useCampaignDailyLimit = (campaignId: string) => {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(campaignId), 'daily-limit'],
+    queryFn: () => campaignCalls.getCampaignDailyLimit(campaignId),
+    enabled: !!campaignId,
+    staleTime: 300000, // 5 minutes - daily limits don't change frequently
+    select: (data: CampaignDailyLimitResponse) => data.data,
+  });
+};
+
+// Get campaign channels progress with intelligent polling
+export const useCampaignChannelsProgress = (campaignId: string | null, enabled: boolean = true) => {
+  const [shouldPoll, setShouldPoll] = useState(true);
+  
+  // Get campaign status to determine if we should poll
+  const { data: campaignData } = useQuery({
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'status'],
+    queryFn: () => campaignCalls.getCampaignById(campaignId!),
+    enabled: !!campaignId && enabled,
+    staleTime: 30000, // 30 seconds
+  });
+  
+  // Determine polling interval based on campaign status and API response
+  const getPollingInterval = (campaignStatus: string | undefined, isActive: boolean, canPoll: boolean) => {
+    // Don't poll if campaign is not running
+    if (campaignStatus !== 'running') {
+      return false;
+    }
+    
+    // Don't poll if API says we can't poll
+    if (!canPoll) {
+      return false;
+    }
+    
+    // Only poll if campaign is active and running
+    if (isActive && campaignStatus === 'running') {
+      return 8000; // 8 seconds for active running campaigns
+    }
+    
+    return false; // Don't poll for non-running campaigns
+  };
+
+  const query = useQuery({
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'channels-progress'],
+    queryFn: () => {
+      console.log(`useCampaignChannelsProgress - Making API call for campaign: ${campaignId}`);
+      return campaignCalls.getCampaignChannelsProgress(campaignId!);
+    },
+    enabled: !!campaignId && enabled && shouldPoll,
+    refetchInterval: (query) => {
+      const raw = query.state.data as CampaignChannelsProgressResponse | undefined;
+      const campaignStatus = campaignData?.data?.status;
+      const isActive = raw?.data?.isActive ?? false;
+      const canPoll = raw?.data?.canPoll ?? true;
+      const interval = getPollingInterval(campaignStatus, isActive, canPoll);
+      
+      console.log(`useCampaignChannelsProgress - Refetch interval: ${interval}ms for status: ${campaignStatus}, active: ${isActive}, canPoll: ${canPoll}`);
+      return interval;
+    },
+    select: (data: CampaignChannelsProgressResponse) => data.data,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+  });
+
+  // Stop polling when campaign is not running or cannot poll
+  useEffect(() => {
+    const campaignStatus = campaignData?.data?.status;
+    const isActive = query.data?.isActive;
+    const canPoll = query.data?.canPoll;
+    
+    if (campaignStatus !== 'running' || isActive === false || canPoll === false) {
+      console.log('useCampaignChannelsProgress - Stopping polling, campaign not running or inactive');
+      setShouldPoll(false);
+    } else if (campaignStatus === 'running' && isActive && canPoll) {
+      // Re-enable polling if campaign becomes running again
+      setShouldPoll(true);
+    }
+  }, [campaignData?.data?.status, query.data?.isActive, query.data?.canPoll]);
+
+  return query;
+};
