@@ -39,6 +39,10 @@ import {
 } from '@/src/features/outreach/hooks';
 import { useInboxStore } from '@/src/stores/inbox-store';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
+import { Campaign, CampaignConfig } from '@/src/features/campaigns/calls';
+import { useCampaign } from '@/src/features/campaigns/hooks';
+import { campaignCalls } from '@/src/features/campaigns/calls';
 
 interface ThreadMessage {
   id: string;
@@ -109,6 +113,7 @@ export const InboxInterface: React.FC = () => {
   const manualReply = useManualEmailReply();
   const markViewed = useMarkEmailViewed();
   const emailActions = useEmailActions();
+  const queryClient = useQueryClient();
 
   // Update unviewed count in store
   useEffect(() => {
@@ -121,16 +126,37 @@ export const InboxInterface: React.FC = () => {
   // Create a map of unviewed thread IDs for badge display
   const unviewedThreadIds = useMemo(() => {
     if (!unviewedEmails?.data) return new Set();
-    const threadIds = new Set(unviewedEmails.data.map(email => email.threadId));
-    console.log('Unviewed thread IDs:', Array.from(threadIds));
-    console.log('Unviewed emails with threadId:', unviewedEmails.data.map(email => ({
+    
+    // Create a set of all possible identifiers for unviewed emails
+    const threadIdentifiers = new Set();
+    
+    unviewedEmails.data.forEach(email => {
+      // Add the threadId if it exists
+      if (email.threadId) {
+        threadIdentifiers.add(email.threadId);
+      }
+      
+      // Add the conversationKey format (campaignId-leadEmail-stepId)
+      const conversationKey = `${email.campaignId}-${email.leadEmail}-${email.stepId}`;
+      threadIdentifiers.add(conversationKey);
+      
+      // Add individual identifiers for matching
+      threadIdentifiers.add(`campaign:${email.campaignId}`);
+      threadIdentifiers.add(`lead:${email.leadEmail}`);
+      threadIdentifiers.add(`step:${email.stepId}`);
+    });
+    
+    console.log('Unviewed thread identifiers:', Array.from(threadIdentifiers));
+    console.log('Unviewed emails with details:', unviewedEmails.data.map(email => ({
       id: email.id,
       threadId: email.threadId,
       campaignId: email.campaignId,
       leadEmail: email.leadEmail,
-      stepId: email.stepId
+      stepId: email.stepId,
+      conversationKey: `${email.campaignId}-${email.leadEmail}-${email.stepId}`
     })));
-    return threadIds;
+    
+    return threadIdentifiers;
   }, [unviewedEmails?.data]);
 
   // Use conversations directly (no grouping needed since backend returns conversation objects)
@@ -157,26 +183,42 @@ export const InboxInterface: React.FC = () => {
       // Check if this conversation has unviewed emails using multiple methods
       let hasUnviewed = false;
       
-      // Method 1: Direct conversationKey match
-      if (unviewedThreadIds.has(conversation.conversationKey)) {
-        hasUnviewed = true;
-      }
-      
-      // Method 2: Match by campaignId, leadEmail, and stepId combination
-      if (!hasUnviewed && unviewedEmails?.data) {
+      if (unviewedEmails?.data) {
+        // Method 1: Direct conversationKey match
         hasUnviewed = unviewedEmails.data.some(
-          email => email.campaignId === conversation.campaignId &&
-                   email.leadEmail === conversation.leadEmail &&
-                   email.stepId === conversation.stepId
+          email => email.threadId === conversation.conversationKey
         );
-      }
-      
-      // Method 3: Create a potential conversationKey and match
-      if (!hasUnviewed && unviewedEmails?.data) {
-        const potentialConversationKey = `${conversation.campaignId}-${conversation.leadEmail}-${conversation.stepId}`;
-        hasUnviewed = unviewedEmails.data.some(
-          email => email.threadId === potentialConversationKey
-        );
+        
+        // Method 2: Match by campaignId, leadEmail, and stepId combination
+        if (!hasUnviewed) {
+          hasUnviewed = unviewedEmails.data.some(
+            email => email.campaignId === conversation.campaignId &&
+                     email.leadEmail === conversation.leadEmail &&
+                     email.stepId === conversation.stepId
+          );
+        }
+        
+        // Method 3: Create a potential conversationKey and match
+        if (!hasUnviewed) {
+          const potentialConversationKey = `${conversation.campaignId}-${conversation.leadEmail}-${conversation.stepId}`;
+          hasUnviewed = unviewedEmails.data.some(
+            email => email.threadId === potentialConversationKey
+          );
+        }
+        
+        // Method 4: Check if any of the conversation identifiers match unviewed thread identifiers
+        if (!hasUnviewed) {
+          const conversationIdentifiers = [
+            conversation.conversationKey,
+            `campaign:${conversation.campaignId}`,
+            `lead:${conversation.leadEmail}`,
+            `step:${conversation.stepId}`
+          ];
+          
+          hasUnviewed = conversationIdentifiers.some(identifier => 
+            unviewedThreadIds.has(identifier)
+          );
+        }
       }
       
       const matchesSearch = searchQuery === '' || 
@@ -193,17 +235,74 @@ export const InboxInterface: React.FC = () => {
     });
   }, [conversations, searchQuery, filterType, unviewedThreadIds, unviewedEmails?.data]);
 
-  // For now, assume AI responses are disabled by default
-  // This can be enhanced later with proper campaign config fetching
+  // Properly check if AI responses are enabled for a campaign
   const isAIResponseEnabled = (campaignId: string): boolean => {
-    // TODO: Implement proper campaign config fetching
-    return false; // Default to manual replies
+    console.log('Checking AI response status for campaign:', campaignId);
+    
+    // Get campaign data from cache if available
+    const campaignQueries = queryClient.getQueriesData<{ data: Campaign }>({
+      queryKey: ['campaigns', 'detail', campaignId],
+    });
+    
+    console.log('Found campaign queries in cache:', campaignQueries.length);
+    
+    for (const [, campaignData] of campaignQueries) {
+      console.log('Campaign data from cache:', campaignData);
+      if (campaignData?.data?.config?.aiResponses) {
+        console.log('AI responses enabled for campaign:', campaignId);
+        return true;
+      }
+    }
+    
+    // If no campaign data found in cache, try to fetch it
+    console.log('No campaign data found in cache, attempting to fetch for campaign:', campaignId);
+    prefetchCampaignData(campaignId);
+    
+    // Default to false if no campaign data found
+    console.log('Defaulting to AI responses disabled for campaign:', campaignId);
+    return false;
   };
+
+  // Function to prefetch campaign data for threads
+  const prefetchCampaignData = async (campaignId: string) => {
+    try {
+      console.log('Prefetching campaign data for:', campaignId);
+      await queryClient.prefetchQuery({
+        queryKey: ['campaigns', 'detail', campaignId],
+        queryFn: () => campaignCalls.getCampaignById(campaignId),
+        staleTime: 300000, // 5 minutes
+      });
+      console.log('Campaign data prefetched successfully for:', campaignId);
+    } catch (error) {
+      console.error('Failed to prefetch campaign data for:', campaignId, error);
+    }
+  };
+
+  // Prefetch campaign data for threads when they load
+  useEffect(() => {
+    if (threads?.data) {
+      const uniqueCampaignIds = [...new Set(threads.data.map(thread => thread.campaignId))];
+      uniqueCampaignIds.forEach(campaignId => {
+        prefetchCampaignData(campaignId);
+      });
+    }
+  }, [threads?.data]);
+
+  // Also fetch campaign data when component mounts
+  useEffect(() => {
+    if (threads?.data && threads.data.length > 0) {
+      const uniqueCampaignIds = [...new Set(threads.data.map(thread => thread.campaignId))];
+      uniqueCampaignIds.forEach(campaignId => {
+        prefetchCampaignData(campaignId);
+      });
+    }
+  }, []); // Empty dependency array for mount-only execution
 
   const handleThreadSelect = async (thread: EmailConversation) => {
     console.log('handleThreadSelect called with thread:', thread);
     console.log('unviewedThreadIds:', Array.from(unviewedThreadIds));
     console.log('thread.conversationKey:', thread.conversationKey);
+    console.log('AI responses enabled for this campaign:', isAIResponseEnabled(thread.campaignId));
     
     setSelectedThread(thread);
     setReplyMode(false);
@@ -212,34 +311,60 @@ export const InboxInterface: React.FC = () => {
     // Try multiple ways to match unviewed emails with this thread
     let threadUnviewedEmails: any[] = [];
     
-    // Method 1: Direct conversationKey match
-    if (unviewedThreadIds.has(thread.conversationKey)) {
-      threadUnviewedEmails = unviewedEmails?.data?.filter(
+    if (unviewedEmails?.data) {
+      // Method 1: Direct conversationKey match
+      threadUnviewedEmails = unviewedEmails.data.filter(
         email => email.threadId === thread.conversationKey
-      ) || [];
-      console.log('Method 1 - Direct match found:', threadUnviewedEmails.length, 'emails');
-    }
-    
-    // Method 2: Match by campaignId, leadEmail, and stepId combination
-    if (threadUnviewedEmails.length === 0) {
-      threadUnviewedEmails = unviewedEmails?.data?.filter(
-        email => email.campaignId === thread.campaignId &&
-                 email.leadEmail === thread.leadEmail &&
-                 email.stepId === thread.stepId
-      ) || [];
-      console.log('Method 2 - Combination match found:', threadUnviewedEmails.length, 'emails');
-    }
-    
-    // Method 3: Create a potential conversationKey and match
-    if (threadUnviewedEmails.length === 0) {
-      const potentialConversationKey = `${thread.campaignId}-${thread.leadEmail}-${thread.stepId}`;
-      threadUnviewedEmails = unviewedEmails?.data?.filter(
-        email => email.threadId === potentialConversationKey
-      ) || [];
-      console.log('Method 3 - Generated key match found:', threadUnviewedEmails.length, 'emails');
+      );
+      console.log('Method 1 - Direct conversationKey match found:', threadUnviewedEmails.length, 'emails');
+      
+      // Method 2: Match by campaignId, leadEmail, and stepId combination
+      if (threadUnviewedEmails.length === 0) {
+        threadUnviewedEmails = unviewedEmails.data.filter(
+          email => email.campaignId === thread.campaignId &&
+                   email.leadEmail === thread.leadEmail &&
+                   email.stepId === thread.stepId
+        );
+        console.log('Method 2 - Combination match found:', threadUnviewedEmails.length, 'emails');
+      }
+      
+      // Method 3: Create a potential conversationKey and match
+      if (threadUnviewedEmails.length === 0) {
+        const potentialConversationKey = `${thread.campaignId}-${thread.leadEmail}-${thread.stepId}`;
+        threadUnviewedEmails = unviewedEmails.data.filter(
+          email => email.threadId === potentialConversationKey
+        );
+        console.log('Method 3 - Generated key match found:', threadUnviewedEmails.length, 'emails');
+      }
+      
+      // Method 4: Check if any of the thread identifiers match unviewed thread identifiers
+      if (threadUnviewedEmails.length === 0) {
+        const threadIdentifiers = [
+          thread.conversationKey,
+          `campaign:${thread.campaignId}`,
+          `lead:${thread.leadEmail}`,
+          `step:${thread.stepId}`
+        ];
+        
+        threadUnviewedEmails = unviewedEmails.data.filter(email => {
+          const emailIdentifiers = [
+            email.threadId,
+            `${email.campaignId}-${email.leadEmail}-${email.stepId}`,
+            `campaign:${email.campaignId}`,
+            `lead:${email.leadEmail}`,
+            `step:${email.stepId}`
+          ];
+          
+          return emailIdentifiers.some(emailId => 
+            threadIdentifiers.includes(emailId)
+          );
+        });
+        console.log('Method 4 - Identifier match found:', threadUnviewedEmails.length, 'emails');
+      }
     }
     
     console.log('Final unviewed emails for thread:', threadUnviewedEmails);
+    console.log('Total unviewed emails available:', unviewedEmails?.data?.length || 0);
     
     // Mark as viewed if we found any unviewed emails
     if (threadUnviewedEmails.length > 0) {
@@ -277,6 +402,13 @@ export const InboxInterface: React.FC = () => {
       }
     } else {
       console.log('No unviewed emails found for this thread');
+      console.log('This might indicate a mismatch between thread data and unviewed emails data');
+      console.log('Thread data:', {
+        conversationKey: thread.conversationKey,
+        campaignId: thread.campaignId,
+        leadEmail: thread.leadEmail,
+        stepId: thread.stepId
+      });
     }
   };
 
@@ -504,7 +636,7 @@ export const InboxInterface: React.FC = () => {
 
         {/* Thread List */}
         <ScrollArea className="flex-1">
-          <div className="p-2">
+          <div className="p-2 w-[380px]">
             {filteredConversations.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <Mail className="h-12 w-12 mx-auto mb-3 text-gray-300" />
