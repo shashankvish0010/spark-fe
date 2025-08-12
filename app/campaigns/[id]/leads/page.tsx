@@ -100,7 +100,7 @@ export default function LeadsPage() {
 
   // Fetch campaign data
   const { data: campaign, isLoading: isLoadingCampaign } = useCampaign(campaignId)
-  const { data: campaignInformation } = usePersonalizationProgress(campaign?.personalizationJobId || null, !!campaign?.personalizationJobId)
+  const { data: campaignInformation } = usePersonalizationProgress(campaign?.personalizationJobId || null, !!campaign?.personalizationJobId && !!campaign?.config?.clustering)
 
   // Start polling when personalization is in progress
   useEffect(() => {

@@ -168,6 +168,133 @@ export interface CampaignMetrics {
   callsBooked?: number;
 }
 
+// New interface for available accounts
+export interface AvailableAccountsResponse {
+  data: {
+    connectedAccounts: {
+      email: string[];
+      sms: string[];
+      linkedin: string[];
+    };
+    totalAccounts: {
+      email: number;
+      sms: number;
+      linkedin: number;
+    };
+    availableAccounts: {
+      email: number;
+      sms: number;
+      linkedin: number;
+    };
+  };
+}
+
+// New interface for campaign daily limit
+export interface CampaignDailyLimitResponse {
+  success: boolean;
+  data: {
+    campaignId?: string;
+    campaignName?: string;
+    dailyLimit: number;
+    connectedEmailAccounts: Array<{
+      email: string;
+      dailyLimit: number;
+      emailsSent: number;
+      remainingQuota: number;
+      isAvailable: boolean;
+      lastUsedAt: string;
+      cooldownUntil: string | null;
+    }>;
+    totalDailyLimit: number;
+    totalConnectedAccounts: number;
+    date?: string;
+    message?: string; // For special cases like "No email channels connected"
+  };
+}
+
+// Campaign Channels Progress Types
+export interface ChannelQueueStatus {
+  pending: number;
+  processing: number;
+  sent: number;
+  failed: number;
+  rateLimited: number;
+}
+
+export interface ChannelEngagement {
+  delivered: number;
+  replyRate: number;
+  replyCount: number;
+}
+
+export interface ChannelStep {
+  stepId: string;
+  stepName: string;
+  isFollowUp: boolean;
+  totalLeads: number;
+  outreachCount: number;
+  percentage: number;
+  lastSentAt: string | null;
+  queueStatus: ChannelQueueStatus;
+  engagement: ChannelEngagement;
+}
+
+export interface ChannelData {
+  enabled: boolean;
+  totalLeads: number;
+  steps: ChannelStep[];
+}
+
+export interface ChannelTotals {
+  totalSteps: number;
+  totalOutreach: number;
+  totalReplies: number;
+  averageReplyRate: number;
+}
+
+export interface OverallMetrics {
+  totalLeads: number;
+  totalOutreach: number;
+  totalReplies: number;
+  overallReplyRate: number;
+  totalSteps: number;
+  currentStep: string;
+  status: string;
+  currentPhase: string;
+  progressPercentage: number;
+  emailsDelivered: number;
+  emailsBounced: number;
+  emailsOpened: number;
+  emailsClicked: number;
+  deliveryRate: number;
+  openRate: number;
+  clickRate: number;
+}
+
+export interface CampaignChannelsProgressResponse {
+  success: boolean;
+  data: {
+    campaignId: string;
+    campaignName: string;
+    overallMetrics: OverallMetrics;
+    channelTotals: {
+      email: ChannelTotals;
+      sms: ChannelTotals;
+      linkedin: ChannelTotals;
+    };
+    channels: {
+      email: ChannelData;
+      sms: ChannelData;
+      linkedin: ChannelData;
+    };
+    lastUpdated: string;
+    nextExecutionTime: string;
+    estimatedTimeRemaining: number;
+    isActive: boolean;
+    canPoll: boolean;
+  };
+}
+
 export interface Campaign {
   id: string;
   name: string;
@@ -831,5 +958,28 @@ export const campaignCalls = {
   generateAI: async (data: AIGenerateRequest): Promise<AIGenerateResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.AI.GENERATE, data);
     return response.data;
+  },
+
+  // Get user available accounts for campaigns
+  getUserAvailableAccounts: async (): Promise<AvailableAccountsResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.USER_AVAILABLE_ACCOUNTS);
+    return response.data;
+  },
+
+  // Get campaign daily limit
+  getCampaignDailyLimit: async (id: string): Promise<CampaignDailyLimitResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.DAILY_LIMIT(id));
+    return response.data;
+  },
+
+  // Get campaign channels progress
+  getCampaignChannelsProgress: async (campaignId: string): Promise<CampaignChannelsProgressResponse> => {
+    try {
+      const response = await apiClient.get(`/api/v1/campaign-progress/campaign/${campaignId}/channels`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching campaign channels progress:', error);
+      throw error;
+    }
   },
 }; 

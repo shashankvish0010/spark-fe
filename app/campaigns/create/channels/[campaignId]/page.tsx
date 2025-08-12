@@ -3,13 +3,13 @@
 import { useState, useEffect } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { ArrowLeft, ArrowRight, Loader2, Mail, MessageSquare, Smartphone, CheckCircle, ExternalLink, AlertCircle } from "lucide-react"
-import { useConnectedAccounts,  } from "@/features/user-accounts"
+import { useUserAvailableAccounts } from "@/features/campaigns"
 import { CampaignChannel, useSyncCampaignChannels } from "@/features/campaigns"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -34,15 +34,15 @@ export default function ChannelsPage() {
   
   const [isProcessing, setIsProcessing] = useState(false)
   
-  const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts } = useConnectedAccounts()
+  const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts, error: accountsError } = useUserAvailableAccounts()
 
   // Auto-connect available accounts when data loads
   useEffect(() => {
     if (connectedAccounts) {
       setSelectedChannels({
-        email: connectedAccounts.email || [],
-        linkedin: connectedAccounts.linkedin || [],
-        sms: connectedAccounts.sms || []
+        email: connectedAccounts.connectedAccounts.email || [],
+        linkedin: connectedAccounts.connectedAccounts.linkedin || [],
+        sms: connectedAccounts.connectedAccounts.sms || []
       })
     }
   }, [connectedAccounts])
@@ -73,7 +73,7 @@ export default function ChannelsPage() {
 
   const handleConnectChannel = (channel: string) => {
     const channelType = channel as 'email' | 'linkedin' | 'sms'
-    const availableAccounts = connectedAccounts?.[channelType] || []
+    const availableAccounts = connectedAccounts?.connectedAccounts?.[channelType] || []
     
     console.log(`🔗 ${channel} available accounts:`, availableAccounts)
     
@@ -156,7 +156,10 @@ export default function ChannelsPage() {
           Back to Campaigns
         </Link>
         <h1 className="text-2xl font-bold">Connect Your Channels</h1>
-        <p className="text-gray-600 mt-2">Step 1 of 4: Connect the channels you want to use for this campaign</p>
+        <p className="text-gray-600 mt-2">
+          Step 1 of 4: Connect the channels you want to use for this campaign. 
+          Only accounts that are currently available (not in use, not in cooldown, within daily limits) are shown.
+        </p>
       </div>
 
       {/* Progress */}
@@ -175,13 +178,44 @@ export default function ChannelsPage() {
         </div>
       </div>
 
+      {/* Account Summary */}
+      {connectedAccounts && (
+        <div className="mb-6 p-4 bg-gray-50 rounded-lg border">
+          <h3 className="text-sm font-medium text-gray-900 mb-3">Account Availability Summary</h3>
+          <div className="grid grid-cols-3 gap-4">
+            <div className="text-center">
+              <div className="text-lg font-semibold text-blue-600">{connectedAccounts.availableAccounts.email}</div>
+              <div className="text-xs text-gray-500">Email Available</div>
+              <div className="text-xs text-gray-400">Total: {connectedAccounts.totalAccounts.email}</div>
+            </div>
+            <div className="text-center">
+              <div className="text-lg font-semibold text-blue-700">{connectedAccounts.availableAccounts.linkedin}</div>
+              <div className="text-xs text-gray-500">LinkedIn Available</div>
+              <div className="text-xs text-gray-400">Total: {connectedAccounts.totalAccounts.linkedin}</div>
+            </div>
+            <div className="text-center">
+              <div className="text-lg font-semibold text-green-600">{connectedAccounts.availableAccounts.sms}</div>
+              <div className="text-xs text-gray-500">SMS Available</div>
+              <div className="text-xs text-gray-400">Total: {connectedAccounts.totalAccounts.sms}</div>
+            </div>
+          </div>
+          <div className="mt-3 pt-3 border-t border-gray-200">
+            <div className="text-xs text-gray-600">
+              <strong>What makes an account "available"?</strong> An account is available when it's not in running campaigns, 
+              hasn't exceeded daily limits, isn't in cooldown, and is marked as active.
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Content */}
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <Label className="text-base font-medium">Connect Your Channels</Label>
             <p className="text-sm text-gray-600">
-              Connect the channels you want to use for this campaign. You can use any combination.
+              Connect the channels you want to use for this campaign. You can use any combination. 
+              The system automatically shows only accounts that are currently available for use.
             </p>
           </div>
           <Button
@@ -193,7 +227,7 @@ export default function ChannelsPage() {
             {isLoadingAccounts ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              "Refresh"
+              "Refresh Accounts"
             )}
           </Button>
         </div>
@@ -202,6 +236,29 @@ export default function ChannelsPage() {
           <div className="flex items-center justify-center py-4">
             <Loader2 className="h-6 w-6 animate-spin mr-2" />
             <span className="text-sm text-gray-600">Loading connected accounts...</span>
+          </div>
+        )}
+
+        {!isLoadingAccounts && connectedAccounts && (
+          connectedAccounts.availableAccounts.email === 0 && 
+          connectedAccounts.availableAccounts.linkedin === 0 && 
+          connectedAccounts.availableAccounts.sms === 0
+        ) && (
+          <div className="flex items-start space-x-2 p-4 bg-red-50 border border-red-200 rounded-lg">
+            <AlertCircle className="h-5 w-5 text-red-600 mt-0.5" />
+            <div className="text-sm text-red-800">
+              <strong>No Available Accounts:</strong> All your connected accounts are currently in use, in cooldown, or have exceeded daily limits. 
+              Please wait for accounts to become available or connect additional accounts.
+            </div>
+          </div>
+        )}
+
+        {accountsError && (
+          <div className="flex items-start space-x-2 p-4 bg-red-50 border border-red-200 rounded-lg">
+            <AlertCircle className="h-5 w-5 text-red-600 mt-0.5" />
+            <div className="text-sm text-red-800">
+              <strong>Error loading accounts:</strong> Failed to load available accounts. Please try refreshing or contact support if the issue persists.
+            </div>
           </div>
         )}
 
@@ -216,6 +273,11 @@ export default function ChannelsPage() {
                 <div>
                   <div className="font-medium">Email</div>
                   <div className="text-sm text-gray-500">Connect your email accounts for outreach</div>
+                  {connectedAccounts && (
+                    <div className="text-xs text-gray-400 mt-1">
+                      {connectedAccounts.availableAccounts.email} of {connectedAccounts.totalAccounts.email} accounts available
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex items-center space-x-2">
@@ -224,9 +286,9 @@ export default function ChannelsPage() {
                     <CheckCircle className="h-4 w-4" />
                     <span className="text-sm font-medium">{selectedChannels.email.length} connected</span>
                   </div>
-                ) : connectedAccounts?.email && connectedAccounts.email.length > 0 ? (
+                ) : connectedAccounts?.connectedAccounts?.email && connectedAccounts.connectedAccounts.email.length > 0 ? (
                   <div className="flex items-center space-x-2 text-blue-600">
-                    <span className="text-sm font-medium">{connectedAccounts.email.length} available</span>
+                    <span className="text-sm font-medium">{connectedAccounts.connectedAccounts.email.length} available</span>
                   </div>
                 ) : (
                   <div className="flex items-center space-x-2 text-gray-500">
@@ -238,8 +300,8 @@ export default function ChannelsPage() {
                   onCheckedChange={(checked) => {
                     if (checked) {
                       // Reconnect all available accounts
-                      if (connectedAccounts?.email && connectedAccounts.email.length > 0) {
-                        setSelectedChannels(prev => ({ ...prev, email: connectedAccounts.email }))
+                      if (connectedAccounts?.connectedAccounts?.email && connectedAccounts.connectedAccounts.email.length > 0) {
+                        setSelectedChannels(prev => ({ ...prev, email: connectedAccounts.connectedAccounts.email }))
                       } else {
                         toast.error("No email accounts available to connect")
                       }
@@ -253,12 +315,12 @@ export default function ChannelsPage() {
               </div>
             </div>
             {/* Show available accounts */}
-            {connectedAccounts?.email && connectedAccounts.email.length > 0 && selectedChannels.email.length === 0 && (
+            {connectedAccounts?.connectedAccounts?.email && connectedAccounts.connectedAccounts.email.length > 0 && selectedChannels.email.length === 0 && (
               <div className="mt-3 pt-3 border-t">
                 <div className="space-y-2">
                   <div className="text-sm font-medium text-gray-700">Available accounts:</div>
                   <div className="flex flex-wrap gap-2">
-                    {connectedAccounts.email.map((account) => (
+                    {connectedAccounts.connectedAccounts.email.map((account: string) => (
                       <Badge key={account} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
                         {account}
                       </Badge>
@@ -289,6 +351,15 @@ export default function ChannelsPage() {
           </CardContent>
         </Card>
 
+        {connectedAccounts && connectedAccounts.availableAccounts.email === 0 && (
+          <div className="flex items-start space-x-2 p-3 bg-amber-50 border border-amber-200 rounded-lg -mt-2">
+            <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5" />
+            <div className="text-sm text-amber-800">
+              <strong>Email accounts unavailable:</strong> All email accounts are currently in use, in cooldown, or have exceeded daily limits.
+            </div>
+          </div>
+        )}
+
         {/* LinkedIn Connection */}
         <Card className="border-2">
           <CardContent className="p-4">
@@ -300,6 +371,11 @@ export default function ChannelsPage() {
                 <div>
                   <div className="font-medium">LinkedIn</div>
                   <div className="text-sm text-gray-500">Automate LinkedIn outreach and connections</div>
+                  {connectedAccounts && (
+                    <div className="text-xs text-gray-400 mt-1">
+                      {connectedAccounts.availableAccounts.linkedin} of {connectedAccounts.totalAccounts.linkedin} accounts available
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex items-center space-x-2">
@@ -308,9 +384,9 @@ export default function ChannelsPage() {
                     <CheckCircle className="h-4 w-4" />
                     <span className="text-sm font-medium">{selectedChannels.linkedin.length} connected</span>
                   </div>
-                ) : connectedAccounts?.linkedin && connectedAccounts.linkedin.length > 0 ? (
+                ) : connectedAccounts?.connectedAccounts?.linkedin && connectedAccounts.connectedAccounts.linkedin.length > 0 ? (
                   <div className="flex items-center space-x-2 text-blue-600">
-                    <span className="text-sm font-medium">{connectedAccounts.linkedin.length} available</span>
+                    <span className="text-sm font-medium">{connectedAccounts.connectedAccounts.linkedin.length} available</span>
                   </div>
                 ) : (
                   <div className="flex items-center space-x-2 text-gray-500">
@@ -322,8 +398,8 @@ export default function ChannelsPage() {
                   onCheckedChange={(checked) => {
                     if (checked) {
                       // Reconnect all available accounts
-                      if (connectedAccounts?.linkedin && connectedAccounts.linkedin.length > 0) {
-                        setSelectedChannels(prev => ({ ...prev, linkedin: connectedAccounts.linkedin }))
+                      if (connectedAccounts?.connectedAccounts?.linkedin && connectedAccounts.connectedAccounts.linkedin.length > 0) {
+                        setSelectedChannels(prev => ({ ...prev, linkedin: connectedAccounts.connectedAccounts.linkedin }))
                       } else {
                         toast.error("No LinkedIn accounts available to connect")
                       }
@@ -337,12 +413,12 @@ export default function ChannelsPage() {
               </div>
             </div>
             {/* Show available accounts */}
-            {connectedAccounts?.linkedin && connectedAccounts.linkedin.length > 0 && selectedChannels.linkedin.length === 0 && (
+            {connectedAccounts?.connectedAccounts?.linkedin && connectedAccounts.connectedAccounts.linkedin.length > 0 && selectedChannels.linkedin.length === 0 && (
               <div className="mt-3 pt-3 border-t">
                 <div className="space-y-2">
                   <div className="text-sm font-medium text-gray-700">Available accounts:</div>
                   <div className="flex flex-wrap gap-2">
-                    {connectedAccounts.linkedin.map((account) => (
+                    {connectedAccounts.connectedAccounts.linkedin.map((account: string) => (
                       <Badge key={account} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
                         {account}
                       </Badge>
@@ -373,6 +449,15 @@ export default function ChannelsPage() {
           </CardContent>
         </Card>
 
+        {connectedAccounts && connectedAccounts.availableAccounts.linkedin === 0 && (
+          <div className="flex items-start space-x-2 p-3 bg-amber-50 border border-amber-200 rounded-lg -mt-2">
+            <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5" />
+            <div className="text-sm text-amber-800">
+              <strong>LinkedIn accounts unavailable:</strong> All LinkedIn accounts are currently in use, in cooldown, or have exceeded daily limits.
+            </div>
+          </div>
+        )}
+
         {/* SMS Connection */}
         <Card className="border-2">
           <CardContent className="p-4">
@@ -384,6 +469,11 @@ export default function ChannelsPage() {
                 <div>
                   <div className="font-medium">SMS</div>
                   <div className="text-sm text-gray-500">Send text messages for direct outreach</div>
+                  {connectedAccounts && (
+                    <div className="text-xs text-gray-400 mt-1">
+                      {connectedAccounts.availableAccounts.sms} of {connectedAccounts.totalAccounts.sms} accounts available
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex items-center space-x-2">
@@ -392,9 +482,9 @@ export default function ChannelsPage() {
                     <CheckCircle className="h-4 w-4" />
                     <span className="text-sm font-medium">{selectedChannels.sms.length} connected</span>
                   </div>
-                ) : connectedAccounts?.sms && connectedAccounts.sms.length > 0 ? (
+                ) : connectedAccounts?.connectedAccounts?.sms && connectedAccounts.connectedAccounts.sms.length > 0 ? (
                   <div className="flex items-center space-x-2 text-blue-600">
-                    <span className="text-sm font-medium">{connectedAccounts.sms.length} available</span>
+                    <span className="text-sm font-medium">{connectedAccounts.connectedAccounts.sms.length} available</span>
                   </div>
                 ) : (
                   <div className="flex items-center space-x-2 text-gray-500">
@@ -406,8 +496,8 @@ export default function ChannelsPage() {
                   onCheckedChange={(checked) => {
                     if (checked) {
                       // Reconnect all available accounts
-                      if (connectedAccounts?.sms && connectedAccounts.sms.length > 0) {
-                        setSelectedChannels(prev => ({ ...prev, sms: connectedAccounts.sms }))
+                      if (connectedAccounts?.connectedAccounts?.sms && connectedAccounts.connectedAccounts.sms.length > 0) {
+                        setSelectedChannels(prev => ({ ...prev, sms: connectedAccounts.connectedAccounts.sms }))
                       } else {
                         toast.error("No SMS accounts available to connect")
                       }
@@ -421,12 +511,12 @@ export default function ChannelsPage() {
               </div>
             </div>
             {/* Show available accounts */}
-            {connectedAccounts?.sms && connectedAccounts.sms.length > 0 && selectedChannels.sms.length === 0 && (
+            {connectedAccounts?.connectedAccounts?.sms && connectedAccounts.connectedAccounts.sms.length > 0 && selectedChannels.sms.length === 0 && (
               <div className="mt-3 pt-3 border-t">
                 <div className="space-y-2">
                   <div className="text-sm font-medium text-gray-700">Available numbers:</div>
                   <div className="flex flex-wrap gap-2">
-                    {connectedAccounts.sms.map((account) => (
+                    {connectedAccounts.connectedAccounts.sms.map((account: string) => (
                       <Badge key={account} variant="outline" className="bg-green-50 text-green-700 border-green-200">
                         {account}
                       </Badge>
@@ -457,12 +547,22 @@ export default function ChannelsPage() {
           </CardContent>
         </Card>
 
+        {connectedAccounts && connectedAccounts.availableAccounts.sms === 0 && (
+          <div className="flex items-start space-x-2 p-3 bg-amber-50 border border-amber-200 rounded-lg -mt-2">
+            <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5" />
+            <div className="text-sm text-amber-800">
+              <strong>SMS accounts unavailable:</strong> All SMS accounts are currently in use, in cooldown, or have exceeded daily limits.
+            </div>
+          </div>
+        )}
+
         {(selectedChannels.email.length === 0 && selectedChannels.linkedin.length === 0 && selectedChannels.sms.length === 0) && (
           <div className="flex items-start space-x-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
             <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5" />
             <div className="text-sm text-amber-800">
               <strong>Note:</strong> You can connect additional channels later, but we recommend setting up
-              all desired channels before launching your campaign for the best results.
+              all desired channels before launching your campaign for the best results. Only available accounts 
+              (not in use, not in cooldown, within daily limits) are shown for selection.
             </div>
           </div>
         )}

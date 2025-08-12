@@ -81,6 +81,7 @@ export default function UploadLeadPage() {
   // New state for queue-based system
   const [jobId, setJobId] = useState<string | null>(null)
   const [currentPhase, setCurrentPhase] = useState<string>('')
+  const [isUploadComplete, setIsUploadComplete] = useState(false)
 
   // Sequencer state
   const [selectedSequencer, setSelectedSequencer] = useState<any>(null)
@@ -138,6 +139,9 @@ export default function UploadLeadPage() {
           setUploadResults(mockResults)
           setUploadStep(5) // Show validation summary
           
+          // Mark upload as complete to enable sequencer selection and next step
+          setIsUploadComplete(true)
+          
           // Save the processed data to the campaign
           if (validationData?.valid > 0) {
             updateLeadListMutation.mutateAsync({
@@ -169,9 +173,34 @@ export default function UploadLeadPage() {
         setCurrentPhase('')
         setIsProcessing(false)
         setUploadStep(6) // Show error step
+        // Don't mark upload as complete if it failed
+        setIsUploadComplete(false)
       }
     }
   }, [jobStatus, campaignId, updateLeadListMutation, uploadStep])
+
+  // Helper function to check if upload is complete
+  const isUploadCompleteWithData = () => {
+    return (uploadResults && uploadResults.total > 0) || (validationResult && validationResult.data?.validation?.valid > 0)
+  }
+
+  // Helper function to get upload summary
+  const getUploadSummary = () => {
+    if (validationResult) {
+      return {
+        total: validationResult.data.validation.total,
+        valid: validationResult.data.validation.valid,
+        invalid: validationResult.data.validation.invalid
+      }
+    } else if (uploadResults) {
+      return {
+        total: uploadResults.total,
+        valid: uploadResults.valid,
+        invalid: uploadResults.invalid
+      }
+    }
+    return null
+  }
 
   if (!campaignId) {
       return (
@@ -329,6 +358,7 @@ export default function UploadLeadPage() {
 
     setIsProcessing(true);
     setUploadProgress(0);
+    setIsUploadComplete(false); // Reset upload complete state since we're starting a new process
     
     try {
       // Use the existing resolveDuplicates API with the same endpoint
@@ -379,16 +409,18 @@ export default function UploadLeadPage() {
     setUploadResult(null)
     setJobId(null)
     setCurrentPhase('')
+    setIsUploadComplete(false)
   }
 
   const handleNextStep = async () => {
     // Check if user has both uploaded CSV and selected a sequencer (both are mandatory)
     const hasUploadResults = uploadResults && uploadResults.total > 0
+    const hasValidationResults = validationResult && validationResult.data?.validation?.valid > 0
     const hasSequencer = selectedSequencer !== null
     const hasSequenceId = searchParams.get('sequenceId')
 
     // Both upload and sequencer are required
-    if (!hasUploadResults) {
+    if (!isUploadCompleteWithData()) {
       toast.error('Please upload and process a CSV file before proceeding')
       return
     }
@@ -399,16 +431,33 @@ export default function UploadLeadPage() {
     }
 
     // If we have processed CSV data but haven't saved it yet, save it now
-    if (hasUploadResults && !csvDataSaved && uploadResults.valid > 0) {
+    if (isUploadCompleteWithData() && !csvDataSaved) {
       setIsSavingData(true)
       try {
-        await updateLeadListMutation.mutateAsync({
-          id: campaignId,
-          data: {
+        let leadData = {}
+        
+        if (hasValidationResults) {
+          // Use data from validation result (new queue-based flow)
+          const validationData = validationResult.data.validation
+          leadData = {
+            processedFileUrl: validationResult.data.processed?.fileUrl,
+            originalFileUrl: validationResult.data.original?.fileUrl,
+            totalLeads: validationData?.total || 0,
+            validLeads: validationData?.valid || 0,
+            invalidLeads: validationData?.invalid || 0,
+          }
+        } else if (hasUploadResults) {
+          // Use data from upload results (legacy flow)
+          leadData = {
             totalLeads: uploadResults.total,
             validLeads: uploadResults.valid,
             invalidLeads: uploadResults.invalid,
           }
+        }
+
+        await updateLeadListMutation.mutateAsync({
+          id: campaignId,
+          data: leadData
         })
         setCsvDataSaved(true)
         toast.success('Lead data saved to campaign!')
@@ -818,14 +867,17 @@ export default function UploadLeadPage() {
         </Card>
 
         {/* Sequencer Selection */}
-        <Card>
+        <Card className={!isUploadComplete && !searchParams.get('sequenceId') ? 'opacity-50' : ''}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               Select Sequencer
               <Badge variant="destructive" className="text-xs">Required</Badge>
             </CardTitle>
             <CardDescription>
-              Choose a pre-built sequencer or create a custom one. You must select a sequencer to proceed with the campaign.
+              {!isUploadComplete && !searchParams.get('sequenceId') 
+                ? "Please complete the CSV upload first before selecting a sequencer."
+                : "Choose a pre-built sequencer or create a custom one. You must select a sequencer to proceed with the campaign."
+              }
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -844,8 +896,17 @@ export default function UploadLeadPage() {
               </div>
             )}
 
-            {/* Only show sequencer options if no sequenceId is provided */}
-            {!searchParams.get('sequenceId') && (
+            {/* Show upload pending message when upload is not complete */}
+            {!isUploadComplete && !searchParams.get('sequenceId') && (
+              <div className="text-center py-8">
+                <Loader2 className="h-12 w-12 animate-spin mx-auto text-gray-400" />
+                <p className="text-gray-500 mt-4">Please complete the CSV upload first</p>
+                <p className="text-sm text-gray-400 mt-2">Sequencer selection will be enabled once upload is finished</p>
+              </div>
+            )}
+
+            {/* Only show sequencer options if no sequenceId is provided AND upload is complete */}
+            {!searchParams.get('sequenceId') && isUploadComplete && (
               <div className="space-y-3">
                 {isLoadingSequences ? (
                   <div className="text-center py-8">
@@ -940,11 +1001,11 @@ export default function UploadLeadPage() {
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className={`flex items-center gap-3 p-3 rounded-lg border ${
-                (uploadResults && uploadResults.total > 0) 
+                isUploadCompleteWithData()
                   ? 'bg-green-50 border-green-200' 
                   : 'bg-red-50 border-red-200'
               }`}>
-                {uploadResults && uploadResults.total > 0 ? (
+                {isUploadCompleteWithData() ? (
                   <CheckCircle className="h-5 w-5 text-green-600" />
                 ) : (
                   <AlertTriangle className="h-5 w-5 text-red-600" />
@@ -952,8 +1013,8 @@ export default function UploadLeadPage() {
                 <div>
                   <div className="font-medium text-sm">Lead List Upload</div>
                   <div className="text-xs text-gray-600">
-                    {uploadResults && uploadResults.total > 0 
-                      ? `${uploadResults.valid} valid leads uploaded`
+                    {getUploadSummary() 
+                      ? `${getUploadSummary()?.valid || 0} valid leads uploaded`
                       : 'No leads uploaded yet'
                     }
                   </div>
@@ -997,7 +1058,12 @@ export default function UploadLeadPage() {
           
           <Button 
             onClick={handleNextStep}
-            disabled={isSavingData || !(uploadResults && uploadResults.total > 0) || !(selectedSequencer || searchParams.get('sequenceId'))}
+            disabled={
+              isSavingData || 
+              !isUploadComplete || 
+              !isUploadCompleteWithData() || 
+              !(selectedSequencer || searchParams.get('sequenceId'))
+            }
             className="min-w-[120px]"
           >
             {isSavingData ? (

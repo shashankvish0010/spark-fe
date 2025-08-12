@@ -280,7 +280,9 @@ export const API_ENDPOINTS = {
     CHANNELS: (id: string) => `/api/v1/campaigns/${id}/channels`,
     CONFIG: (id: string) => `/api/v1/campaigns/${id}/config`,
     LEAD_LIST: (id: string) => `/api/v1/campaigns/${id}/lead-list`,
+    DAILY_LIMIT: (id: string) => `/api/v1/campaigns/${id}/daily-limit`,
     USER_CONNECTED_ACCOUNTS: '/api/v1/campaigns/user/connected-accounts',
+    USER_AVAILABLE_ACCOUNTS: '/api/v1/campaigns/user/available-accounts',
     SEQUENCES: '/api/v1/campaigns/sequences',
     // New campaign management endpoints
     START: (id: string) => `/api/v1/scheduler/campaigns/${id}/start`,

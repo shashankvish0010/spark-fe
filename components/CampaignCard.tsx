@@ -7,8 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Badge } from "@/components/ui/badge"
 import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye } from "lucide-react"
-import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress } from "@/features/campaigns"
+import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw } from "lucide-react"
+import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit } from "@/features/campaigns"
 import Link from "next/link"
 import { toast } from "sonner"
 
@@ -29,23 +29,19 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
   }
   
   const personalizationJobId = getPersonalizationJobId(campaign)
-  const { data: personalizationProgress } = usePersonalizationProgress(personalizationJobId, !!personalizationJobId)
+  // Only enable personalization progress polling when clustering is enabled and personalization is not completed
+  const shouldPollPersonalization = !!personalizationJobId && campaign.config?.clustering
+  const { data: personalizationProgress } = usePersonalizationProgress(personalizationJobId, shouldPollPersonalization)
+
+  // Get campaign daily limit
+  const { data: dailyLimitData, isLoading: dailyLimitLoading, error: dailyLimitError } = useCampaignDailyLimit(campaign.id)
 
   // Get campaign progress data
   const { data: campaignProgress, error: progressError, isLoading: progressLoading, refetch: refetchProgress } = useCampaignProgress(
     campaign.id, 
-    campaign.status === 'running' || campaign.status === 'paused' || campaign.status === 'completed'
+    // Enable progress polling for all campaign statuses to catch progress during personalization, setup, etc.
+    true
   )
-
-  useEffect(() => {
-    if (campaignProgress) {
-      console.log('Campaign progress updated:', campaignProgress)
-    }
-    if (progressError) {
-      console.error('Progress API error:', progressError)
-    }
-  }, [campaignProgress, progressError])
-
   // Determine which progress data to use
   const getProgressData = () => {
     // Use real-time progress data if available and campaign is active
@@ -308,6 +304,36 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
                 Error loading progress data
               </div>
             )}
+            
+            {/* Manual refresh button */}
+            <div className="flex items-center justify-between mt-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => refetchProgress()}
+                disabled={progressLoading}
+                className="text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+              >
+                {progressLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                ) : (
+                  <RefreshCw className="h-3 w-3 mr-1" />
+                )}
+                Refresh Progress
+              </Button>
+              <div className="flex items-center space-x-2 text-xs text-gray-400">
+                <span>
+                  Auto-refresh: {campaignProgress?.status === 'in_progress' ? '8s' : '15s'}
+                </span>
+                {progressData.isRealTime && (
+                  <div className="flex space-x-1">
+                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></div>
+                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }}></div>
+                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }}></div>
+                  </div>
+                )}
+              </div>
+            </div>
                         
           </div>
 
@@ -315,7 +341,17 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
           <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
             <div className="flex items-center gap-1">
               <span>Daily Limit:</span>
-              <span>{campaign.config?.dailyLimit ?? "N/A"}</span>
+              <span>
+                {dailyLimitLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin text-gray-400" />
+                ) : dailyLimitError ? (
+                  <span className="text-red-500" title={dailyLimitError.message}>Error</span>
+                ) : (
+                  <span title={dailyLimitData ? `${dailyLimitData.totalConnectedAccounts} connected account${dailyLimitData.totalConnectedAccounts !== 1 ? 's' : ''}` : ''}>
+                    {dailyLimitData?.totalDailyLimit ?? campaign.config?.dailyLimit ?? "N/A"}
+                  </span>
+                )}
+              </span>
             </div>
             <div className="flex items-center gap-1">
               <span>Time Zone:</span>
@@ -335,7 +371,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
             </Badge>
             
             {/* Action button to view leads */}
-            {personalizationJobId && personalizationProgress?.status === 'completed' && (
+            {personalizationJobId && personalizationProgress && personalizationProgress.status === 'completed' && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -350,8 +386,8 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
         </div>
       )}
 
-                {/* Personalization Progress - Show when job is running */}
-          {campaign.config?.clustering && personalizationJobId && personalizationProgress?.status !== 'completed' && (
+                {/* Personalization Progress - Show when clustering is enabled and personalization is in progress */}
+          {campaign.config?.clustering && personalizationJobId && personalizationProgress && personalizationProgress.status !== 'completed' && (
             <div className="px-6 pb-4">
               <div className="space-y-3">
                 <ModernProgressBar
@@ -418,8 +454,8 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
               variant="outline" 
               className="w-full"
               onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-              disabled={updateStatusMutation.isPending || (campaign.config?.clustering && personalizationProgress?.status !== 'completed')}
-              title={campaign.config?.clustering && personalizationProgress?.status !== 'completed' ? 
+              disabled={updateStatusMutation.isPending || (campaign.config?.clustering && personalizationProgress && personalizationProgress.status !== 'completed')}
+              title={campaign.config?.clustering && personalizationProgress && personalizationProgress.status !== 'completed' ? 
                 'Campaign cannot be resumed until personalization is complete' : undefined}
             >
               {updateStatusMutation.isPending ? (
@@ -428,7 +464,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
                 <Play className="mr-2 h-4 w-4" />
               )}
               Resume Campaign
-              {campaign.config?.clustering && personalizationProgress?.status !== 'completed' && (
+              {campaign.config?.clustering && personalizationProgress && personalizationProgress.status !== 'completed' && (
                 <span className="ml-2 text-xs text-amber-600">(Waiting for Personalization)</span>
               )}
             </Button>
@@ -436,8 +472,8 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
             <Button 
               className="w-full"
               onClick={() => handleStatusChange(campaign.id, CampaignStatus.RUNNING)}
-              disabled={updateStatusMutation.isPending || (campaign.config?.clustering && personalizationProgress?.status !== 'completed')}
-              title={campaign.config?.clustering && personalizationProgress?.status !== 'completed' ? 
+              disabled={updateStatusMutation.isPending || (campaign.config?.clustering && personalizationProgress && personalizationProgress.status !== 'completed')}
+              title={campaign.config?.clustering && personalizationProgress && personalizationProgress.status !== 'completed' ? 
                 'Campaign cannot be launched until personalization is complete' : undefined}
             >
               {updateStatusMutation.isPending ? (
@@ -446,7 +482,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
                 <Play className="mr-2 h-4 w-4" />
               )}
               {campaign.config?.clustering ? 'Launch & Pause' : 'Launch Campaign'}
-              {campaign.config?.clustering && personalizationProgress?.status !== 'completed' && (
+              {campaign.config?.clustering && personalizationProgress && personalizationProgress.status !== 'completed' && (
                 <span className="ml-2 text-xs text-amber-600">(Waiting for Personalization)</span>
               )}
             </Button>
