@@ -38,7 +38,8 @@ import {
   ProgressStatus,
   CampaignChannel,
   type CampaignDailyLimitResponse,
-  type CampaignChannelsProgressResponse
+  type CampaignChannelsProgressResponse,
+  type LeadCategorizationJobStatus
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 
@@ -416,30 +417,41 @@ export const useTriggerCampaignExecution = () => {
 
 // Update campaign lead list mutation
 export const useUpdateCampaignLeadList = () => {
-  const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: UpdateCampaignLeadListRequest }) => 
+    mutationFn: ({ id, data }: { id: string; data: UpdateCampaignLeadListRequest }) =>
       campaignCalls.updateCampaignLeadList(id, data),
     onSuccess: (response: UpdateCampaignLeadListResponse) => {
-      // Update the specific campaign in cache
-      queryClient.setQueryData(
-        campaignKeys.detail(response.data.campaignId),
-        { data: { 
-          ...response.data, 
-          config: response.data.config,
-          metrics: response.data.metrics 
-        } }
-      );
-      
-      // Invalidate campaigns list
-      invalidateQueries(queryClient, campaignKeys.lists());
-      
-      toast.success('Lead list updated successfully!');
+      // Handle both clustering enabled and disabled scenarios
+      if (response.data.categorizationJob) {
+        // Clustering is enabled - job is queued
+        toast.success('Lead list updated successfully. Categorization job has been queued and will process in the background.');
+      } else {
+        // Clustering is disabled - immediate processing
+        toast.success('Lead list updated successfully.');
+      }
     },
     onError: (error: any) => {
-      toast.error(error?.message || 'Failed to update lead list');
+      toast.error(error?.response?.data?.message || 'Failed to update campaign lead list');
     },
+  });
+};
+
+// New hook for checking lead categorization job status
+export const useLeadCategorizationJobStatus = (jobId: string | null, enabled: boolean = true) => {
+  return useQuery({
+    queryKey: ['lead-categorization-job-status', jobId],
+    queryFn: () => campaignCalls.getLeadCategorizationJobStatus(jobId!),
+    enabled: enabled && !!jobId,
+    refetchInterval: (query) => {
+      // Stop polling when job is completed or failed
+      const data = query.state.data as LeadCategorizationJobStatus | undefined;
+      if (data?.data?.status === 'completed' || data?.data?.status === 'failed') {
+        return false;
+      }
+      return 3000; // Poll every 3 seconds
+    },
+    refetchIntervalInBackground: true,
+    retry: false, // Don't retry failed requests
   });
 };
 
