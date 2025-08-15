@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -35,7 +35,9 @@ const formSchema = z.object({
   calendlyUrl: z.string().url('Please enter a valid URL').optional().or(z.literal('')),
   aiPromptCustomization: z.string().optional().or(z.literal('')),
   useDefaultPrompt: z.boolean().default(true),
-  caseStudies: z.string().optional().or(z.literal(''))
+  caseStudies: z.string().optional().or(z.literal('')),
+  customBusinessType: z.string().optional(),
+  customGoalType: z.string().optional()
 })
 
 type ManyChatData = z.infer<typeof manychatSchema>
@@ -92,6 +94,7 @@ export default function InboundAgentPage() {
   const [folders, setFolders] = useState<ManyChatFolder[]>([])
   const [customBusinessType, setCustomBusinessType] = useState('')
   const [customGoalType, setCustomGoalType] = useState('')
+  const formInitializedRef = useRef(false)
 
   // ManyChat validation hook
   const validateManyChatCredentialsMutation = useValidateManyChatCredentials()
@@ -137,6 +140,8 @@ export default function InboundAgentPage() {
               
               // Pre-fill form data if available
               if (response.userData) {
+                console.log('🔄 [STATUS] Raw userData from API:', response.userData);
+                
                 const prefillData: Partial<FormData> = {};
                 if (response.userData.businessType) prefillData.businessType = response.userData.businessType as any;
                 if (response.userData.goal) prefillData.goalType = response.userData.goal as any;
@@ -148,12 +153,29 @@ export default function InboundAgentPage() {
                   prefillData.useDefaultPrompt = false;
                 }
                 
+                console.log('🔄 [STATUS] Processed prefillData:', prefillData);
                 setFormData(prefillData);
                 
                 // Set form values
                 Object.entries(prefillData).forEach(([key, value]) => {
                   setValue(key as keyof FormData, value);
                 });
+                
+                // Handle custom types if they exist
+                if (response.userData.businessType && response.userData.businessType.startsWith('Other-')) {
+                  const customType = response.userData.businessType.replace('Other-', '');
+                  setCustomBusinessType(customType);
+                  console.log('🔄 [STATUS] Set custom business type:', customType);
+                }
+                if (response.userData.goal && response.userData.goal.startsWith('Other-')) {
+                  const customType = response.userData.goal.replace('Other-', '');
+                  setCustomGoalType(customType);
+                  console.log('🔄 [STATUS] Set custom goal type:', customType);
+                }
+                
+                console.log('🔄 [STATUS] Form data setup completed');
+              } else {
+                console.log('🔄 [STATUS] No userData available in response');
               }
             }
           } else {
@@ -201,31 +223,6 @@ export default function InboundAgentPage() {
     checkUserStatus();
   }, []);
 
-  // Update textarea content when form data changes
-  useEffect(() => {
-    if (!formData.useDefaultPrompt) {
-      const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
-      if (textarea) {
-        const updatedPrompt = `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
-
-Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
-
-When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
-
-Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
-
-If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
-
-Remember to be conversational and helpful!`;
-        
-        textarea.value = updatedPrompt;
-        // Trigger form update
-        const event = new Event('input', { bubbles: true });
-        textarea.dispatchEvent(event);
-      }
-    }
-  }, [formData.businessType, formData.goalType, formData.caseStudies, formData.assetLink, formData.calendlyUrl, formData.useDefaultPrompt]);
-
   // Separate function to refresh user status
   const refreshUserStatus = async () => {
     const user = getStoredUser();
@@ -271,9 +268,87 @@ Remember to be conversational and helpful!`;
       calendlyUrl: '',
       aiPromptCustomization: '',
       useDefaultPrompt: true,
-      caseStudies: ''
+      caseStudies: '',
+      customBusinessType: '',
+      customGoalType: ''
     }
   })
+
+  // Set default prompt only once when component initializes
+  useEffect(() => {
+    if (!formData.aiPromptCustomization && formData.useDefaultPrompt) {
+      const defaultPrompt = `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
+
+Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
+
+When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
+
+Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
+
+If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
+
+Remember to be conversational and helpful!`;
+
+      setFormData(prev => ({ ...prev, aiPromptCustomization: defaultPrompt }));
+      // Only call setValue if it's available (after useForm is initialized)
+      if (typeof setValue === 'function') {
+        setValue('aiPromptCustomization', defaultPrompt);
+      }
+    }
+  }, [formData.businessType, formData.goalType, formData.caseStudies, formData.assetLink, formData.calendlyUrl, formData.useDefaultPrompt, formData.aiPromptCustomization]);
+
+  // Initialize form values after useForm is ready and formData is loaded
+  useEffect(() => {
+    if (typeof setValue === 'function' && formData && Object.keys(formData).length > 0 && !formInitializedRef.current) {
+      console.log('🔄 [INIT] Setting form values from formData:', formData);
+      
+      // Set all form values
+      Object.entries(formData).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          console.log(`🔄 [INIT] Setting ${key} to:`, value);
+          setValue(key as keyof FormData, value);
+        }
+      });
+      
+      // Set custom type values if they exist
+      if (formData.customBusinessType) {
+        setCustomBusinessType(formData.customBusinessType);
+      }
+      if (formData.customGoalType) {
+        setCustomGoalType(formData.customGoalType);
+      }
+      
+      // Mark as initialized to prevent re-running
+      formInitializedRef.current = true;
+      
+      console.log('🔄 [INIT] Form initialization completed');
+    }
+  }, [setValue, formData]);
+
+  // Update default prompt when form fields change (only when using default prompt)
+  useEffect(() => {
+    if (formData.useDefaultPrompt) {
+      const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+      if (textarea) {
+        const updatedPrompt = `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
+
+Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
+
+When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
+
+Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
+
+If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
+
+Remember to be conversational and helpful!`;
+        
+        textarea.value = updatedPrompt;
+        // Update form state to keep it in sync
+        setFormData(prev => ({ ...prev, aiPromptCustomization: updatedPrompt }));
+        setValue('aiPromptCustomization', updatedPrompt);
+      }
+    }
+  }, [formData.businessType, formData.goalType, formData.caseStudies, formData.assetLink, formData.calendlyUrl, formData.useDefaultPrompt, setValue]);
 
   const handleManyChatConnection = async (data: ManyChatData) => {
     try {
@@ -450,6 +525,22 @@ Remember to be conversational and helpful!`;
       console.log('🚀 [FORM] API response:', response);
 
       if (response.success) {
+        // Save the final processed form data for future refills
+        const finalFormData = {
+          businessType: finalBusinessType,
+          goalType: finalGoalType,
+          assetLink: data.assetLink,
+          calendlyUrl: data.calendlyUrl || '',
+          aiPromptCustomization: customPrompt,
+          caseStudies: data.caseStudies || '',
+          useDefaultPrompt: data.useDefaultPrompt,
+          customBusinessType: customBusinessType,
+          customGoalType: customGoalType
+        };
+        
+        // Update the formData state with the final processed values
+        setFormData(finalFormData);
+        
         // Set success state with deployed agent data
         setDeployedAgentData(response.data || null);
         setShowSuccessModal(true);
@@ -470,15 +561,90 @@ Remember to be conversational and helpful!`;
     }
   }
 
-  const handleRefillTypeform = () => {
+  const handleRefillTypeform = async () => {
+    console.log('🔄 [REFILL] Refill button clicked');
+    
     setDeployedAgentData(null);
     setShowSuccessModal(false);
     setCurrentStep(0);
-    // Keep existing form data for editing
-    // The form will be pre-filled with existing data from formData state
-    toast.success('Typeform ready for editing!', {
-      description: 'You can now modify your agent configuration.'
-    });
+    
+    // Reset the form initialization flag to allow re-initialization
+    formInitializedRef.current = false;
+    
+    try {
+      // Get fresh data from the status API
+      const user = getStoredUser();
+      if (!user?.id) {
+        toast.error('User not found');
+        return;
+      }
+      
+      console.log('🔄 [REFILL] Calling status API to get fresh data...');
+      const response = await checkManyChatStatusMutation.mutateAsync(user.id);
+      
+      if (response.success && response.userData) {
+        console.log('🔄 [REFILL] Fresh userData from API:', response.userData);
+        
+        // Process the fresh data
+        const freshFormData: Partial<FormData> = {};
+        if (response.userData.businessType) freshFormData.businessType = response.userData.businessType as any;
+        if (response.userData.goal) freshFormData.goalType = response.userData.goal as any;
+        if (response.userData.offerPageUrl) freshFormData.assetLink = response.userData.offerPageUrl;
+        if (response.userData.calendlyUrl) freshFormData.calendlyUrl = response.userData.calendlyUrl;
+        if (response.userData.caseStudies) freshFormData.caseStudies = response.userData.caseStudies;
+        if (response.userData.prompt) {
+          freshFormData.aiPromptCustomization = response.userData.prompt;
+          freshFormData.useDefaultPrompt = false;
+        }
+        
+        console.log('🔄 [REFILL] Processed fresh form data:', freshFormData);
+        
+        // Update the formData state with fresh data
+        setFormData(freshFormData);
+        
+        // Reset the form to clear any existing values
+        reset();
+        
+        // Set form values using setValue to ensure react-hook-form is updated
+        Object.entries(freshFormData).forEach(([key, value]) => {
+          if (value !== undefined && value !== null && value !== '') {
+            console.log(`🔄 [REFILL] Setting ${key} to:`, value);
+            setValue(key as keyof FormData, value);
+          } else {
+            console.log(`🔄 [REFILL] Skipping ${key} - value is:`, value);
+          }
+        });
+        
+        // Handle custom types if they exist
+        if (response.userData.businessType && response.userData.businessType.startsWith('Other-')) {
+          const customType = response.userData.businessType.replace('Other-', '');
+          setCustomBusinessType(customType);
+          console.log('🔄 [REFILL] Set custom business type:', customType);
+        } else {
+          setCustomBusinessType('');
+        }
+        
+        if (response.userData.goal && response.userData.goal.startsWith('Other-')) {
+          const customType = response.userData.goal.replace('Other-', '');
+          setCustomGoalType(customType);
+          console.log('🔄 [REFILL] Set custom goal type:', customType);
+        } else {
+          setCustomGoalType('');
+        }
+        
+        console.log('🔄 [REFILL] Form restoration completed with fresh data');
+        
+        toast.success('Typeform ready for editing!', {
+          description: 'Your previous details have been restored from the database and are ready for editing.'
+        });
+      } else {
+        console.log('❌ [REFILL] No userData available in fresh API response');
+        toast.error('Failed to get your previous details. Please try again.');
+      }
+    } catch (error) {
+      console.error('❌ [REFILL] Error getting fresh data:', error);
+      toast.error('Failed to get your previous details. Please try again.');
+    }
   };
 
   const renderStep = () => {
@@ -602,7 +768,11 @@ Remember to be conversational and helpful!`;
                     type="url"
                     placeholder="https://your-landing-page.com"
                     className="text-center text-lg py-4 mt-4"
-                    {...register('assetLink')}
+                    value={watch('assetLink') || ''}
+                    onChange={(e) => {
+                      setValue('assetLink', e.target.value);
+                      setFormData(prev => ({ ...prev, assetLink: e.target.value }));
+                    }}
                   />
                   <p className="text-sm text-gray-500 mt-2">
                     This is where your AI will direct interested prospects
@@ -628,7 +798,11 @@ Remember to be conversational and helpful!`;
                     type="url"
                     placeholder="https://calendly.com/your-link"
                     className="text-center text-lg py-4 mt-4"
-                    {...register('calendlyUrl')}
+                    value={watch('calendlyUrl') || ''}
+                    onChange={(e) => {
+                      setValue('calendlyUrl', e.target.value);
+                      setFormData(prev => ({ ...prev, calendlyUrl: e.target.value }));
+                    }}
                   />
                   <p className="text-sm text-gray-500 mt-2">
                     Leave empty if you don't have a booking system
@@ -656,7 +830,11 @@ Remember to be conversational and helpful!`;
                     id="caseStudies"
                     placeholder="Share your success stories, testimonials, or key achievements. This helps potential clients understand your expertise and results."
                     className="min-h-[150px] resize-none"
-                    {...register('caseStudies')}
+                    value={watch('caseStudies') || ''}
+                    onChange={(e) => {
+                      setValue('caseStudies', e.target.value);
+                      setFormData(prev => ({ ...prev, caseStudies: e.target.value }));
+                    }}
                   />
                   <p className="text-sm text-gray-500 mt-2">
                     These will be used by your AI agent when prospects show interest in results
@@ -711,18 +889,7 @@ Remember to be conversational and helpful!`;
                         id="aiPromptCustomization"
                         placeholder="Describe how your AI agent should behave. Click on variables below to insert them into your prompt."
                         className="min-h-[120px] resize-none"
-                        {...register('aiPromptCustomization')}
-                        value={formData.aiPromptCustomization || `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
-
-Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
-
-When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
-
-Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
-
-If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
-
-Remember to be conversational and helpful!`}
+                        value={formData.aiPromptCustomization || ''}
                         onChange={(e) => {
                           setValue('aiPromptCustomization', e.target.value);
                           setFormData(prev => ({ ...prev, aiPromptCustomization: e.target.value }));
@@ -746,18 +913,18 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{FirstName}}' + after;
-                                textarea.value = newValue;
+                                const firstNameValue = before + '{{firstName}}' + after;
+                                textarea.value = firstNameValue;
                                 textarea.focus();
-                                textarea.setSelectionRange(start + 12, start + 12);
+                                textarea.setSelectionRange(start + 11, start + 11);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', firstNameValue);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: firstNameValue }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-blue-100 hover:bg-blue-200 text-blue-800 rounded border border-blue-300 transition-colors"
                           >
-                            {'{{FirstName}}'}
+                            {'{{firstName}}'}
                           </button>
                           <button
                             type="button"
@@ -769,13 +936,13 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{BusinessType}}' + after;
-                                textarea.value = newValue;
+                                const businessTypeInsert = before + '{{BusinessType}}' + after;
+                                textarea.value = businessTypeInsert;
                                 textarea.focus();
                                 textarea.setSelectionRange(start + 15, start + 15);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', businessTypeInsert);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: businessTypeInsert }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-green-100 hover:bg-green-200 text-green-800 rounded border border-green-300 transition-colors"
@@ -792,13 +959,13 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{GoalType}}' + after;
-                                textarea.value = newValue;
+                                const goalTypeInsert = before + '{{GoalType}}' + after;
+                                textarea.value = goalTypeInsert;
                                 textarea.focus();
                                 textarea.setSelectionRange(start + 12, start + 12);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', goalTypeInsert);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: goalTypeInsert }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-purple-100 hover:bg-purple-200 text-purple-800 rounded border border-purple-300 transition-colors"
@@ -815,13 +982,13 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{CaseStudies}}' + after;
-                                textarea.value = newValue;
+                                const caseStudiesInsert = before + '{{CaseStudies}}' + after;
+                                textarea.value = caseStudiesInsert;
                                 textarea.focus();
                                 textarea.setSelectionRange(start + 15, start + 15);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', caseStudiesInsert);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: caseStudiesInsert }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-yellow-100 hover:bg-yellow-200 text-yellow-800 rounded border border-yellow-300 transition-colors"
@@ -838,13 +1005,13 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{AssetURL}}' + after;
-                                textarea.value = newValue;
+                                const assetURLInsert = before + '{{AssetURL}}' + after;
+                                textarea.value = assetURLInsert;
                                 textarea.focus();
                                 textarea.setSelectionRange(start + 12, start + 12);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', assetURLInsert);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: assetURLInsert }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-orange-100 hover:bg-orange-200 text-orange-800 rounded border border-orange-300 transition-colors"
@@ -861,13 +1028,13 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{CalendlyURL}}' + after;
-                                textarea.value = newValue;
+                                const calendlyURLInsert = before + '{{CalendlyURL}}' + after;
+                                textarea.value = calendlyURLInsert;
                                 textarea.focus();
                                 textarea.setSelectionRange(start + 15, start + 15);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', calendlyURLInsert);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: calendlyURLInsert }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-red-100 hover:bg-red-200 text-red-800 rounded border border-red-300 transition-colors"
@@ -884,13 +1051,13 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{LastMessage}}' + after;
-                                textarea.value = newValue;
+                                const lastMessageInsert = before + '{{LastMessage}}' + after;
+                                textarea.value = lastMessageInsert;
                                 textarea.focus();
                                 textarea.setSelectionRange(start + 14, start + 14);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', lastMessageInsert);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: lastMessageInsert }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-800 rounded border border-indigo-300 transition-colors"
@@ -907,13 +1074,13 @@ Remember to be conversational and helpful!`}
                                 const text = textarea.value;
                                 const before = text.substring(0, start);
                                 const after = text.substring(end);
-                                const newValue = before + '{{LastConversation}}' + after;
-                                textarea.value = newValue;
+                                const lastConversationInsert = before + '{{LastConversation}}' + after;
+                                textarea.value = lastConversationInsert;
                                 textarea.focus();
                                 textarea.setSelectionRange(start + 19, start + 19);
                                 // Update form state
-                                setValue('aiPromptCustomization', newValue);
-                                setFormData(prev => ({ ...prev, aiPromptCustomization: newValue }));
+                                setValue('aiPromptCustomization', lastConversationInsert);
+                                setFormData(prev => ({ ...prev, aiPromptCustomization: lastConversationInsert }));
                               }
                             }}
                             className="px-2 py-1 text-xs bg-pink-100 hover:bg-pink-200 text-pink-800 rounded border border-pink-300 transition-colors"
@@ -1509,6 +1676,18 @@ Response Variables:
                                   customGoalType
                                 });
                                 console.log('🔍 [DEBUG] Form values:', watch());
+                                console.log('🔍 [DEBUG] Form initialized:', formInitializedRef.current);
+                                
+                                // Manual form initialization trigger
+                                if (typeof setValue === 'function' && formData) {
+                                  console.log('🔍 [DEBUG] Manually triggering form initialization...');
+                                  Object.entries(formData).forEach(([key, value]) => {
+                                    if (value !== undefined && value !== null && value !== '') {
+                                      console.log(`🔍 [DEBUG] Setting ${key} to:`, value);
+                                      setValue(key as keyof FormData, value);
+                                    }
+                                  });
+                                }
                               }}
                               className="text-xs"
                             >
