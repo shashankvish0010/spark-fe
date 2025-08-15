@@ -326,29 +326,29 @@ Remember to be conversational and helpful!`;
   }, [setValue, formData]);
 
   // Update default prompt when form fields change (only when using default prompt)
-  useEffect(() => {
-    if (formData.useDefaultPrompt) {
-      const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
-      if (textarea) {
-        const updatedPrompt = `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
+  // useEffect(() => {
+  //   if (formData.useDefaultPrompt) {
+  //     const textarea = document.getElementById('aiPromptCustomization') as HTMLTextAreaElement;
+  //     if (textarea) {
+  //       const updatedPrompt = `You are a friendly Instagram DM assistant for a ${formData.businessType || '{{BusinessType}}'} business.
 
-Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
+  // Your main goal is to help prospects ${formData.goalType ? formData.goalType.toLowerCase() : '{{GoalType}}'}.
 
-When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
+  // When someone reaches out, respond warmly and professionally. You can share this case study: ${formData.caseStudies || '{{CaseStudies}}'}
 
-Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
+  // Always provide value and direct them to: ${formData.assetLink || '{{AssetURL}}'}
 
-If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
+  // If they need more help, offer a call: ${formData.calendlyUrl || '{{CalendlyURL}}'}
 
-Remember to be conversational and helpful!`;
+  // Remember to be conversational and helpful!`;
         
-        textarea.value = updatedPrompt;
-        // Update form state to keep it in sync
-        setFormData(prev => ({ ...prev, aiPromptCustomization: updatedPrompt }));
-        setValue('aiPromptCustomization', updatedPrompt);
-      }
-    }
-  }, [formData.businessType, formData.goalType, formData.caseStudies, formData.assetLink, formData.calendlyUrl, formData.useDefaultPrompt, setValue]);
+  //       textarea.value = updatedPrompt;
+  //       // Update form state to keep it in sync
+  //       setFormData(prev => ({ ...prev, aiPromptCustomization: updatedPrompt }));
+  //       setValue('aiPromptCustomization', updatedPrompt);
+  //     }
+  //   }
+  // }, [formData.businessType, formData.goalType, formData.caseStudies, formData.assetLink, formData.calendlyUrl, formData.useDefaultPrompt, setValue]);
 
   const handleManyChatConnection = async (data: ManyChatData) => {
     try {
@@ -896,7 +896,7 @@ Remember to be conversational and helpful!`;
                         }}
                       />
                       <p className="text-sm text-gray-500">
-                        This will define your AI's tone, personality, and behavior. Available fields are pre-filled, dynamic fields (like {'{{FirstName}}'}) will be populated during conversations.
+                        This will define your AI's tone, personality, and behavior. Available fields are pre-filled, dynamic fields (like {'{{firstName}}'}) will be populated during conversations.
                       </p>
                       
                       {/* Clickable Variables */}
