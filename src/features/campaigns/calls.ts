@@ -530,6 +530,78 @@ export interface UpdateCampaignLeadListResponse {
     };
     config?: CampaignConfig;
     metrics?: CampaignMetrics;
+    categorizationJob?: {
+      jobId: string;
+      status: 'queued';
+      message: string;
+    } | null; // null when clustering is disabled
+  };
+}
+
+// New interface for lead categorization job status
+export interface LeadCategorizationJobStatus {
+  success: boolean;
+  data: {
+    id: string;
+    status: 'pending' | 'processing' | 'completed' | 'failed';
+    currentPhase: 'initializing' | 'downloading_file' | 'processing_leads' | 'categorizing_leads' | 'uploading_results' | 'completed';
+    phaseMessage: string;
+    progress: number;
+    totalLeads: number;
+    processedLeads: number;
+    categorizedLeads: number;
+    startedAt: string;
+    completedAt?: string;
+    errorMessage?: string | null;
+    result?: {
+      processingTime: number;
+      summary: string;
+      categorizationStats: {
+        totalLeads: number;
+        tier1Count: number;
+        tier2Count: number;
+        tier3Count: number;
+        invalidLeads: number;
+      };
+      // Include the original validation and processing data
+      original?: {
+        fileName: string;
+        fileUrl: string;
+        size: number;
+      };
+      processed?: {
+        fileName: string;
+        fileUrl: string;
+        size: number;
+        processedRows: number;
+      };
+      validation?: {
+        total: number;
+        valid: number;
+        invalid: number;
+        validationReasons: {
+          valid: number;
+          invalid_syntax: number;
+          domain_not_reachable: number;
+          no_mx_record: number;
+        };
+      };
+      duplicates?: {
+        hasDuplicates: boolean;
+        duplicates: Array<{
+          firstname: string;
+          lastname: string;
+          email: string;
+          usedInCampaigns: Array<{
+            name: string;
+            campaignId: string;
+          }>;
+        }>;
+        totalLeads: number;
+        duplicatesCount: number;
+        uniqueLeadsCount: number;
+      };
+    };
   };
 }
 
@@ -876,6 +948,12 @@ export const campaignCalls = {
   updateCampaignLeadList: async (id: string, data: UpdateCampaignLeadListRequest): Promise<UpdateCampaignLeadListResponse> => {
     // Use the campaigns endpoint for updating lead lists
     const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.LEAD_LIST(id), data);
+    return response.data;
+  },
+
+  // Get lead categorization job status
+  getLeadCategorizationJobStatus: async (jobId: string): Promise<LeadCategorizationJobStatus> => {
+    const response = await apiClient.get(`/api/campaigns/lead-categorization/${jobId}/status`);
     return response.data;
   },
 
