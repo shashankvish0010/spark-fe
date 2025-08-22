@@ -419,7 +419,7 @@ export const processCSVData = (
       processedRow.push(value);
 
       // Validate required fields
-      if ((field === 'email' || field === 'name') && !value) {
+      if ((field === 'email' || field === 'name' || field === 'phone') && !value) {
         isValid = false;
         rowIssues.push(`Missing ${field}`);
       }
@@ -428,6 +428,12 @@ export const processCSVData = (
       if (field === 'email' && value && !value.includes('@')) {
         isValid = false;
         rowIssues.push('Invalid email format');
+      }
+
+      // Basic phone validation - ensure it's not empty and has some content
+      if (field === 'phone' && value && value.trim().length < 5) {
+        isValid = false;
+        rowIssues.push('Phone number too short (minimum 5 characters)');
       }
     });
 

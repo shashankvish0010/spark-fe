@@ -634,7 +634,7 @@ Remember to be conversational and helpful!`;
         
         console.log('🔄 [REFILL] Form restoration completed with fresh data');
         
-        toast.success('Typeform ready for editing!', {
+    toast.success('Typeform ready for editing!', {
           description: 'Your previous details have been restored from the database and are ready for editing.'
         });
       } else {

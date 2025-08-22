@@ -541,7 +541,7 @@ export const useGenerateAI = () => {
       toast.error(error?.message || 'Failed to generate AI message');
     },
   });
-}; 
+};
 
 // Update campaign config mutation
 export const useUpdateCampaignConfig = () => {
