@@ -28,9 +28,9 @@ const defaultCsvFields = [
   { name: 'first_name', label: 'First Name', type: 'text', required: true },
   { name: 'last_name', label: 'Last Name', type: 'text', required: true },
   { name: 'email', label: 'Email', type: 'email', required: true },
+  { name: 'phone', label: 'Phone', type: 'phone', required: true },
   { name: 'company_name', label: 'Company Name', type: 'text', required: false },
   { name: 'job_title', label: 'Job Title', type: 'text', required: false },
-  { name: 'phone', label: 'Phone', type: 'phone', required: false },
   { name: 'linkedin_url', label: 'LinkedIn URL', type: 'text', required: false },
 ]
 
