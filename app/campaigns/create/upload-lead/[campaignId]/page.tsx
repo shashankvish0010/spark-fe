@@ -273,7 +273,40 @@ export default function UploadLeadPage() {
 
   const parseCSV = (text: string): string[][] => {
     const lines = text.split('\n')
-    return lines.map(line => line.split(',').map(cell => cell.trim()))
+    
+    // Proper CSV parsing function that handles quoted fields
+    const parseCSVLine = (line: string): string[] => {
+      const result: string[] = [];
+      let current = '';
+      let inQuotes = false;
+      
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        
+        if (char === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            // Handle escaped quotes
+            current += '"';
+            i++; // Skip next quote
+          } else {
+            // Toggle quote state
+            inQuotes = !inQuotes;
+          }
+        } else if (char === ',' && !inQuotes) {
+          // End of field
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += char;
+        }
+      }
+      
+      // Add the last field
+      result.push(current.trim());
+      return result;
+    };
+    
+    return lines.map(line => parseCSVLine(line))
   }
 
   const onDrop = useCallback((acceptedFiles: File[]) => {

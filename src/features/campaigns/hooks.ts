@@ -672,6 +672,15 @@ export const useCampaignConfig = (campaignId: string) => {
   });
 };
 
+export const useUserConnectedAccounts = () => {
+  return useQuery({
+    queryKey: [...campaignKeys.all, 'connected-accounts'],
+    queryFn: () => campaignCalls.getUserConnectedAccounts(),
+    enabled: true,
+    staleTime: 300000, // 5 minutes
+  });
+};
+
 // Get user available accounts for campaigns
 export const useUserAvailableAccounts = () => {
   return useQuery({

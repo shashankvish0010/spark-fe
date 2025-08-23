@@ -1038,6 +1038,11 @@ export const campaignCalls = {
     return response.data;
   },
 
+  getUserConnectedAccounts: async (): Promise<AvailableAccountsResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.USER_CONNECTED_ACCOUNTS);
+    return response.data;
+  },
+
   // Get user available accounts for campaigns
   getUserAvailableAccounts: async (): Promise<AvailableAccountsResponse> => {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.USER_AVAILABLE_ACCOUNTS);

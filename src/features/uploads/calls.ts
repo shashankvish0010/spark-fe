@@ -207,6 +207,32 @@ export interface JobStatus {
   error?: string;
 }
 
+// Email Accounts CSV Upload Types
+export interface EmailAccountUploadResponse {
+  message: string;
+  data: {
+    total: number;
+    successful: number;
+    failed: number;
+    skipped: number;
+    errors: string[];
+    skippedEmails: string[];
+  };
+}
+
+export interface EmailAccountCSVFields {
+  required: string[];
+  optional: string[];
+}
+
+export interface EmailAccountValidationError {
+  field: string;
+  message: string;
+  missingFields?: string[];
+  requiredFields?: string[];
+  optionalFields?: string[];
+}
+
 export interface QueueUploadResponse {
   message: string;
   data: {
@@ -334,7 +360,19 @@ export const uploadCalls = {
     return response.data;
   },
 
-
+  // Upload email accounts CSV
+  uploadEmailAccountsCSV: async (file: File): Promise<EmailAccountUploadResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.EMAIL_ACCOUNTS_CSV, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    
+    return response.data;
+  },
 
   // Poll job status
   getJobStatus: async (jobId: string): Promise<JobStatus> => {
@@ -348,26 +386,41 @@ export const parseCSV = (csvText: string): string[][] => {
   const lines = csvText.split('\n');
   const result: string[][] = [];
   
+  // Proper CSV parsing function that handles quoted fields and escaped quotes
+  const parseCSVLine = (line: string): string[] => {
+    const row: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          // Handle escaped quotes
+          current += '"';
+          i++; // Skip next quote
+        } else {
+          // Toggle quote state
+          inQuotes = !inQuotes;
+        }
+      } else if (char === ',' && !inQuotes) {
+        // End of field
+        row.push(current.trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    
+    // Add the last field
+    row.push(current.trim());
+    return row;
+  };
+  
   for (const line of lines) {
     if (line.trim()) {
-      // Simple CSV parsing with quote handling
-      const row: string[] = [];
-      let current = '';
-      let inQuotes = false;
-      
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (char === '"') {
-          inQuotes = !inQuotes;
-        } else if (char === ',' && !inQuotes) {
-          row.push(current.trim());
-          current = '';
-        } else {
-          current += char;
-        }
-      }
-      row.push(current.trim());
-      result.push(row);
+      result.push(parseCSVLine(line));
     }
   }
   
