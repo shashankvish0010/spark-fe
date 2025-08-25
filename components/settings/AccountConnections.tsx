@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useUserConnectedAccounts } from "@/src/features/campaigns/hooks"
+import { useRouter } from "next/navigation"
 
 import { 
   Mail, 
   MessageSquare, 
-  Smartphone, 
+  Smartphone,
   Plus, 
   Loader2
 } from "lucide-react"
@@ -20,14 +21,13 @@ import EmailAccounts from "../modals/emailAccounts"
 // Mock data for connected accounts
 const mockConnectedAccounts = {
   email: ["john@company.com", "sales@company.com"],
-  sms: ["+1-555-0123"],
   linkedin: ["john-doe-company"]
 }
 
 export function AccountConnections() {
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false)
-  const [isSmsModalOpen, setIsSmsModalOpen] = useState(false)
   const [isLinkedinModalOpen, setIsLinkedinModalOpen] = useState(false)
+  const router = useRouter()
 
   const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts, error: accountsError } = useUserConnectedAccounts()
 
@@ -80,17 +80,17 @@ export function AccountConnections() {
       {/* SMS Accounts */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center justify-between">
+          <CardTitle className="flex items-center gap-2 justify-between">
             <div className="flex items-center gap-2">
               <Smartphone className="h-5 w-5 text-green-600" />
               SMS Accounts
             </div>
             <Button 
-            onClick={() => setIsSmsModalOpen(true)}
+            onClick={() => router.push('/settings/sms-leasing')}
             className="w-full sm:w-auto"
           >
             <Plus className="h-4 w-4" />
-            Connect (Coming Soon)
+            Connect Accounts
           </Button>
           </CardTitle>
           <CardDescription>
@@ -98,7 +98,7 @@ export function AccountConnections() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {connectedAccounts && connectedAccounts?.data?.connectedAccounts.sms.length > 0 && (
+          {connectedAccounts && connectedAccounts?.data?.connectedAccounts.sms && connectedAccounts?.data?.connectedAccounts.sms.length > 0 && (
             <div className="space-y-3">
               <div className="text-sm font-medium text-gray-700">Connected Accounts:</div>
               <div className="flex flex-wrap gap-2">
@@ -117,6 +117,8 @@ export function AccountConnections() {
         </CardContent>
       </Card>
 
+
+
       {/* LinkedIn Accounts */}
       <Card>
         <CardHeader>
@@ -130,7 +132,7 @@ export function AccountConnections() {
             className="w-full sm:w-auto"
           >
             <Plus className="h-4 w-4" />
-            Connect (Coming Soon)
+            Connect Accounts
           </Button>
           </CardTitle>
           <CardDescription>
@@ -163,18 +165,7 @@ export function AccountConnections() {
         setIsEmailModalOpen={setIsEmailModalOpen}
       />
 
-      {/* SMS Modal (Placeholder) */}
-      <Dialog open={isSmsModalOpen} onOpenChange={setIsSmsModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>SMS Account Connection</DialogTitle>
-          </DialogHeader>
-          <div className="text-center py-8">
-            <Smartphone className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600">SMS account connection will be available soon!</p>
-          </div>
-        </DialogContent>
-      </Dialog>
+
 
       {/* LinkedIn Modal (Placeholder) */}
       <Dialog open={isLinkedinModalOpen} onOpenChange={setIsLinkedinModalOpen}>
