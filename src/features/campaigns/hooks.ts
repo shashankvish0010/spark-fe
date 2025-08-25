@@ -39,7 +39,12 @@ import {
   CampaignChannel,
   type CampaignDailyLimitResponse,
   type CampaignChannelsProgressResponse,
-  type LeadCategorizationJobStatus
+  type LeadCategorizationJobStatus,
+  type CampaignAnalyticsData,
+  type CampaignAnalyticsResponse,
+  type CampaignAnalyticsNodeProgressData,
+  type CampaignAnalyticsNodeProgressResponse,
+  type CampaignProgressQueryParams
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 
@@ -541,7 +546,7 @@ export const useGenerateAI = () => {
       toast.error(error?.message || 'Failed to generate AI message');
     },
   });
-}; 
+};
 
 // Update campaign config mutation
 export const useUpdateCampaignConfig = () => {
@@ -672,6 +677,15 @@ export const useCampaignConfig = (campaignId: string) => {
   });
 };
 
+export const useUserConnectedAccounts = () => {
+  return useQuery({
+    queryKey: [...campaignKeys.all, 'connected-accounts'],
+    queryFn: () => campaignCalls.getUserConnectedAccounts(),
+    enabled: true,
+    staleTime: 300000, // 5 minutes
+  });
+};
+
 // Get user available accounts for campaigns
 export const useUserAvailableAccounts = () => {
   return useQuery({
@@ -762,6 +776,73 @@ export const useCampaignChannelsProgress = (campaignId: string | null, enabled: 
       setShouldPoll(true);
     }
   }, [campaignData?.data?.status, query.data?.isActive, query.data?.canPoll]);
+
+  return query;
+};
+
+// Get campaign analytics query
+export const useCampaignAnalytics = (campaignId: string | null, enabled: boolean = true) => {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'analytics'],
+    queryFn: () => campaignCalls.getCampaignAnalytics(campaignId!),
+    enabled: !!campaignId && enabled,
+    staleTime: 30000, // 30 seconds - analytics can change frequently
+    select: (data: CampaignAnalyticsResponse) => data.data,
+  });
+};
+
+// Get campaign analytics progress query with intelligent polling
+export const useCampaignAnalyticsProgress = (
+  campaignId: string | null, 
+  params?: CampaignProgressQueryParams,
+  enabled: boolean = true
+) => {
+  const [shouldPoll, setShouldPoll] = useState(true);
+  
+  // Determine polling interval based on progress
+  const getPollingInterval = (overallProgress?: number) => {
+    if (!overallProgress) return 10000; // 10 seconds when no progress data
+    
+    if (overallProgress >= 100) {
+      return false; // Stop polling when complete
+    }
+    
+    if (overallProgress > 80) {
+      return 15000; // 15 seconds when nearly complete
+    }
+    
+    if (overallProgress > 50) {
+      return 10000; // 10 seconds for active progress
+    }
+    
+    return 8000; // 8 seconds for early progress
+  };
+
+  const query = useQuery({
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'analytics-progress', params],
+    queryFn: () => campaignCalls.getCampaignAnalyticsProgress(campaignId!, params),
+    enabled: !!campaignId && enabled && shouldPoll,
+    refetchInterval: (query) => {
+      const data = query.state.data as CampaignAnalyticsNodeProgressResponse | undefined;
+      const overallProgress = data?.data?.overallProgress;
+      const interval = getPollingInterval(overallProgress);
+      
+      console.log(`useCampaignAnalyticsProgress - Refetch interval: ${interval}ms for progress: ${overallProgress || 'unknown'}`);
+      return interval;
+    },
+    select: (data: CampaignAnalyticsNodeProgressResponse) => data.data,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+  });
+
+  // Stop polling when progress is complete
+  useEffect(() => {
+    const overallProgress = query.data?.overallProgress;
+    if (overallProgress !== undefined && overallProgress >= 100) {
+      console.log('useCampaignAnalyticsProgress - Stopping polling, progress complete');
+      setShouldPoll(false);
+    }
+  }, [query.data?.overallProgress]);
 
   return query;
 };

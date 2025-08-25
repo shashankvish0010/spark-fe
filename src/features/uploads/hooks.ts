@@ -12,7 +12,8 @@ import {
   DuplicateResolutionRequest,
   DuplicateLead,
   JobStatus,
-  QueueUploadResponse
+  QueueUploadResponse,
+  EmailAccountUploadResponse
 } from './calls';
 import type { ColumnMapping } from './calls';
 import { toast } from 'sonner';
@@ -314,6 +315,48 @@ export const useCSVProcessor = () => {
     isProcessing: uploadCSV.isPending || uploadCSVWithValidation.isPending || uploadProcessedCSV.isPending,
     error: uploadCSV.error || uploadCSVWithValidation.error || uploadProcessedCSV.error,
   };
+};
+
+// Hook for email accounts CSV upload
+export const useUploadEmailAccountsCSV = () => {
+  return useMutation({
+    mutationFn: uploadCalls.uploadEmailAccountsCSV,
+    onSuccess: (data: EmailAccountUploadResponse) => {
+      const { total, successful, failed, skipped } = data.data;
+      
+      // Handle different success scenarios
+      if (failed === 0 && skipped === 0) {
+        // All emails are new and successfully created
+        toast.success(`All ${successful} email accounts uploaded successfully!`);
+      } else if (failed === 0 && skipped > 0) {
+        // Some emails created, some skipped (duplicates)
+        if (successful === 0) {
+          // All emails were duplicates
+          toast.warning(`All ${total} email accounts already exist in the system`);
+        } else {
+          // Mixed results - some new, some duplicates
+          toast.success(`Email accounts uploaded successfully (${skipped} duplicate emails skipped)`);
+        }
+      } else if (successful > 0) {
+        // Partial success with some failures
+        toast.success(`Email accounts uploaded with mixed results: ${successful} successful, ${failed} failed, ${skipped} skipped`);
+      } else {
+        // All failed
+        toast.error(`Failed to upload email accounts: ${failed} errors`);
+      }
+      
+      // Special case: Check if the message indicates all duplicates
+      if (data.message && (data.message.includes('all emails already exist') || 
+                           data.message.includes('No new email accounts were created'))) {
+        // Override the toast for this case
+        toast.warning('All email accounts already exist in the system');
+      }
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to upload email accounts CSV';
+      toast.error(errorMessage);
+    },
+  });
 };
 
 // Custom hook for file validation

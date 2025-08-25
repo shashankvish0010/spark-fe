@@ -754,6 +754,91 @@ export interface PersonalizationProgressResponse {
   data: PersonalizationJobProgress;
 }
 
+// Campaign Analytics API Types
+export interface EmailProgressNode {
+  nodeId: string;
+  nodeName: string;
+  totalLeads: number;
+  reachedLeads: number;
+  progressPercentage: number;
+  sentEmails: number;
+  failedEmails: number;
+  deliveredEmails: number;
+  openedEmails: number;
+  clickedEmails: number;
+  repliesReceived: number;
+  isFollowUp: boolean;
+  lastSentAt: Date;
+}
+
+export interface SMSProgressNode {
+  nodeId: string;
+  nodeName: string;
+  totalLeads: number;
+  reachedLeads: number;
+  progressPercentage: number;
+  sentSMS: number;
+  failedSMS: number;
+  deliveredSMS: number;
+  repliesReceived: number;
+  isFollowUp: boolean;
+  lastSentAt: Date;
+}
+
+export interface CampaignAnalyticsTiming {
+  startedAt: Date;
+  completedAt: Date;
+  lastUpdated: Date;
+  nextExecutionTime: Date;
+}
+
+export interface CampaignAnalyticsData {
+  campaignId: string;
+  campaignName: string;
+  status: string;
+  currentPhase: string;
+  overallProgress: number;
+  totalLeads: number;
+  processedLeads: number;
+  totalNodes: number;
+  emailProgress: EmailProgressNode[];
+  smsProgress: SMSProgressNode[];
+  timing: CampaignAnalyticsTiming;
+}
+
+export interface CampaignAnalyticsResponse {
+  success: boolean;
+  data: CampaignAnalyticsData;
+}
+
+export interface CampaignProgressQueryParams {
+  nodeId?: string;
+  channelType?: 'email' | 'sms';
+}
+
+export interface CampaignAnalyticsNodeProgressData {
+  // Common fields
+  totalLeads?: number;
+  
+  // If channelType and nodeId provided:
+  nodeId?: string;
+  progressPercentage?: number;
+  reachedLeads?: number;
+  sentEmails?: number; // for email channel
+  sentSMS?: number;    // for SMS channel
+  repliesReceived?: number;
+  
+  // If no channelType/nodeId (overall progress):
+  overallProgress?: number;
+  status?: string;
+  processedLeads?: number;
+}
+
+export interface CampaignAnalyticsNodeProgressResponse {
+  success: boolean;
+  data: CampaignAnalyticsNodeProgressData;
+}
+
 // Campaign Progress API Types
 export const ProgressStatus = {
   PENDING: 'pending',
@@ -1038,6 +1123,11 @@ export const campaignCalls = {
     return response.data;
   },
 
+  getUserConnectedAccounts: async (): Promise<AvailableAccountsResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.USER_CONNECTED_ACCOUNTS);
+    return response.data;
+  },
+
   // Get user available accounts for campaigns
   getUserAvailableAccounts: async (): Promise<AvailableAccountsResponse> => {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.USER_AVAILABLE_ACCOUNTS);
@@ -1057,6 +1147,36 @@ export const campaignCalls = {
       return response.data;
     } catch (error) {
       console.error('Error fetching campaign channels progress:', error);
+      throw error;
+    }
+  },
+
+  // Get campaign analytics
+  getCampaignAnalytics: async (campaignId: string): Promise<CampaignAnalyticsResponse> => {
+    try {
+      const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.ANALYTICS(campaignId));
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching campaign analytics:', error);
+      throw error;
+    }
+  },
+
+  // Get campaign progress (polling)
+  getCampaignAnalyticsProgress: async (
+    campaignId: string, 
+    params?: CampaignProgressQueryParams
+  ): Promise<CampaignAnalyticsNodeProgressResponse> => {
+    try {
+      const queryParams = new URLSearchParams();
+      if (params?.nodeId) queryParams.append('nodeId', params.nodeId);
+      if (params?.channelType) queryParams.append('channelType', params.channelType);
+      
+      const url = `${API_ENDPOINTS.CAMPAIGNS.ANALYTICS_PROGRESS(campaignId)}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
+      const response = await apiClient.get(url);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching campaign analytics progress:', error);
       throw error;
     }
   },

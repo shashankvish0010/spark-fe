@@ -190,7 +190,14 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
       for (let i = 0; i < line.length; i++) {
         const char = line[i]
         if (char === '"') {
-          inQuotes = !inQuotes
+          if (inQuotes && line[i + 1] === '"') {
+            // Handle escaped quotes
+            current += '"'
+            i++ // Skip next quote
+          } else {
+            // Toggle quote state
+            inQuotes = !inQuotes
+          }
         } else if (char === ',' && !inQuotes) {
           result.push(current.trim())
           current = ''

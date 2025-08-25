@@ -1,79 +1,96 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Bell } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useCombinedInboxStore } from '@/src/stores/combined-inbox-store';
 import { useUnviewedEmails } from '@/src/features/outreach/hooks';
-import { useInboxStore } from '@/src/stores/inbox-store';
-import { useRouter } from 'next/navigation';
+import { useUnviewedSMS } from '@/src/features/sms/hooks';
 
 export const InboxNotification: React.FC = () => {
-  const router = useRouter();
-  const { data: unviewedEmails, refetch } = useUnviewedEmails('all');
-  const { 
-    unviewedCount, 
-    setUnviewedCount, 
-    setLastPollTime 
-  } = useInboxStore();
+  const [totalUnreadCount, setTotalUnreadCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const { setEmailUnviewedCount, setSMSUnrepliedCount } = useCombinedInboxStore();
   
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  
-  // Update count when data changes
+  // Fetch unviewed emails and SMS
+  const { data: unviewedEmails, refetch: refetchEmails } = useUnviewedEmails('all');
+  const { data: unviewedSMS, refetch: refetchSMS } = useUnviewedSMS('all');
+
+  // Update counts when data changes
   useEffect(() => {
-    if (unviewedEmails?.data) {
-      setUnviewedCount(unviewedEmails.data.length);
+    try {
+      if (unviewedEmails?.data) {
+        const emailCount = unviewedEmails.data.length;
+        console.log('📧 Setting email unviewed count:', emailCount);
+        setEmailUnviewedCount(emailCount);
+      } else {
+        console.log('📧 No email data available, setting count to 0');
+        setEmailUnviewedCount(0);
+      }
+    } catch (error) {
+      console.error('📧 Error setting email count:', error);
+      setEmailUnviewedCount(0);
     }
-  }, [unviewedEmails?.data, setUnviewedCount]);
+  }, [unviewedEmails?.data, setEmailUnviewedCount]);
 
-  // Poll every 15 minutes (900,000 ms)
   useEffect(() => {
-    const POLL_INTERVAL = 15 * 60 * 1000; // 15 minutes
-    
-    const pollUnviewedEmails = async () => {
+    try {
+      if (unviewedSMS?.data?.data && Array.isArray(unviewedSMS.data.data)) {
+        const smsCount = unviewedSMS.data.data.length;
+        console.log('📱 Setting SMS unreplied count:', smsCount);
+        setSMSUnrepliedCount(smsCount);
+      } else {
+        console.log('📱 No SMS data available, setting count to 0');
+        setSMSUnrepliedCount(0);
+      }
+    } catch (error) {
+      console.error('📱 Error setting SMS count:', error);
+      setSMSUnrepliedCount(0);
+    }
+  }, [unviewedSMS?.data, setSMSUnrepliedCount]);
+
+  // Calculate total unread count
+  useEffect(() => {
+    try {
+      const emailCount = unviewedEmails?.data?.length || 0;
+      const smsCount = unviewedSMS?.data?.data?.length || 0;
+      const total = emailCount + smsCount;
+      console.log('🔔 Total unread count calculated:', { emailCount, smsCount, total });
+      setTotalUnreadCount(total);
+      setIsLoading(false);
+    } catch (error) {
+      console.error('🔔 Error calculating total count:', error);
+      setTotalUnreadCount(0);
+      setIsLoading(false);
+    }
+  }, [unviewedEmails?.data?.length, unviewedSMS?.data?.data?.length]);
+
+  // Poll for updates
+  useEffect(() => {
+    const pollInbox = async () => {
       try {
-        console.log('Polling for unviewed emails...', new Date().toLocaleTimeString());
-        await refetch();
-        setLastPollTime(Date.now());
-        console.log('Poll completed successfully');
+        await Promise.all([refetchEmails(), refetchSMS()]);
       } catch (error) {
-        console.error('Failed to poll unviewed emails:', error);
+        console.error('🔔 Error polling inbox:', error);
       }
     };
 
-    // Initial poll
-    pollUnviewedEmails();
+    const interval = setInterval(pollInbox, 30000); // Poll every 30 seconds
+    return () => clearInterval(interval);
+  }, [refetchEmails, refetchSMS]);
 
-    // Set up interval for polling every 15 minutes
-    intervalRef.current = setInterval(pollUnviewedEmails, POLL_INTERVAL);
-
-    // Cleanup function
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
-  }, [refetch, setLastPollTime]);
-
-  const handleInboxClick = () => {
-    router.push('/inbox');
-  };
-
+  // Always show the notification bell, but only show badge if there are unread messages
   return (
-    <Button 
-      variant="ghost" 
-      size="icon" 
-      className="relative hover:bg-gray-50 w-12 h-12 rounded-2xl transition-all duration-200"
-      onClick={handleInboxClick}
-    >
-      <Bell className="h-5 w-5 text-gray-600" />
-      {unviewedCount > 0 && (
-        <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center shadow-lg animate-pulse">
-          <span className="text-xs text-white font-semibold">
-            {unviewedCount > 99 ? '99+' : unviewedCount}
-          </span>
-        </div>
+    <div className="relative flex items-center">
+      <Bell className="h-5 w-5 text-gray-600 hover:text-gray-800 cursor-pointer" />
+      {!isLoading && totalUnreadCount > 0 && (
+        <Badge 
+          variant="destructive" 
+          className="absolute -top-2 -right-2 h-5 w-5 flex items-center justify-center text-xs p-0"
+        >
+          {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+        </Badge>
       )}
-    </Button>
+    </div>
   );
 }; 

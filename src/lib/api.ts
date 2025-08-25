@@ -19,11 +19,21 @@ const UPLOAD_CONFIG = {
   },
 } as const;
 
+// Manual reply configuration (no timeout for long-running operations)
+const MANUAL_REPLY_CONFIG = {
+  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
+  timeout: 0, // No timeout for manual reply operations
+  headers: {
+    'Content-Type': 'application/json',
+  },
+} as const;
+
 // Log API configuration for debugging
 console.log('🔧 API Configuration:', {
   baseURL: API_CONFIG.baseURL,
   timeout: API_CONFIG.timeout,
   uploadTimeout: UPLOAD_CONFIG.timeout,
+  manualReplyTimeout: MANUAL_REPLY_CONFIG.timeout,
   env: process.env.NEXT_PUBLIC_API_URL,
   isClient: typeof window !== 'undefined'
 });
@@ -227,6 +237,33 @@ const createUploadClient = (): AxiosInstance => {
 
         // Handle client errors
         if (status >= 400) {
+          // Special handling for email accounts upload - all duplicates case
+          if (status === 400 && error.config?.url?.includes('/email-accounts/csv')) {
+            const errorMessage = data?.message || 'Upload failed';
+            
+            // Check if this is the "all duplicates" case
+            if (errorMessage.includes('all emails already exist') || 
+                errorMessage.includes('No new email accounts were created')) {
+              // This is a valid business logic response, not an error
+              // Don't show error toast and don't reject the promise
+              // Let the component handle this case
+              return Promise.resolve({
+                data: {
+                  message: errorMessage,
+                  data: {
+                    total: 0,
+                    successful: 0,
+                    failed: 0,
+                    skipped: 0,
+                    errors: [],
+                    skippedEmails: []
+                  }
+                }
+              });
+            }
+          }
+          
+          // Handle other 400 errors normally
           const message = data?.message || 'Upload failed';
           if (typeof window !== 'undefined') {
             toast.error(message);
@@ -250,9 +287,91 @@ const createUploadClient = (): AxiosInstance => {
   return client;
 };
 
+// Create axios instance for manual reply requests (no timeout)
+const createManualReplyClient = (): AxiosInstance => {
+  const client = axios.create(MANUAL_REPLY_CONFIG);
+
+  // Request interceptor
+  client.interceptors.request.use(
+    (config) => {
+      // Add auth token if available
+      const token = getToken();
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+      return config;
+    },
+    (error) => {
+      return Promise.reject(error);
+    }
+  );
+
+  // Response interceptor for manual reply (simplified error handling)
+  client.interceptors.response.use(
+    (response: AxiosResponse) => {
+      return response;
+    },
+    (error: AxiosError<ApiError>) => {
+      // Handle different error scenarios for manual reply
+      if (error.response) {
+        const { status, data } = error.response;
+        
+        // Handle authentication errors
+        if (status === 401) {
+          clearAuth();
+          redirectToLogin();
+          return Promise.reject(new Error('Authentication required'));
+        }
+
+        // Handle server errors
+        if (status >= 500) {
+          const message = data?.message || 'Manual reply failed. Please try again later.';
+          
+          // Log detailed error info for debugging
+          console.error('🚨 MANUAL REPLY SERVER ERROR (500+):', {
+            status,
+            url: error.config?.url,
+            method: error.config?.method?.toUpperCase(),
+            responseData: data,
+            fullError: error
+          });
+          
+          // Only show toast on client side
+          if (typeof window !== 'undefined') {
+            toast.error(message);
+          }
+          return Promise.reject(new Error(message));
+        }
+
+        // Handle client errors
+        if (status >= 400) {
+          const message = data?.message || 'Manual reply failed';
+          if (typeof window !== 'undefined') {
+            toast.error(message);
+          }
+          return Promise.reject(new Error(message));
+        }
+      }
+
+      // Handle network errors (no timeout handling for manual reply)
+      if (!error.response) {
+        if (typeof window !== 'undefined') {
+          toast.error('Network error. Please check your connection.');
+        }
+        return Promise.reject(new Error('Network error'));
+      }
+
+      return Promise.reject(error);
+    }
+  );
+
+  return client;
+};
+
 // Export configured clients
 export const apiClient = createApiClient();
 export const uploadClient = createUploadClient();
+export const manualReplyClient = createManualReplyClient();
 
 // API endpoints
 export const API_ENDPOINTS = {
@@ -299,6 +418,9 @@ export const API_ENDPOINTS = {
     RUNNING: '/api/v1/scheduler/campaigns/running',
     // Campaign progress endpoint
     PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}`,
+    // Campaign analytics endpoints
+    ANALYTICS: (id: string) => `/api/v1/campaign/${id}`,
+    ANALYTICS_PROGRESS: (id: string) => `/api/v1/campaign/${id}/progress`,
   },
   ICP: {
     QUESTIONS: '/api/v1/icp/questions',
@@ -313,6 +435,7 @@ export const API_ENDPOINTS = {
     PROCESSED_CSV: (campaignId: string) => `/api/v1/upload/csv/processed/${campaignId}`,
     PRESIGNED_URL: (fileName: string) => `/api/v1/upload/presigned-url/${fileName}`,
     LEAD_LIST: '/api/v1/upload/lead-list',
+    EMAIL_ACCOUNTS_CSV: '/api/v1/upload/email-accounts/csv',
   },
   PERSONALIZATION: {
     PROGRESS: (jobId: string) => `/api/v1/personalization/jobs/${jobId}/progress`,

@@ -125,7 +125,38 @@ export const phoneValidationService = {
       }
 
       // Parse CSV headers
-      const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+      const parseCSVLine = (line: string): string[] => {
+        const result: string[] = [];
+        let current = '';
+        let inQuotes = false;
+        
+        for (let i = 0; i < line.length; i++) {
+          const char = line[i];
+          
+          if (char === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+              // Handle escaped quotes
+              current += '"';
+              i++; // Skip next quote
+            } else {
+              // Toggle quote state
+              inQuotes = !inQuotes;
+            }
+          } else if (char === ',' && !inQuotes) {
+            // End of field
+            result.push(current.trim());
+            current = '';
+          } else {
+            current += char;
+          }
+        }
+        
+        // Add the last field
+        result.push(current.trim());
+        return result;
+      };
+      
+      const headers = parseCSVLine(lines[0]);
       const phoneColumnIndex = headers.findIndex(h => h.toLowerCase() === phoneColumn.toLowerCase());
       
       if (phoneColumnIndex === -1) {
@@ -143,7 +174,7 @@ export const phoneValidationService = {
 
       // Process data rows
       for (let i = 1; i < lines.length; i++) {
-        const values = lines[i].split(',').map(v => v.trim().replace(/"/g, ''));
+        const values = parseCSVLine(lines[i]);
         
         // Create row object
         const row: any = {};

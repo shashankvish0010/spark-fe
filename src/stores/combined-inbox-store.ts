@@ -1,0 +1,54 @@
+import { create } from 'zustand';
+
+interface CombinedInboxState {
+  // Email counts (from existing email store)
+  emailUnviewedCount: number;
+  emailLastPollTime: number;
+  
+  // SMS counts (new)
+  smsUnrepliedCount: number;
+  smsLastPollTime: number;
+  
+  // Combined counts
+  totalUnreadCount: number;
+  
+  // Actions
+  setEmailUnviewedCount: (count: number) => void;
+  setEmailLastPollTime: (time: number) => void;
+  setSMSUnrepliedCount: (count: number) => void;
+  setSMSLastPollTime: (time: number) => void;
+  updateTotalUnreadCount: () => void;
+}
+
+export const useCombinedInboxStore = create<CombinedInboxState>((set, get) => ({
+  // Initial state
+  emailUnviewedCount: 0,
+  emailLastPollTime: 0,
+  smsUnrepliedCount: 0,
+  smsLastPollTime: 0,
+  totalUnreadCount: 0,
+  
+  // Actions
+  setEmailUnviewedCount: (count: number) => {
+    set({ emailUnviewedCount: count });
+    get().updateTotalUnreadCount();
+  },
+  
+  setEmailLastPollTime: (time: number) => {
+    set({ emailLastPollTime: time });
+  },
+  
+  setSMSUnrepliedCount: (count: number) => {
+    set({ smsUnrepliedCount: count });
+    get().updateTotalUnreadCount();
+  },
+  
+  setSMSLastPollTime: (time: number) => {
+    set({ smsLastPollTime: time });
+  },
+  
+  updateTotalUnreadCount: () => {
+    const { emailUnviewedCount, smsUnrepliedCount } = get();
+    set({ totalUnreadCount: emailUnviewedCount + smsUnrepliedCount });
+  },
+})); 

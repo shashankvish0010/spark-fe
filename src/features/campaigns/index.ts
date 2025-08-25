@@ -38,6 +38,15 @@ export type {
   // Campaign sequences types
   CampaignSequence,
   CampaignSequencesResponse,
+  // Campaign analytics types
+  EmailProgressNode,
+  SMSProgressNode,
+  CampaignAnalyticsTiming,
+  CampaignAnalyticsData,
+  CampaignAnalyticsResponse,
+  CampaignAnalyticsNodeProgressData,
+  CampaignAnalyticsNodeProgressResponse,
+  CampaignProgressQueryParams,
 } from './calls';
 
 // Re-export enums
@@ -47,4 +56,7 @@ export { CampaignStatus, ExecutionStatus, CampaignChannel } from './calls';
 export { campaignKeys } from './hooks';
 
 // Re-export personalization hook
-export { usePersonalizationProgress } from './hooks'; 
+export { usePersonalizationProgress } from './hooks';
+
+// Re-export analytics hooks
+export { useCampaignAnalytics, useCampaignAnalyticsProgress } from './hooks'; 

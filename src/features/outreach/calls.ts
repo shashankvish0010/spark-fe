@@ -1,4 +1,5 @@
-import { apiClient, API_ENDPOINTS, type ApiResponse } from '@/lib/api';
+import { apiClient, API_ENDPOINTS, ApiResponse } from '../../lib/api';
+import { manualReplyClient } from '../../lib/api';
 
 // Core types matching usage in inbox components
 export interface ThreadMessage {
@@ -114,7 +115,7 @@ export const outreachCalls = {
   },
 
   manualReply: async (payload: ManualReplyRequest): Promise<ApiResponse<any>> => {
-    const response = await apiClient.post(API_ENDPOINTS.OUTREACH.MANUAL_REPLY, payload);
+    const response = await manualReplyClient.post(API_ENDPOINTS.OUTREACH.MANUAL_REPLY, payload);
     return response.data;
   },
 };
