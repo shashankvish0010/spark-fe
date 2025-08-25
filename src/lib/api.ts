@@ -418,6 +418,9 @@ export const API_ENDPOINTS = {
     RUNNING: '/api/v1/scheduler/campaigns/running',
     // Campaign progress endpoint
     PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}`,
+    // Campaign analytics endpoints
+    ANALYTICS: (id: string) => `/api/v1/campaign/${id}`,
+    ANALYTICS_PROGRESS: (id: string) => `/api/v1/campaign/${id}/progress`,
   },
   ICP: {
     QUESTIONS: '/api/v1/icp/questions',
