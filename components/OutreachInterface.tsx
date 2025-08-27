@@ -19,6 +19,7 @@ import {
   outreachKeys
 } from '@/src/features/outreach';
 import { toast } from 'sonner';
+import { Loader2, Save, Send } from 'lucide-react';
 
 interface OutreachInterfaceProps {
   campaignId?: string;
@@ -37,6 +38,7 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
     replyTo: ''
   });
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
+  const [sendingReplies, setSendingReplies] = useState<Set<string>>(new Set());
 
   // Hooks
   const { data: unviewedEmails, isLoading: unviewedLoading, error: unviewedError } = useUnviewedEmails(campaignId);
@@ -98,7 +100,18 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
       return;
     }
 
+    // Set loading state for this specific email
+    console.log('Setting loading state for email:', emailId);
+    setSendingReplies(prev => new Set(prev).add(emailId));
+
     try {
+      // Find the email object to get the messageId
+      const email = unviewedEmails?.data?.find((e: any) => e.id === emailId);
+      if (!email) {
+        toast.error('Email not found');
+        return;
+      }
+
       const agentEmail = threads?.data?.find(
         (t: any) =>
           t.campaignId === (campaignId === 'all' ? 'default' : campaignId) &&
@@ -110,7 +123,7 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
         campaignId: campaignId === 'all' ? 'default' : campaignId,
         leadEmail: leadEmail || 'default@example.com',
         stepId: stepId || 'default',
-        messageId: emailId,
+        messageId: email.messageId, // Use the actual messageId from the email object
         subject: replyData.subject,
         body: replyData.body,
         replyTo: replyData.replyTo || undefined,
@@ -120,8 +133,17 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
       // Clear form
       setReplyData({ subject: '', body: '', replyTo: '' });
       setSelectedEmail(null);
+      toast.success('Reply sent successfully!');
     } catch (error) {
       console.error('Failed to send reply:', error);
+      toast.error('Failed to send reply. Please try again.');
+    } finally {
+      // Clear loading state for this specific email
+      setSendingReplies(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(emailId);
+        return newSet;
+      });
     }
   };
 
@@ -283,12 +305,28 @@ export const OutreachInterface: React.FC<OutreachInterfaceProps> = ({
                           />
                         </div>
                         <div className="flex space-x-2">
-                          <Button
-                            onClick={() => handleSendReply(email.messageId)}
-                            disabled={actionsLoading}
-                          >
-                            Send Reply
-                          </Button>
+                          {/* Debug info - remove this later */}
+                          <div className="text-xs text-gray-500 mb-2">
+                            Debug: sendingReplies has {email.id} = {sendingReplies.has(email.id) ? 'true' : 'false'}
+                          </div>
+                          <Button 
+              onClick={() => handleSendReply(email.id)}
+              disabled={actionsLoading}
+              variant="outline"
+              className="min-w-[120px]"
+            >
+              {actionsLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Send className="mr-2 h-4 w-4" />
+                  Send Reply
+                </>
+              )}
+            </Button>
                           <Button
                             variant="outline"
                             onClick={() => {

@@ -421,8 +421,8 @@ export const API_ENDPOINTS = {
     // Campaign channels progress endpoint
     CHANNELS_PROGRESS: (id: string) => `/api/v1/campaigns/${id}/channels-progress`,
     // Campaign analytics endpoints
-    ANALYTICS: (id: string) => `/api/v1/campaigns/${id}`,
-    ANALYTICS_PROGRESS: (id: string) => `/api/v1/campaigns/${id}/progress`,
+    ANALYTICS: (id: string) => `/api/v1/analytics/campaign/${id}`,
+    ANALYTICS_PROGRESS: (id: string) => `/api/v1/analytics/campaign/${id}/progress`,
   },
   ICP: {
     QUESTIONS: '/api/v1/icp/questions',

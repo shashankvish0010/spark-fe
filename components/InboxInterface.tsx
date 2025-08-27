@@ -901,30 +901,20 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
         // Cast to EmailConversation to access conversationKey
         const emailThread = selectedThread as EmailConversation;
         
-        const response = await fetch('/api/v1/emails/send-reply', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            threadId: emailThread.conversationKey, // Use conversationKey instead of threadId
-            message: replyContent,
-            campaignId: emailThread.campaignId,
-          }),
-        });
-
-        if (response.ok) {
+        await emailActions.manualReply({
+          campaignId: selectedThread.campaignId,
+          leadEmail: selectedThread.leadEmail,
+          stepId: selectedThread.stepId,
+          messageId: selectedThread.messages[0].id,
+          subject: selectedThread.subject,
+          body: replyContent,
+        }).then(() => {
           toast.success('Email reply sent successfully!');
-        setReplyContent('');
-          
-          // Refresh email threads - use the existing refetch function
-          if (refetch) {
-            refetch();
-          }
-        } else {
-          const errorData = await response.json();
-          toast.error(`Failed to send email: ${errorData.error || 'Unknown error'}`);
-        }
+          setReplyContent('');
+        }).catch((error) => {
+          console.error('❌ Error sending reply:', error);
+          toast.error('Failed to send reply. Please try again.');
+        });       
       } else {
         // Handle UnviewedSMS case
         console.log('📱 Processing UnviewedSMS reply...');
@@ -1601,10 +1591,10 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                         </Button>
                         <Button
                           onClick={handleSendReply}
-                          disabled={!replyContent.trim() || sendSMS.isPending}
+                          disabled={!replyContent.trim() || emailActions.isLoading}
                         >
                           <Send className="h-4 w-4 mr-2" />
-                          {sendSMS.isPending ? 'Sending...' : 'Send Reply'}
+                          {emailActions.isLoading ? 'Sending...' : 'Send Reply'}
                         </Button>
                       </div>
                     </div>

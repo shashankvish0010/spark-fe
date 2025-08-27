@@ -6,12 +6,13 @@ import { Bell } from 'lucide-react';
 import { useCombinedInboxStore } from '@/src/stores/combined-inbox-store';
 import { useUnviewedEmails } from '@/src/features/outreach/hooks';
 import { useUnviewedSMS } from '@/src/features/sms/hooks';
+import { useRouter } from 'next/navigation';
 
 export const InboxNotification: React.FC = () => {
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const { setEmailUnviewedCount, setSMSUnrepliedCount } = useCombinedInboxStore();
-  
+  const router = useRouter();
   // Fetch unviewed emails and SMS
   const { data: unviewedEmails, refetch: refetchEmails } = useUnviewedEmails('all');
   const { data: unviewedSMS, refetch: refetchSMS } = useUnviewedSMS('all');
@@ -81,7 +82,7 @@ export const InboxNotification: React.FC = () => {
 
   // Always show the notification bell, but only show badge if there are unread messages
   return (
-    <div className="relative flex items-center">
+    <div onClick={() => router.push('/inbox')} className="relative flex items-center">
       <Bell className="h-5 w-5 text-gray-600 hover:text-gray-800 cursor-pointer" />
       {!isLoading && totalUnreadCount > 0 && (
         <Badge 
