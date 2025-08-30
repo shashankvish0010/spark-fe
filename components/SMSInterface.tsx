@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MessageSquare, Phone, Send, Search } from 'lucide-react';
-import { useMarkSMSAsViewed, useThreadHistory, useSMSThreadConversationHistory, useSMSThreads, useSendSMSReply } from '@/features/sms/hooks';
+import { useMarkSMSAsViewed, useThreadHistory, useSMSThreadConversationHistory, useSMSThreads, useSendSMSReply, useSMSActions } from '@/features/sms/hooks';
 import { UnviewedSMS, SMSThread } from '@/features/sms/calls';
 
 interface SMSInterfaceProps {
@@ -22,6 +22,7 @@ export const SMSInterface: React.FC<SMSInterfaceProps> = ({ campaignId }) => {
   const { data: allSMSThreads, isLoading: loadingThreads } = useSMSThreads(200);
   const markSMSAsViewed = useMarkSMSAsViewed();
   const sendSMSReply = useSendSMSReply();
+  const smsActions = useSMSActions();
   
   // Fetch thread history when a thread is selected
   const selectedThreadHistory = useThreadHistory(
@@ -61,15 +62,53 @@ export const SMSInterface: React.FC<SMSInterfaceProps> = ({ campaignId }) => {
 
   // Handle thread selection
   const handleThreadSelect = (thread: SMSThread | UnviewedSMS) => {
+    console.log('📱 [SMSInterface] Thread selected:', {
+      threadType: 'messageId' in thread ? 'UnviewedSMS' : 'SMSThread',
+      thread: thread
+    });
+    
     setSelectedThread(thread);
     
     // Mark SMS as viewed if it's an unviewed SMS
     if ('messageId' in thread) {
-      markSMSAsViewed.mutate({
+      // This is an UnviewedSMS object - mark it as viewed
+      console.log('📱 [SMSInterface] Processing UnviewedSMS:', {
+        hasCampaignId: !!thread.campaignId,
+        hasLeadPhone: !!thread.leadPhone,
+        hasStepId: !!thread.stepId,
+        hasMessageId: !!thread.messageId,
         campaignId: thread.campaignId,
         leadPhone: thread.leadPhone,
         stepId: thread.stepId,
         messageId: thread.messageId
+      });
+      
+      if (thread.campaignId && thread.leadPhone && thread.stepId && thread.messageId) {
+        console.log('✅ [SMSInterface] All required fields present, calling markSMSAsViewed');
+        
+        smsActions.markSMSAsViewed({
+          campaignId: thread.campaignId,
+          leadPhone: thread.leadPhone,
+          stepId: thread.stepId,
+          messageId: thread.messageId,
+          repliedTo: false
+        });
+      } else {
+        console.error('❌ [SMSInterface] Missing required fields for marking SMS as viewed:', {
+          campaignId: thread.campaignId,
+          leadPhone: thread.leadPhone,
+          stepId: thread.stepId,
+          messageId: thread.messageId
+        });
+      }
+    } else {
+      // This is an SMSThread object from database - no need to mark as viewed
+      // since it's already processed and stored in the database
+      console.log('📱 [SMSInterface] SMS thread selected (already processed):', {
+        threadId: thread.threadId,
+        campaignId: thread.campaignId,
+        leadPhone: thread.leadPhone,
+        lastActivity: thread.lastActivity
       });
     }
   };
@@ -82,38 +121,48 @@ export const SMSInterface: React.FC<SMSInterfaceProps> = ({ campaignId }) => {
       console.log('📱 Sending SMS reply:', replyContent);
       
       // Get the campaign and phone information from the selected thread
-      let campaignId: string, leadPhone: string, stepId: string;
+      let campaignId: string, leadPhone: string;
       
       if ('campaignId' in selectedThread) {
         // This is an SMSThread
         campaignId = selectedThread.campaignId;
         leadPhone = selectedThread.leadPhone;
-        stepId = selectedThread.stepId;
       } else if ('messageId' in selectedThread) {
         // This is an UnviewedSMS
         campaignId = (selectedThread as UnviewedSMS).campaignId;
         leadPhone = (selectedThread as UnviewedSMS).leadPhone;
-        stepId = (selectedThread as UnviewedSMS).stepId;
       } else {
         console.error('❌ Unknown thread type');
         return;
       }
       
-      // For now, we'll use a default from phone - this should come from the campaign's Twilio number
-      const fromPhone = '+1234567890'; // TODO: Get from campaign's Twilio number
-      const toPhone = leadPhone;
-      
+      // Send SMS using the new API format
       await sendSMSReply.mutateAsync({
         campaignId,
         leadPhone,
-        stepId,
-        messageBody: replyContent,
-        fromPhone,
-        toPhone
+        message: replyContent
       });
       
       console.log('✅ SMS reply sent successfully');
       setReplyContent('');
+      
+      // Mark SMS as replied after successful send
+      try {
+        if ('messageId' in selectedThread) {
+          // For UnviewedSMS, mark as replied
+          await smsActions.markSMSAsViewed({
+            campaignId: selectedThread.campaignId,
+            leadPhone: selectedThread.leadPhone,
+            stepId: selectedThread.stepId,
+            messageId: selectedThread.messageId,
+            repliedTo: true
+          });
+          console.log('✅ SMS marked as replied successfully');
+        }
+      } catch (markError) {
+        console.warn('⚠️ Failed to mark SMS as replied:', markError);
+        // Don't fail the entire operation if marking fails
+      }
       
       // Refresh the conversation history
       selectedThreadConversationHistory.refetch();
@@ -331,7 +380,7 @@ export const SMSInterface: React.FC<SMSInterfaceProps> = ({ campaignId }) => {
               ) : threadDisplay?.messages && threadDisplay.messages.length > 0 ? (
                 threadDisplay.messages.map((message: any, index: number) => (
                   <div
-                    key={message.id || index}
+                    key={`${message.id ?? 'msg'}-${index}`}
                     className={`mb-6 ${
                       message.direction === 'outbound' ? 'text-right' : 'text-left'
                     }`}

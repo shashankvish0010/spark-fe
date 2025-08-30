@@ -44,9 +44,22 @@ export const useMarkSMSAsViewed = () => {
   return useMutation({
     mutationFn: (data: MarkSMSViewedRequest) => smsCalls.markSMSAsViewed(data),
     onSuccess: () => {
-      // Invalidate relevant queries
+      console.log('📱 [HOOKS] SMS marked as viewed, invalidating queries...');
+      
+      // Invalidate all relevant queries
       queryClient.invalidateQueries({ queryKey: smsKeys.unviewed() });
       queryClient.invalidateQueries({ queryKey: smsKeys.threads() });
+      queryClient.invalidateQueries({ queryKey: ['sms', 'unviewed'] });
+      queryClient.invalidateQueries({ queryKey: ['sms', 'threads'] });
+      
+      // Force refetch of unviewed SMS to update notification count
+      queryClient.refetchQueries({ queryKey: smsKeys.unviewed() });
+      queryClient.refetchQueries({ queryKey: ['sms', 'unviewed'] });
+      
+      console.log('📱 [HOOKS] Queries invalidated and refetched');
+    },
+    onError: (error) => {
+      console.error('❌ [HOOKS] Error marking SMS as viewed:', error);
     }
   });
 };
@@ -90,10 +103,7 @@ export const useSendSMSReply = () => {
     mutationFn: (data: {
       campaignId: string;
       leadPhone: string;
-      stepId: string;
-      messageBody: string;
-      fromPhone: string;
-      toPhone: string;
+      message: string;
     }) => smsCalls.sendSMSReply(data),
     onSuccess: () => {
       // Invalidate relevant queries to refresh data
@@ -112,9 +122,9 @@ export const useSendSMS = () => {
   
   return useMutation({
     mutationFn: (data: {
-      phoneNumber: string;
+      campaignId: string;
+      leadPhone: string;
       message: string;
-      senderNumber?: string;
     }) => smsCalls.sendSMS(data),
     onSuccess: () => {
       // Invalidate relevant queries to refresh data
@@ -166,4 +176,226 @@ export const useSMSThreadConversationHistory = (threadId: string) => {
     enabled: !!threadId,
     staleTime: 30000, // 30 seconds
   });
+}; 
+
+// Main SMS actions hook that encapsulates all SMS functionality
+export const useSMSActions = () => {
+  const sendSMS = useSendSMS();
+  const updateSMSThreadHistory = useUpdateSMSThreadHistory();
+  const markSMSAsViewed = useMarkSMSAsViewed();
+  const queryClient = useQueryClient();
+
+  return {
+    /**
+     * Send SMS reply with full functionality including:
+     * - SMS sending
+     * - Thread history update
+     * - Cache invalidation
+     * - Thread state updates
+     */
+    sendSMSReply: async (payload: {
+      campaignId: string;
+      leadPhone: string;
+      message: string;
+      twilioNumber?: string;
+      selectedThread: {
+        stepId: string;
+        leadPhone: string;
+        conversation?: {
+          messages: Array<{
+            id: string;
+            direction: 'inbound' | 'outbound';
+            body: string;
+            from: string;
+            to: string;
+            timestamp: string;
+            status?: string;
+            messageSid?: string;
+          }>;
+          totalMessages: number;
+          lastUpdated: string;
+        };
+        messages?: Array<{
+          id: string;
+          direction: 'sent' | 'received';
+          timestamp: string;
+          subject: string;
+          text: string;
+          renderedHtml: string;
+          snippet: string;
+          isReply: boolean;
+          position: number;
+        }>;
+        messageCount?: number;
+        lastMessageAt?: string;
+        lastActivity?: string;
+      };
+      setSelectedThread?: (thread: any) => void;
+      setReplyContent?: (content: string) => void;
+      setReplyMode?: (mode: boolean) => void;
+    }) => {
+      const {
+        campaignId,
+        leadPhone,
+        message,
+        twilioNumber,
+        selectedThread,
+        setSelectedThread,
+        setReplyContent,
+        setReplyMode
+      } = payload;
+
+      try {
+        console.log('📱 [SMS ACTIONS] Sending SMS reply:', {
+          campaignId,
+          leadPhone,
+          messageLength: message.length,
+          hasTwilioNumber: !!twilioNumber
+        });
+
+        // Send SMS using the SMS hook
+        const result = await sendSMS.mutateAsync({
+          campaignId,
+          leadPhone,
+          message
+        });
+
+        console.log('✅ [SMS ACTIONS] SMS sent successfully:', result);
+
+        // Clear reply content if setter is provided
+        if (setReplyContent) {
+          setReplyContent('');
+        }
+
+        // Small delay to ensure backend processing is complete
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        // Update the SMS thread conversation history in the backend
+        try {
+          const newMessage = {
+            id: `sent_${Date.now()}`,
+            direction: 'outbound' as const,
+            body: message,
+            from: twilioNumber || 'You',
+            to: leadPhone,
+            timestamp: new Date().toISOString(),
+            status: 'sent',
+            messageSid: `sent_${Date.now()}`
+          };
+
+          await updateSMSThreadHistory.mutateAsync({
+            campaignId,
+            leadPhone,
+            stepId: selectedThread.stepId,
+            message: newMessage
+          });
+
+          console.log('✅ [SMS ACTIONS] SMS thread conversation history updated in backend');
+        } catch (updateError) {
+          console.error('⚠️ [SMS ACTIONS] Failed to update SMS thread history:', updateError);
+          // Don't fail the entire operation if history update fails
+        }
+
+        // Force refresh of all SMS-related data
+        try {
+          // Invalidate the query cache to force fresh data
+          queryClient.invalidateQueries({ queryKey: ['sms', 'threads'] });
+          queryClient.invalidateQueries({ queryKey: ['sms', 'unviewed'] });
+          queryClient.invalidateQueries({ queryKey: smsKeys.threads() });
+          queryClient.invalidateQueries({ queryKey: smsKeys.unviewed() });
+
+          console.log('✅ [SMS ACTIONS] SMS data cache invalidated and refreshed');
+        } catch (refreshError) {
+          console.error('⚠️ [SMS ACTIONS] Failed to refresh SMS data:', refreshError);
+        }
+
+        // Update the selected thread to show the sent message immediately
+        if (selectedThread && selectedThread.conversation && setSelectedThread) {
+          const newMessage = {
+            id: `sent_${Date.now()}`,
+            direction: 'outbound' as const,
+            body: message,
+            from: twilioNumber || 'You',
+            to: leadPhone,
+            timestamp: new Date().toISOString(),
+            status: 'sent',
+            messageSid: `sent_${Date.now()}`
+          };
+
+          // Create a properly typed updated thread
+          const updatedThread = {
+            ...selectedThread,
+            conversation: {
+              ...selectedThread.conversation,
+              messages: [...selectedThread.conversation.messages, newMessage],
+              totalMessages: selectedThread.conversation.totalMessages + 1,
+              lastUpdated: new Date().toISOString()
+            },
+            // Update the main messages array as well for consistency
+            messages: selectedThread.messages ? [...selectedThread.messages, {
+              id: `sent_${Date.now()}`,
+              direction: 'sent' as const,
+              timestamp: new Date().toISOString(),
+              subject: `SMS with ${selectedThread.leadPhone}`,
+              text: message,
+              renderedHtml: message,
+              snippet: message,
+              isReply: true,
+              position: selectedThread.messages.length
+            }] : [{
+              id: `sent_${Date.now()}`,
+              direction: 'sent' as const,
+              timestamp: new Date().toISOString(),
+              subject: `SMS with ${selectedThread.leadPhone}`,
+              text: message,
+              renderedHtml: message,
+              snippet: message,
+              isReply: true,
+              position: 0
+            }],
+            messageCount: (selectedThread.messageCount || 0) + 1,
+            lastMessageAt: new Date().toISOString(),
+            lastActivity: new Date().toISOString()
+          };
+
+                      console.log('🔄 [SMS ACTIONS] Updating selected thread with new message:', {
+              oldMessageCount: selectedThread.messages?.length || 0,
+              newMessageCount: updatedThread.messages.length,
+              newMessage: newMessage
+            });
+
+          setSelectedThread(updatedThread);
+        }
+
+        // Close reply mode if setter is provided
+        if (setReplyMode) {
+          setReplyMode(false);
+        }
+
+        return { success: true, result };
+      } catch (error) {
+        console.error('❌ [SMS ACTIONS] Failed to send SMS:', error);
+        throw error;
+      }
+    },
+
+    /**
+     * Mark SMS as viewed/replied
+     */
+    markSMSAsViewed: async (data: MarkSMSViewedRequest) => {
+      await markSMSAsViewed.mutateAsync(data);
+    },
+
+    /**
+     * Get loading state for all SMS actions
+     */
+    isLoading: sendSMS.isPending || updateSMSThreadHistory.isPending || markSMSAsViewed.isPending,
+
+    /**
+     * Get individual loading states
+     */
+    isSending: sendSMS.isPending,
+    isUpdatingHistory: updateSMSThreadHistory.isPending,
+    isMarkingViewed: markSMSAsViewed.isPending
+  };
 }; 

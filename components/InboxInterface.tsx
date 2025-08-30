@@ -32,8 +32,8 @@ import {
   useMarkSMSAsViewed,
   useSMSThreads,
   useSendSMS,
-  useSMSCredentials,
-  useUpdateSMSThreadHistory
+  useUpdateSMSThreadHistory,
+  useSMSActions
 } from '@/src/features/sms/hooks';
 import { useCombinedInboxStore } from '@/src/stores/combined-inbox-store';
 import { toast } from 'sonner';
@@ -165,35 +165,10 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
   const markSMSAsReplied = useMarkSMSAsViewed();
   const sendSMS = useSendSMS();
   const updateSMSThreadHistory = useUpdateSMSThreadHistory();
+  const smsActions = useSMSActions();
   const queryClient = useQueryClient();
 
-  // Get SMS credentials for the selected thread's campaign
-  const selectedThreadCampaignId = selectedThread?.campaignId;
-  const { data: smsCredentials, isLoading: loadingCredentials, error: credentialsError } = useSMSCredentials(selectedThreadCampaignId || '');
-
-  // Debug SMS credentials structure
-  useEffect(() => {
-    console.log('🔍 SMS Credentials Debug:', {
-      selectedThreadCampaignId,
-      hasSelectedThread: !!selectedThread,
-      selectedThreadType: selectedThread ? ('isSMS' in selectedThread ? 'SMS' : 'leadEmail' in selectedThread ? 'Email' : 'UnviewedSMS') : 'None',
-      loadingCredentials,
-      credentialsError,
-      hasCredentialsData: !!smsCredentials,
-      credentialsData: smsCredentials
-    });
-    
-    if (smsCredentials) {
-      console.log('🔍 SMS Credentials structure:', {
-        fullData: smsCredentials,
-        data: smsCredentials.data,
-        dataType: typeof smsCredentials.data,
-        isArray: Array.isArray(smsCredentials.data),
-        hasDataProperty: smsCredentials.data?.data,
-        dataDataIsArray: Array.isArray(smsCredentials.data?.data)
-      });
-    }
-  }, [smsCredentials, selectedThreadCampaignId, selectedThread, loadingCredentials, credentialsError]);
+  // Removed frontend campaign-specific SMS credential lookup; backend selects sender
 
   // Auto-refresh SMS threads when SMS is sent successfully
   useEffect(() => {
@@ -696,17 +671,108 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
             stepId: thread.stepId
           });
         }
-      } else {
+      } else if ('isSMS' in thread) {
         // SMS conversation logic
         console.log('📱 Processing SMS conversation...');
-        // SMS conversations don't need marking as viewed logic
+        
+        // Check for any actual unviewed SMS messages in this thread using the unviewed endpoint
+        try {
+          // Use currently cached unviewed SMS data; skip request if none
+          const unv = ((): any[] => {
+            try {
+              const hook = useUnviewedSMS('all');
+              return (hook as any)?.data?.data || [];
+            } catch {
+              return [];
+            }
+          })();
+          const threadUnviewedSMS = Array.isArray(unv) ? unv.filter(
+            (sms: any) => sms.campaignId === thread.campaignId &&
+                   sms.leadPhone === thread.leadPhone &&
+                   sms.stepId === thread.stepId
+          ) : [];
+
+          console.log('📱 Found unviewed SMS for thread:', threadUnviewedSMS.length);
+
+          if (threadUnviewedSMS.length > 0) {
+            console.log('📱 Thread has unviewed SMS, marking as viewed...');
+            setMarkingViewed(thread.conversationKey);
+            try {
+              for (const sms of threadUnviewedSMS) {
+                await smsActions.markSMSAsViewed({
+                  campaignId: sms.campaignId,
+                  leadPhone: sms.leadPhone,
+                  stepId: sms.stepId,
+                  messageId: sms.messageId,
+                  repliedTo: false
+                });
+              }
+              if (refetchSMSTreads) {
+                refetchSMSTreads();
+              }
+            } catch (error) {
+              console.error('📱 Failed to mark unviewed SMS as viewed:', error);
+            } finally {
+              setMarkingViewed(null);
+            }
+          } else {
+            console.log('📱 No unviewed SMS found for this thread - skipping mark-viewed');
+          }
+        } catch (smsError) {
+          console.error('📱 Error processing SMS unviewed logic:', smsError);
+        }
+      } else {
+        // Handle UnviewedSMS case
+        console.log('📱 Processing UnviewedSMS...');
+        
+        // For UnviewedSMS, mark it as viewed immediately
+        console.log('📱 Marking UnviewedSMS as viewed:', {
+          campaignId: thread.campaignId,
+          leadPhone: thread.leadPhone,
+          stepId: thread.stepId,
+          messageId: thread.messageId
+        });
+        
+        setMarkingViewed(thread.id);
+        
+        try {
+          await smsActions.markSMSAsViewed({
+            campaignId: thread.campaignId,
+            leadPhone: thread.leadPhone,
+            stepId: thread.stepId,
+            messageId: thread.messageId,
+            repliedTo: false
+          });
+          console.log('📱 UnviewedSMS marked as viewed successfully');
+          
+          // Refetch to update unviewed count
+          if (refetchSMSTreads) {
+            refetchSMSTreads();
+          }
+        } catch (error) {
+          console.error('📱 Failed to mark UnviewedSMS as viewed:', error);
+        } finally {
+          setMarkingViewed(null);
+        }
       }
-    } catch (error) {
-      console.error('Error processing thread selection:', error);
-      toast.error('Failed to load conversation. Please try again.');
-    } finally {
-      setIsLoadingThread(false);
-    }
+         } catch (error) {
+       console.error('Error processing thread selection:', error);
+       
+       // Provide more specific error messages based on the error type
+       if (error instanceof Error) {
+         if (error.message.includes('SMS')) {
+           toast.error('Failed to load SMS conversation. Please try again.');
+         } else if (error.message.includes('email')) {
+           toast.error('Failed to load email conversation. Please try again.');
+         } else {
+           toast.error(`Failed to load conversation: ${error.message}`);
+         }
+       } else {
+         toast.error('Failed to load conversation. Please try again.');
+       }
+     } finally {
+       setIsLoadingThread(false);
+     }
   };
 
   const handleSendReply = async () => {
@@ -719,178 +785,21 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
       });
 
       if ('isSMS' in selectedThread) {
-        // SMS reply logic
-        console.log('📱 Processing SMS reply...');
-        
-        // Check if we have credentials data
-        if (loadingCredentials) {
-          toast.info('Loading SMS credentials...');
-      return;
-    }
-
-        if (credentialsError) {
-          console.error('❌ Error loading SMS credentials:', credentialsError);
-          toast.error('Failed to load SMS credentials');
-          return;
-        }
-        
-        // Get the Twilio number from the selected thread's campaign
-        let twilioNumber = null;
-        
-        // Safely extract Twilio number from credentials with proper type checking
-        if (smsCredentials?.data) {
-          console.log('📱 SMS credentials data:', smsCredentials.data);
-          
-          // Check if data is an array
-          if (Array.isArray(smsCredentials.data)) {
-            if (smsCredentials.data.length === 0) {
-              console.log('📱 No SMS credentials found for campaign');
-            } else {
-              const activeCredential = smsCredentials.data.find((cred: any) => cred.inUse);
-              if (activeCredential?.phoneNumber) {
-                twilioNumber = activeCredential.phoneNumber;
-                console.log('📱 Found active Twilio number:', twilioNumber);
-              } else {
-                console.log('📱 No active SMS credentials found, available credentials:', smsCredentials.data);
-                // Fallback to first available credential if no active one
-                if (smsCredentials.data[0]?.phoneNumber) {
-                  twilioNumber = smsCredentials.data[0].phoneNumber;
-                  console.log('📱 Using fallback Twilio number:', twilioNumber);
-                }
-              }
-            }
-          } else if (smsCredentials.data.phoneNumber) {
-            // Handle case where data is a single credential object
-            twilioNumber = smsCredentials.data.phoneNumber;
-            console.log('📱 Found single Twilio number:', twilioNumber);
-          } else if (smsCredentials.data.data && Array.isArray(smsCredentials.data.data)) {
-            // Handle nested data structure
-            const activeCredential = smsCredentials.data.data.find((cred: any) => cred.inUse);
-            if (activeCredential?.phoneNumber) {
-              twilioNumber = activeCredential.phoneNumber;
-              console.log('📱 Found active Twilio number from nested data:', twilioNumber);
-            }
-          }
-        } else {
-          console.log('📱 No SMS credentials data available');
-        }
-        
-        if (!twilioNumber) {
-          console.warn('⚠️ No SMS credentials found for campaign, SMS will be sent using default number');
-          toast.warning('No campaign-specific SMS number found, using default number');
-        }
-
-        // Send SMS using the SMS hook
+        // SMS reply logic using backend-selected sender
         try {
-          const result = await sendSMS.mutateAsync({
-            phoneNumber: selectedThread.leadPhone, // Use selectedThread.leadPhone for SMS
+          await smsActions.sendSMSReply({
+            campaignId: selectedThread.campaignId,
+            leadPhone: selectedThread.leadPhone,
             message: replyContent,
-            senderNumber: twilioNumber // Use campaign's Twilio number if available
+            selectedThread,
+            setSelectedThread,
+            setReplyContent,
+            setReplyMode
           });
 
-          console.log('✅ SMS sent successfully:', result);
+          console.log('✅ SMS reply sent successfully using smsActions');
           toast.success('SMS reply sent successfully!');
-          
-          // Clear reply content
-      setReplyContent('');
-          
-          // Small delay to ensure backend processing is complete
-          await new Promise(resolve => setTimeout(resolve, 500));
-          
-          // Update the SMS thread conversation history in the backend
-          try {
-            const newMessage = {
-              id: `sent_${Date.now()}`,
-              direction: 'outbound' as const,
-              body: replyContent,
-              from: twilioNumber || 'You',
-              to: selectedThread.leadPhone,
-              timestamp: new Date().toISOString(),
-              status: 'sent',
-              messageSid: `sent_${Date.now()}`
-            };
-            
-            await updateSMSThreadHistory.mutateAsync({
-          campaignId: selectedThread.campaignId,
-          leadPhone: selectedThread.leadPhone,
-          stepId: selectedThread.stepId,
-              message: newMessage
-            });
-            
-            console.log('✅ SMS thread conversation history updated in backend');
-          } catch (updateError) {
-            console.error('⚠️ Failed to update SMS thread history:', updateError);
-            // Don't fail the entire operation if history update fails
-          }
-          
-          // Force refresh of all SMS-related data
-          try {
-            // Invalidate and refetch SMS threads
-            if (refetchSMSTreads) {
-              console.log('🔄 Refreshing SMS threads...');
-              await refetchSMSTreads();
-            }
-            
-            // Also invalidate the query cache to force fresh data
-            queryClient.invalidateQueries({ queryKey: ['sms', 'threads'] });
-            queryClient.invalidateQueries({ queryKey: ['sms', 'unviewed'] });
-            
-            console.log('✅ SMS data cache invalidated and refreshed');
-          } catch (refreshError) {
-            console.error('⚠️ Failed to refresh SMS data:', refreshError);
-          }
-          
-          // Update the selected thread to show the sent message immediately
-          if (selectedThread && 'conversation' in selectedThread) {
-            const newMessage = {
-              id: `sent_${Date.now()}`,
-              direction: 'outbound' as const,
-              body: replyContent,
-              from: twilioNumber || 'You',
-              to: selectedThread.leadPhone,
-              timestamp: new Date().toISOString(),
-              status: 'sent',
-              messageSid: `sent_${Date.now()}`
-            };
-            
-            // Create a properly typed updated thread
-            const updatedThread: SMSConversation = {
-              ...selectedThread,
-              conversation: {
-                ...selectedThread.conversation,
-                messages: [...selectedThread.conversation.messages, newMessage],
-                totalMessages: selectedThread.conversation.totalMessages + 1,
-                lastUpdated: new Date().toISOString()
-              },
-              // Update the main messages array as well for consistency
-              messages: [...selectedThread.messages, {
-                id: `sent_${Date.now()}`,
-                direction: 'sent' as const,
-                timestamp: new Date().toISOString(),
-                subject: `SMS with ${selectedThread.leadPhone}`,
-                text: replyContent,
-                renderedHtml: replyContent,
-                snippet: replyContent,
-                isReply: true,
-                position: selectedThread.messages.length
-              }],
-              messageCount: selectedThread.messageCount + 1,
-              lastMessageAt: new Date().toISOString(),
-              lastActivity: new Date().toISOString()
-            };
-            
-            console.log('🔄 Updating selected thread with new message:', {
-              oldMessageCount: selectedThread.messages.length,
-              newMessageCount: updatedThread.messages.length,
-              newMessage: newMessage
-            });
-            
-            setSelectedThread(updatedThread);
-          }
-          
-          // Close reply mode after successful send
-          setReplyMode(false);
-      } catch (error) {
+        } catch (error) {
           console.error('❌ Failed to send SMS:', error);
           toast.error(`Failed to send SMS: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
@@ -1117,7 +1026,12 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
         {/* Header */}
         <div className="p-4 border-b border-gray-200">
           <div className="flex items-center justify-between mb-4">
-            <h1 className="text-xl font-semibold text-gray-900">Inbox</h1>
+            <div className="flex items-center space-x-2">
+              <h1 className="text-xl font-semibold text-gray-900">Inbox</h1>
+              {totalUnreadCount > 0 && (
+                <div className="w-3 h-3 bg-red-500 rounded-full flex-shrink-0"></div>
+              )}
+            </div>
             <div className="flex items-center space-x-2">
               <Badge variant="secondary" className="bg-red-100 text-red-800">
                 {totalUnreadCount} unread
@@ -1155,9 +1069,9 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                 size="icon"
                 onClick={() => {
                   refetch();
-                  // refetchSMS(); // This line is removed as per the edit hint
+                  refetchSMSTreads();
                 }}
-                className="h-8 w-8"
+                className="hover:bg-gray-100"
               >
                 <RefreshCw className="h-4 w-4" />
               </Button>
@@ -1370,7 +1284,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                                 }
                               </span>
                               {hasUnviewed && !isMarkingViewed && (
-                                <div className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0"></div>
+                                <div className="w-2 h-2 bg-red-500 rounded-full flex-shrink-0"></div>
                               )}
                               {isMarkingViewed && (
                                 <RefreshCw className="h-3 w-3 text-blue-500 animate-spin flex-shrink-0" />
@@ -1397,7 +1311,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                                 variant="destructive" 
                                 className="ml-2 flex-shrink-0 text-xs bg-red-500 text-white"
                               >
-                                {conversation.unreadCount}
+                                {conversation.unreadCount || 1}
                               </Badge>
                             )}
                           </div>
@@ -1591,10 +1505,10 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                         </Button>
                         <Button
                           onClick={handleSendReply}
-                          disabled={!replyContent.trim() || emailActions.isLoading}
+                          disabled={!replyContent.trim() || emailActions.isLoading || smsActions.isLoading}
                         >
                           <Send className="h-4 w-4 mr-2" />
-                          {emailActions.isLoading ? 'Sending...' : 'Send Reply'}
+                          {(emailActions.isLoading || smsActions.isLoading) ? 'Sending...' : 'Send Reply'}
                         </Button>
                       </div>
                     </div>
@@ -1621,7 +1535,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                           <div className="space-y-3">
                             {selectedThread.messages.slice(0, -1).map((message: ThreadMessage, index) => (
                               <div
-                                key={message.id}
+                                key={`${message.id}-${index}`}
                                 className={`p-4 rounded-lg border-l-4 ${
                                   message.direction === 'sent' 
                                     ? 'bg-blue-50 border-l-blue-400 ml-8' 
@@ -1728,7 +1642,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                       {'isSMS' in selectedThread && selectedThread.messages && selectedThread.messages.length > 0 ? (
                         (selectedThread as SMSConversation).messages.map((message: ThreadMessage, index: number) => (
                           <div
-                            key={message.id}
+                            key={`${message.id}-${index}`}
                             className={`mb-4 flex ${
                               message.direction === 'sent' ? 'justify-end' : 'justify-start'
                             }`}

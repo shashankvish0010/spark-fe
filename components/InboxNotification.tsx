@@ -38,14 +38,28 @@ export const InboxNotification: React.FC = () => {
     try {
       if (unviewedSMS?.data?.data && Array.isArray(unviewedSMS.data.data)) {
         const smsCount = unviewedSMS.data.data.length;
-        console.log('📱 Setting SMS unreplied count:', smsCount);
+        console.log('📱 [InboxNotification] Setting SMS unreplied count:', smsCount);
+        console.log('📱 [InboxNotification] SMS data structure:', {
+          hasData: !!unviewedSMS.data,
+          hasDataData: !!unviewedSMS.data.data,
+          isArray: Array.isArray(unviewedSMS.data.data),
+          length: unviewedSMS.data.data?.length,
+          firstItem: unviewedSMS.data.data?.[0]
+        });
         setSMSUnrepliedCount(smsCount);
       } else {
-        console.log('📱 No SMS data available, setting count to 0');
+        console.log('📱 [InboxNotification] No SMS data available, setting count to 0');
+        console.log('📱 [InboxNotification] SMS data structure:', {
+          hasData: !!unviewedSMS?.data,
+          hasDataData: !!unviewedSMS?.data?.data,
+          isArray: unviewedSMS?.data?.data ? Array.isArray(unviewedSMS.data.data) : 'no data',
+          length: unviewedSMS?.data?.data?.length,
+          dataType: typeof unviewedSMS?.data?.data
+        });
         setSMSUnrepliedCount(0);
       }
     } catch (error) {
-      console.error('📱 Error setting SMS count:', error);
+      console.error('📱 [InboxNotification] Error setting SMS count:', error);
       setSMSUnrepliedCount(0);
     }
   }, [unviewedSMS?.data, setSMSUnrepliedCount]);
@@ -56,11 +70,19 @@ export const InboxNotification: React.FC = () => {
       const emailCount = unviewedEmails?.data?.length || 0;
       const smsCount = unviewedSMS?.data?.data?.length || 0;
       const total = emailCount + smsCount;
-      console.log('🔔 Total unread count calculated:', { emailCount, smsCount, total });
+      
+      console.log('🔔 [InboxNotification] Total unread count calculated:', { 
+        emailCount, 
+        smsCount, 
+        total,
+        emailData: unviewedEmails?.data,
+        smsData: unviewedSMS?.data ? 'defined' : 'undefined'
+      });
+      
       setTotalUnreadCount(total);
       setIsLoading(false);
     } catch (error) {
-      console.error('🔔 Error calculating total count:', error);
+      console.error('🔔 [InboxNotification] Error calculating total count:', error);
       setTotalUnreadCount(0);
       setIsLoading(false);
     }
