@@ -18,6 +18,9 @@ import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaig
 import { useQueryClient } from "@tanstack/react-query"
 import { useCampaignNavigation } from "@/src/hooks/use-campaign-navigation"
 import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
+import { Badge } from "@/components/ui/badge"
+import { useIcpSubmissions } from "@/features/icp"
+import { CustomForm } from "@/components/CustomForm"
 
 const DAYS_OF_WEEK = [
   { value: "monday", label: "Monday" },
@@ -71,12 +74,14 @@ export default function ConfigurationPage() {
       isActive: true
     },
     advancedSettings: {
-      aiResponses: true,
-      trackEngagement: true,
+      aiResponses: false,
+      trackEngagement: false,
     }
   })
   
   const [isProcessing, setIsProcessing] = useState(false)
+  const [showIcpForm, setShowIcpForm] = useState(false)
+  const [icpFormCompleted, setIcpFormCompleted] = useState(false)
   
   // Hooks
   const syncConfigMutation = useSyncCampaignConfig()
@@ -88,6 +93,8 @@ export default function ConfigurationPage() {
   
   // Get campaign daily limit
   const { data: dailyLimitData, isLoading: dailyLimitLoading, error: dailyLimitError } = useCampaignDailyLimit(campaignId)
+  
+  const { data: icpSubmissions, isLoading: icpLoading } = useIcpSubmissions(campaignId)
   
   // Get personalization progress if clustering is enabled
   const { data: personalizationProgress } = usePersonalizationProgress(
@@ -106,6 +113,15 @@ export default function ConfigurationPage() {
   
   // Check if campaign can be launched (not clustering or personalization completed)
   const canLaunchCampaign = !isClusteringEnabled || isPersonalizationCompleted
+  
+  // Check if ICP form is completed for this campaign - using API data
+  useEffect(() => {
+    if (icpSubmissions && icpSubmissions.length > 0) {
+      setIcpFormCompleted(true)
+    } else {
+      setIcpFormCompleted(false)
+    }
+  }, [icpSubmissions])
   
   useEffect(() => {
     setIsMounted(true)
@@ -246,6 +262,33 @@ export default function ConfigurationPage() {
           : [...prev.timing.activeDays, day]
       }
     }))
+  }
+
+  // Handle AI response toggle with ICP validation
+  const handleAiResponseToggle = (checked: boolean) => {
+    if (checked && !icpFormCompleted) {
+      // Show ICP form first
+      setShowIcpForm(true)
+      return
+    }
+    
+    // Allow toggle if ICP is completed or disabling
+    setFormData(prev => ({
+      ...prev,
+      advancedSettings: { ...prev.advancedSettings, aiResponses: checked }
+    }))
+  }
+  
+  // Handle ICP form completion
+  const handleIcpFormComplete = () => {
+    setShowIcpForm(false)
+    setIcpFormCompleted(true)
+    // Enable AI responses after ICP completion
+    setFormData(prev => ({
+      ...prev,
+      advancedSettings: { ...prev.advancedSettings, aiResponses: true }
+    }))
+    toast.success('ICP form completed! AI responses are now enabled.')
   }
 
   if (!isMounted) {
@@ -501,19 +544,29 @@ export default function ConfigurationPage() {
             <CardTitle>Advanced Settings</CardTitle>
             <CardDescription>
               Configure advanced options for better campaign performance.
+              {!icpFormCompleted && (
+                <span className="text-amber-600 ml-2">
+                  ICP form required for AI responses
+                </span>
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label htmlFor="ai-responses">Enable AI responses</Label>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="ai-responses">Enable AI responses</Label>
+                  {!icpFormCompleted && (
+                    <Badge variant="secondary" className="text-xs">
+                      ICP Required
+                    </Badge>
+                  )}
+                </div>
                 <Switch
                   id="ai-responses"
                   checked={formData.advancedSettings.aiResponses}
-                  onCheckedChange={(checked) => setFormData(prev => ({
-                    ...prev,
-                    advancedSettings: { ...prev.advancedSettings, aiResponses: checked }
-                  }))}
+                  onCheckedChange={handleAiResponseToggle}
+                  disabled={!icpFormCompleted && formData.advancedSettings.aiResponses}
                 />
               </div>
               <div className="flex items-center justify-between">
@@ -623,6 +676,18 @@ export default function ConfigurationPage() {
           </div>
         </div>
       </div>
+
+      {showIcpForm && (
+        <CustomForm
+          onFormClose={() => setShowIcpForm(false)}
+          onFormComplete={handleIcpFormComplete}
+          isOpen={showIcpForm}
+          campaignId={campaignId}
+          onOpenChange={setShowIcpForm}
+          existingResponses={icpSubmissions}
+          submissionId={icpSubmissions?.[0]?.id}
+        />
+      )}
     </div>
   )
 } 

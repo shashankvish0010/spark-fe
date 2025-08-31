@@ -8,6 +8,9 @@ import { Badge } from "@/components/ui/badge"
 import { Save, Loader2, Sparkles, Target, GitBranch, Edit, AlertCircle } from "lucide-react"
 import { useUpdateCampaignAdvanced } from "@/src/features/campaign-settings"
 import { useRouter } from "next/navigation"
+import { useIcpSubmissions } from "@/features/icp"
+import { CustomForm } from "@/components/CustomForm"
+import { toast } from "sonner"
 
 interface CampaignAdvancedSettingsProps {
   campaign: any
@@ -15,14 +18,21 @@ interface CampaignAdvancedSettingsProps {
 
 export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsProps) {
   const [formData, setFormData] = useState({
-    aiResponses: true,
-    trackEngagement: true,
+    aiResponses: campaign?.config?.aiResponses ?? true,
+    trackEngagement: campaign?.config?.trackEngagement ?? true,
   })
+
+  // Add ICP form state
+  const [showIcpForm, setShowIcpForm] = useState(false)
+  const [icpFormCompleted, setIcpFormCompleted] = useState(false)
 
   const router = useRouter()
 
   // Use the new hook
   const updateAdvanced = useUpdateCampaignAdvanced(campaign?.id || '')
+  
+  // Check ICP submission status
+  const { data: icpSubmissions } = useIcpSubmissions(campaign?.id)
 
   // Populate form when campaign data loads
   useEffect(() => {
@@ -33,12 +43,39 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
       })
     }
   }, [campaign])
+  
+  // Check if ICP form is completed for this campaign
+  useEffect(() => {
+    if (icpSubmissions && icpSubmissions.length > 0) {
+      setIcpFormCompleted(true)
+    } else {
+      setIcpFormCompleted(false)
+    }
+  }, [icpSubmissions])
 
   const handleAdvancedSettingChange = (setting: string, value: boolean) => {
+    if (setting === "aiResponses" && value && !icpFormCompleted) {
+      // Show ICP form first
+      setShowIcpForm(true)
+      return
+    }
+    
     setFormData(prev => ({
       ...prev,
       [setting]: value
     }))
+  }
+  
+  // Handle ICP form completion
+  const handleIcpFormComplete = () => {
+    setShowIcpForm(false)
+    setIcpFormCompleted(true)
+    // Enable AI responses after ICP completion
+    setFormData(prev => ({
+      ...prev,
+      aiResponses: true
+    }))
+    toast.success('ICP form completed! AI responses are now enabled.')
   }
 
   const handleSave = async () => {
@@ -103,12 +140,18 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
                   <div className="text-sm font-medium text-gray-900">AI Response</div>
                   <p className="text-sm text-gray-500">
                     Enable AI-powered response generation
+                    {!icpFormCompleted && (
+                      <span className="text-amber-600 block mt-1">
+                        ICP form completion required
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
               <Checkbox
                 checked={Boolean(formData.aiResponses)}
                 onCheckedChange={(checked) => handleAdvancedSettingChange("aiResponses", Boolean(checked))}
+                disabled={!icpFormCompleted && formData.aiResponses}
               />
             </div>
 
@@ -235,6 +278,17 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
           )}
         </CardContent>
       </Card>
+
+      {/* ICP Form Modal */}
+      {showIcpForm && (
+        <CustomForm
+          campaignId={campaign?.id || ''}
+          isOpen={showIcpForm}
+          onOpenChange={setShowIcpForm}
+          onFormComplete={handleIcpFormComplete}
+          onFormClose={() => setShowIcpForm(false)}
+        />
+      )}
     </div>
   )
 }
