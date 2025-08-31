@@ -14,6 +14,8 @@ import { CampaignChannel, useSyncCampaignChannels } from "@/features/campaigns"
 import { toast } from "sonner"
 import Link from "next/link"
 import { Pill } from "@/components/ui/pill"
+import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
+import { useCampaignNavigation } from "@/hooks/use-campaign-navigation"
 
 export default function ChannelsPage() {
   const router = useRouter()
@@ -21,6 +23,18 @@ export default function ChannelsPage() {
   const [isMounted, setIsMounted] = useState(false)
   
   const campaignId = params.campaignId as string
+  
+  // Campaign creation store and navigation
+  const {
+    setCurrentStep,
+    markStepCompleted,
+    isStepCompleted,
+    getStepStatus,
+    setFormData: setStepFormData,
+    markStepChanged,
+  } = useCampaignCreationStore()
+  
+  const { getProgressPercentage, navigateToNextStep, navigateToPreviousStep, shouldExecuteStepAction } = useCampaignNavigation()
   
   const [selectedChannels, setSelectedChannels] = useState<{
     email: string[]
@@ -35,6 +49,19 @@ export default function ChannelsPage() {
   const [isProcessing, setIsProcessing] = useState(false)
   
   const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts, error: accountsError } = useUserAvailableAccounts()
+
+  // Initialize step in store
+  useEffect(() => {
+    setCurrentStep('channels')
+  }, [setCurrentStep])
+
+  // Load saved data if step is completed
+  useEffect(() => {
+    if (isStepCompleted('channels')) {
+      // Load saved channel data from store if available
+      // This will be implemented when we add form data persistence
+    }
+  }, [isStepCompleted])
 
   // Auto-connect available accounts when data loads
   useEffect(() => {
@@ -96,6 +123,13 @@ export default function ChannelsPage() {
   }
 
   const handleNextStep = async () => {
+    // If step is already completed and no changes, just navigate
+    if (isStepCompleted('channels') && !hasChannelChanges()) {
+      console.log('✅ Step completed, navigating to ICP')
+      navigateToNextStep()
+      return
+    }
+
     const hasSelectedChannels = 
       selectedChannels.email.length > 0 || 
       selectedChannels.linkedin.length > 0 || 
@@ -128,15 +162,27 @@ export default function ChannelsPage() {
 
       console.log('✅ Channel configuration saved successfully')
       
+      // Save to store and mark as completed
+      setStepFormData('channels', selectedChannels)
+      markStepCompleted('channels', { channels: selectedChannels })
+      
       toast.success('Channel configuration saved!')
       
-      router.push(`/campaigns/create/icp/${campaignId}`)
+      // Navigate to next step
+      navigateToNextStep()
     } catch (error) {
       console.error('❌ Error saving channel configuration:', error)
       toast.error('Failed to save channel configuration. Please try again.')
     } finally {
       setIsProcessing(false)
     }
+  }
+
+  // Check if channels have changed from saved state
+  const hasChannelChanges = () => {
+    // For now, always consider as changed if not completed
+    // This can be enhanced to compare with saved state
+    return !isStepCompleted('channels')
   }
 
   if (!isMounted) {
@@ -165,10 +211,10 @@ export default function ChannelsPage() {
       {/* Progress */}
       <div className="mb-8">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 1 of 4</span>
-          <span>25%</span>
+          <span>Step 2 of 5</span>
+          <span>{Math.round(getProgressPercentage())}%</span>
         </div>
-        <Progress value={25} className="h-2" />
+        <Progress value={getProgressPercentage()} className="h-2" />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
@@ -568,12 +614,13 @@ export default function ChannelsPage() {
         )}
 
         <div className="flex justify-between pt-6">
-          <Link href="/campaigns/create">
-            <Button variant="outline">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Previous
-            </Button>
-          </Link>
+          <Button 
+            variant="outline"
+            onClick={navigateToPreviousStep}
+          >
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Previous
+          </Button>
           
           <Button 
             onClick={handleNextStep}
@@ -584,6 +631,11 @@ export default function ChannelsPage() {
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Saving...
+              </>
+            ) : isStepCompleted('channels') ? (
+              <>
+                Continue to ICP
+                <ArrowRight className="ml-2 h-4 w-4" />
               </>
             ) : (
               <>

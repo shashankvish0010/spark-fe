@@ -443,40 +443,26 @@ export default function LeadsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="w-full p-2">
-        <div className="flex items-center justify-between mb-4">
-          <Button variant="ghost" onClick={() => router.push('/campaigns')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Campaigns
-          </Button>
-        </div>
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center space-x-4">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  Personalized Leads
-                </h1>
-                <p className="text-gray-600">Campaign: {campaign.name}</p>
-              </div>
-            </div>
-            <Button onClick={downloadCSV} disabled={allLeads.length === 0}>
-              <Download className="h-4 w-4 mr-2" />
-              Download CSV
-            </Button>
-          </div>
-        </div>
-
-        {/* Personalization Status */}
+      <div className="w-full px-2">
         {campaignInformation && (
           <Card className="mb-6">
-            <CardHeader>
-              <CardTitle className="text-lg">Personalization Status</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-xl text-gray-900">{campaign.name}
+              {campaignInformation.status === 'completed' && (
+                  <div className="text-sm text-green-600">
+                    ✅ Personalization completed successfully
+                  </div>
+                )}
+              </CardTitle>
+              <Button onClick={downloadCSV} disabled={allLeads.length === 0}>
+              <Download className="h-2 w-2 mr-2" />
+              Download CSV
+            </Button>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-600">Status</span>
+                  <span className="text-sm text-gray-600">Personalization Status</span>
                   <Badge 
                     className={
                       campaignInformation.status === 'completed' 
@@ -521,12 +507,6 @@ export default function LeadsPage() {
                       )}
                     </div>
                   </>
-                )}
-
-                {campaignInformation.status === 'completed' && (
-                  <div className="text-sm text-green-600">
-                    ✅ Personalization completed successfully
-                  </div>
                 )}
               </div>
             </CardContent>

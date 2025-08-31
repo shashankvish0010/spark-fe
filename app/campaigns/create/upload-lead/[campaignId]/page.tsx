@@ -20,6 +20,8 @@ import { useClusteringStore } from "@/src/stores/clustering-store"
 import { DuplicateLeadsSelector } from "@/components/DuplicateLeadsSelector"
 import { ValidationSummary } from "@/components/ValidationSummary"
 import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, uploadCalls, processCSVData } from "@/src/features/uploads/calls"
+import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
+import { useCampaignNavigation } from "@/hooks/use-campaign-navigation"
 
 // Remove hardcoded sequencer options - will use API data instead
 
@@ -41,6 +43,18 @@ export default function UploadLeadPage() {
   const [isMounted, setIsMounted] = useState(false)
   
   const campaignId = params.campaignId as string
+  
+  // Campaign creation store and navigation
+  const {
+    setCurrentStep,
+    markStepCompleted,
+    isStepCompleted,
+    getStepStatus,
+    setFormData: setStepFormData,
+    markStepChanged,
+  } = useCampaignCreationStore()
+  
+  const { getProgressPercentage, navigateToNextStep, navigateToPreviousStep, shouldExecuteStepAction } = useCampaignNavigation()
   
   // Get campaign data to check clustering setting
   const { data: campaign } = useCampaign(campaignId)
@@ -88,6 +102,19 @@ export default function UploadLeadPage() {
   const [selectedSequencer, setSelectedSequencer] = useState<any>(null)
   const [isSavingData, setIsSavingData] = useState(false)
   
+  // Initialize step in store
+  useEffect(() => {
+    setCurrentStep('uploadLead')
+  }, [setCurrentStep])
+
+  // Load saved data if step is completed
+  useEffect(() => {
+    if (isStepCompleted('uploadLead')) {
+      // Load saved upload data from store if available
+      // This will be implemented when we add form data persistence
+    }
+  }, [isStepCompleted])
+
   // Hooks
   const updateLeadListMutation = useUpdateCampaignLeadList()
   
@@ -600,9 +627,9 @@ export default function UploadLeadPage() {
       <div className="mb-8">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
           <span>Step 4 of 5</span>
-          <span>80%</span>
+          <span>{Math.round(getProgressPercentage())}%</span>
         </div>
-        <Progress value={80} className="h-2" />
+        <Progress value={getProgressPercentage()} className="h-2" />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>

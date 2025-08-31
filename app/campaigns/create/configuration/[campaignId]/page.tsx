@@ -16,6 +16,8 @@ import { toast } from "sonner"
 import Link from "next/link"
 import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys, useCampaign, usePersonalizationProgress, useCampaignDailyLimit } from "@/features/campaigns"
 import { useQueryClient } from "@tanstack/react-query"
+import { useCampaignNavigation } from "@/src/hooks/use-campaign-navigation"
+import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
 
 const DAYS_OF_WEEK = [
   { value: "monday", label: "Monday" },
@@ -54,6 +56,8 @@ export default function ConfigurationPage() {
   const [isMounted, setIsMounted] = useState(false)
   
   const campaignId = params.campaignId as string
+  const { navigateToPreviousStep } = useCampaignNavigation()
+  const { setCurrentStep } = useCampaignCreationStore()
   
   const [formData, setFormData] = useState({
     dailyLimit: 50,
@@ -105,7 +109,8 @@ export default function ConfigurationPage() {
   
   useEffect(() => {
     setIsMounted(true)
-  }, [])
+    setCurrentStep("configuration")
+  }, [setCurrentStep])
 
   // Update timing when sending window changes
   useEffect(() => {
@@ -565,12 +570,10 @@ export default function ConfigurationPage() {
 
         {/* Navigation */}
         <div className="flex justify-between pt-6">
-          <Link href={`/campaigns/create/upload-lead/${campaignId}`}>
-            <Button variant="outline">
+            <Button variant="outline" onClick={navigateToPreviousStep}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Previous
             </Button>
-          </Link>
           
           <div className="flex gap-3">
             <Button 

@@ -7,12 +7,29 @@ import { Menu, X, LogOut } from "lucide-react"
 import { InboxNotification } from "@/components/InboxNotification"
 
 const getPageTitle = (pathname: string) => {
+  // Check for dynamic routes first
+  if (pathname.match(/^\/campaigns\/[^\/]+\/edit$/)) {
+    return "Edit Campaign"
+  }
+
+  if (pathname.match(/^\/campaigns\/[^\/]+\/dashboard$/)) {
+    return "Campaign Dashboard"
+  }
+
+  if (pathname.match(/^\/campaigns\/[^\/]+\/leads$/)) {
+    return "Campaign Leads"
+  }
+
+  if (pathname.match(/^\/campaigns\/[^\/]+$/)) {
+    return "Campaign Details"
+  }
+
   const routes: Record<string, string> = {
     "/": "Dashboard",
     "/campaigns/create": "Create Campaign",
     "/upload": "Upload Leads",
     "/campaigns": "Campaigns",
-    "/sequencer": "Sequencer",
+    "/sequencer": "Visual Sequencer",
     "/qualified-leads": "Qualified Leads",
     "/crm": "CRM Hub",
     "/meetings": "Booked Meetings",
@@ -41,7 +58,7 @@ export default function Header() {
   }
 
   return (
-    <header className="bg-white/90 backdrop-blur-sm border-b border-gray-100 p-6">
+    <header className="bg-white/90 backdrop-blur-sm border-b border-gray-100 px-6 py-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center">
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
@@ -59,9 +76,9 @@ export default function Header() {
           <Button 
             onClick={handleLogout}
             variant="outline" 
-            className="hover:bg-red-50 hover:border-red-200 hover:text-red-600 h-12 px-6 rounded-2xl border transition-all"
+            className="hover:bg-red-50 hover:border-red-200 hover:text-red-600 h-10 p-6 rounded-xl border transition-all text-sm"
           >
-            <LogOut className="h-4 w-4 mr-2" />
+            <LogOut className="h-2 w-2 mr-2" />
             Logout
           </Button>
         </div>

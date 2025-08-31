@@ -1,5 +1,16 @@
 // Campaign and Sequencer Types for Database Operations
 
+// New interface for the API response structure
+export interface CampaignSequenceResponse {
+  sequence: {
+    id: string
+    name: string
+    sequence: CampaignStep[]
+    createdAt: string
+    updatedAt: string
+  }
+}
+
 export interface CampaignStep {
   id: string
   stepNumber: number
@@ -29,13 +40,29 @@ export interface CampaignStep {
     event: string
     conditions?: Record<string, any>
   }
+  
+  // Add this field for sequence metadata from API response
+  sequenceMetadata?: {
+    name: string
+    config: {
+      timezone: string
+      allowedHours: {
+        start: string
+        end: string
+      }
+      startTrigger: string
+      allowWeekends: boolean
+      maxExecutionTime: number
+    }
+    sequenceId: string
+    description: string
+  }
 }
 
 export interface CampaignPayload {
   // Campaign metadata
   id?: string
   name: string
-  description: string
   status: 'draft' | 'active' | 'paused' | 'completed'
   createdAt?: string
   updatedAt?: string

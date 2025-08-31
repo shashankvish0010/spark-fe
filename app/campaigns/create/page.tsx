@@ -8,25 +8,78 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Progress } from "@/components/ui/progress"
-import { ArrowRight, Loader2, Plus, Target, Users, Upload, Settings } from "lucide-react"
+import { ArrowRight, Loader2, Plus, Target, Users, Upload, Settings, RefreshCw } from "lucide-react"
 import { useCreateCampaign, CreateCampaignRequest } from "@/features/campaigns"
 import { toast } from "sonner"
 import Link from "next/link"
+import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
+import { useCampaignNavigation } from "@/hooks/use-campaign-navigation"
 
 export default function CreateCampaignPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const createCampaignMutation = useCreateCampaign()
+  
+  // Campaign creation store and navigation
+  const {
+    campaignId,
+    campaignName,
+    campaignDescription,
+    setCampaignDetails,
+    setCampaignId,
+    markStepCompleted,
+    setCurrentStep,
+    isStepCompleted,
+    getStepStatus,
+    resetCampaignCreation,
+  } = useCampaignCreationStore()
+  
+  const { getProgressPercentage } = useCampaignNavigation()
+
+  // Initialize step in store
+  useEffect(() => {
+    setCurrentStep('create')
+  }, [setCurrentStep])
+
+  // Check if step is already completed and load data
+  useEffect(() => {
+    if (isStepCompleted('create') && campaignName && campaignDescription) {
+      setFormData({
+        name: campaignName,
+        description: campaignDescription,
+      })
+    }
+  }, [isStepCompleted, campaignName, campaignDescription])
+
+  // Track form changes
+  const handleFormChange = (field: 'name' | 'description', value: string) => {
+    setFormData(prev => ({ ...prev, [field]: value }))
+    
+    // Mark step as changed if values differ from stored values
+    if (field === 'name' && value !== campaignName) {
+      // Don't mark as changed if it's the initial load
+      if (campaignName !== '') {
+        // This will be handled by the store when we implement change tracking
+      }
+    }
+  }
 
   const [formData, setFormData] = useState({
-    name: "",
-    description: "",
+    name: campaignName || "",
+    description: campaignDescription || "",
   })
 
   // Get sequenceId from URL if present
   const sequenceId = searchParams.get('sequenceId')
 
   const handleStartCampaign = async () => {
+    // If step is already completed and no changes, just navigate
+    if (isStepCompleted('create') && !hasFormChanges()) {
+      console.log('✅ Step completed, navigating to channels')
+      router.push(`/campaigns/create/channels/${campaignId}`)
+      return
+    }
+
     if (!formData.name.trim()) {
       toast.error('Please enter a campaign name')
       return
@@ -43,25 +96,35 @@ export default function CreateCampaignPage() {
       const response = await createCampaignMutation.mutateAsync(campaignData)
       
       const responseData = response?.data as any
-      const campaignId = responseData?.campaignId || responseData?.id
+      const newCampaignId = responseData?.campaignId || responseData?.id
       
-      if (!campaignId) {
+      if (!newCampaignId) {
         throw new Error('Campaign ID not received from server')
       }
 
-      console.log('✅ Campaign created, redirecting to channels step')
+      console.log('✅ Campaign created, saving to store and redirecting to channels step')
+      
+      // Save campaign details to store
+      setCampaignDetails(formData.name, formData.description)
+      setCampaignId(newCampaignId)
+      markStepCompleted('create', responseData)
       
       // Remove sequenceId from URL and redirect to next step
       const url = new URL(window.location.href)
       url.searchParams.delete('sequenceId')
       window.history.replaceState({}, '', url.toString())
       
-      router.push(`/campaigns/create/channels/${campaignId}`)
+      router.push(`/campaigns/create/channels/${newCampaignId}`)
     } catch (error) {
       console.error('❌ Error creating campaign:', error)
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
       toast.error(`Failed to create campaign: ${errorMessage}`)
     }
+  }
+
+  // Check if form has changes compared to stored values
+  const hasFormChanges = () => {
+    return formData.name !== campaignName || formData.description !== campaignDescription
   }
 
   return (
@@ -78,9 +141,9 @@ export default function CreateCampaignPage() {
       <div className="mb-8">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
           <span>Campaign Setup</span>
-          <span>0%</span>
+          <span>{Math.round(getProgressPercentage())}%</span>
         </div>
-        <Progress value={0} className="h-2" />
+        <Progress value={getProgressPercentage()} className="h-2" />
         <div className="flex justify-between mt-4 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
@@ -111,7 +174,7 @@ export default function CreateCampaignPage() {
               id="campaign-name"
               placeholder="Enter campaign name"
               value={formData.name}
-              onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+              onChange={(e) => handleFormChange('name', e.target.value)}
             />
           </div>
           
@@ -121,7 +184,7 @@ export default function CreateCampaignPage() {
               id="campaign-description"
               placeholder="Describe your campaign goals and target audience"
               value={formData.description}
-              onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+              onChange={(e) => handleFormChange('description', e.target.value)}
               rows={3}
             />
           </div>
@@ -149,6 +212,11 @@ export default function CreateCampaignPage() {
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Creating Campaign...
               </>
+            ) : isStepCompleted('create') ? (
+              <>
+                Continue to Channels
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </>
             ) : (
               <>
                 Start Campaign Setup
@@ -156,6 +224,28 @@ export default function CreateCampaignPage() {
               </>
             )}
           </Button>
+          
+          {/* Start New Campaign Button */}
+          {(campaignId || campaignName || campaignDescription) && (
+            <Button 
+              onClick={() => {
+                resetCampaignCreation();
+                
+                // Clear URL parameters
+                const url = new URL(window.location.href);
+                url.searchParams.delete("sequenceId");
+                window.history.replaceState({}, "", url.toString());
+                
+                toast.info("Campaign data cleared. Start fresh.");
+              }}
+              variant="outline"
+              className="w-full"
+              size="sm"
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Start New Campaign
+            </Button>
+          )}
         </CardContent>
       </Card>
 

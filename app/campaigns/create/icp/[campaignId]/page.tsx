@@ -17,12 +17,26 @@ import { CsvRecommendations } from "@/features/icp"
 import { useCsvRequirementsStore, CsvRequirements, CsvField } from "@/src/stores/csv-requirements-store"
 import { useClusteringStore } from "@/src/stores/clustering-store"
 import { useUpdateCampaignConfig, useCampaign } from "@/features/campaigns"
+import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
+import { useCampaignNavigation } from "@/hooks/use-campaign-navigation"
 
 export default function ICPPage() {
   const router = useRouter()
   const params = useParams()
   
   const campaignId = params.campaignId as string
+  
+  // Campaign creation store and navigation
+  const {
+    setCurrentStep,
+    markStepCompleted,
+    isStepCompleted,
+    getStepStatus,
+    setFormData: setStepFormData,
+    markStepChanged,
+  } = useCampaignCreationStore()
+  
+  const { getProgressPercentage, navigateToNextStep, navigateToPreviousStep, shouldExecuteStepAction } = useCampaignNavigation()
   
   // ALL HOOKS MUST BE CALLED AT THE TOP - before any conditional logic
   const { data: existingSubmissions, isLoading: isLoadingSubmissions } = useIcpSubmissions(campaignId)
@@ -34,7 +48,7 @@ export default function ICPPage() {
   const { setCsvRequirements } = useCsvRequirementsStore()
   
   // Clustering Store
-  const { setClusteringEnabled, isClusteringEnabled } = useClusteringStore()
+  const { setClusteringEnabled, isClusteringEnabled, hasUserMadeDecision } = useClusteringStore()
   
   const [isTypeformOpen, setIsTypeformOpen] = useState(false)
   const [isFormCompleted, setIsFormCompleted] = useState(false)
@@ -47,8 +61,54 @@ export default function ICPPage() {
   const [csvRecommendations, setCsvRecommendations] = useState<CsvRecommendations | null>(null)
   const [submissionId, setSubmissionId] = useState<string | null>(null)
   
+  // Initialize step in store
+  useEffect(() => {
+    setCurrentStep('icp')
+  }, [setCurrentStep])
+
+  // Only clear clustering state if this is a new campaign (no existing submissions)
+  useEffect(() => {
+    if (!existingSubmissions || existingSubmissions.length === 0) {
+      // Clear any previous clustering decisions to ensure user makes a fresh choice
+      useClusteringStore.getState().clearClusteringState()
+      console.log('🔍 Cleared clustering state for new campaign')
+    } else {
+      console.log('🔍 Preserving clustering state for existing campaign')
+    }
+  }, [existingSubmissions])
+
+  // Debug: Log clustering state when it changes
+  useEffect(() => {
+    console.log('🔍 Clustering state changed:', {
+      hasUserDecision: hasUserMadeDecision(),
+      isClusteringEnabled: isClusteringEnabled(),
+      campaignClustering: campaign?.config?.clustering
+    })
+  }, [hasUserMadeDecision, isClusteringEnabled, campaign?.config?.clustering])
+
+  // Load saved data if step is completed
+  useEffect(() => {
+    if (isStepCompleted('icp')) {
+      if (existingSubmissions && existingSubmissions.length > 0) {
+        // Load saved ICP data from store if available
+        setIsFormCompleted(true)
+        setFormResponse(existingSubmissions)
+      } else {
+        // Check if step was completed by skipping (clustering disabled)
+        const stepData = getStepStatus('icp')
+        if (stepData === 'completed') {
+          // Step is completed but no submissions - likely skipped
+          setIsFormCompleted(false)
+          setFormResponse(null)
+        }
+      }
+    }
+  }, [isStepCompleted, existingSubmissions, getStepStatus])
+
   // Check if clustering is enabled for this campaign (from campaign config)
   const campaignClusteringEnabled = campaign?.config?.clustering === true
+
+
 
   // Handle clustering confirmation
   const handleClusteringConfirm = async () => {
@@ -65,16 +125,25 @@ export default function ICPPage() {
       
       setShowClusteringModal(false)
       setIsTypeformOpen(true)
+      
+      toast.success('Lead categorization enabled! Please complete the ICP form for optimal results.')
     } catch (error) {
       console.error('Failed to enable clustering:', error)
       setShowClusteringModal(false)
       setIsTypeformOpen(true)
+      
+      toast.error('Failed to enable clustering. Please try again.')
     }
   }
 
   const handleClusteringDecline = () => {
     setShowClusteringModal(false)
-    setIsTypeformOpen(true)
+    // Set clustering state to false in Zustand store
+    setClusteringEnabled(false)
+    // Don't open the typeform since clustering is disabled
+    // User can either complete the form optionally or skip directly
+    
+    toast.info('Lead categorization disabled. ICP form is now optional - you can complete it for better targeting or skip to the next step.')
   }
   
   // Helper function to convert CSV field names to CsvField objects
@@ -159,15 +228,21 @@ export default function ICPPage() {
       return
     }
     
-    // Check if clustering is explicitly set to true in campaign config
-    const clusteringEnabled = campaign.config?.clustering === true
-    
-    if (!clusteringEnabled) {
-      setShowClusteringModal(true)
+    // Check if user has already made a clustering decision in this session
+    if (hasUserMadeDecision()) {
+      // User has already made a choice, proceed based on that choice
+      if (isClusteringEnabled()) {
+        // Clustering was enabled, open the form
+        setIsTypeformOpen(true)
+      } else {
+        // Clustering was disabled, show the optional form options
+        // The UI will show the skip/complete options
+        console.log('🔍 User already chose to disable clustering, showing optional form options')
+      }
     } else {
-      // Set clustering state in Zustand store
-      setClusteringEnabled(true)
-      setIsTypeformOpen(true)
+      // User hasn't made a choice yet, show the clustering modal
+      // This ensures user is aware of the clustering option regardless of default value
+      setShowClusteringModal(true)
     }
   }
 
@@ -223,22 +298,49 @@ export default function ICPPage() {
       // The user will be able to click "Next Step" to continue
     }
     
-    toast.success('ICP information saved successfully!')
+    // Save to store
+    setStepFormData('icp', { formResponse: response, submissionId: response.submissionId })
+    
+    // Show appropriate success message based on clustering status
+    if (isClusteringEnabled()) {
+      toast.success('ICP information saved successfully!')
+    } else {
+      toast.success('ICP information completed! You can now proceed to the next step.')
+    }
   }
 
   const handleTypeformClose = () => {
     setIsTypeformOpen(false)
+    
+    // If clustering is disabled and form was not completed, show a message
+    if (hasUserMadeDecision() && !isClusteringEnabled() && !isFormCompleted) {
+      toast.info('You can skip the ICP form since lead categorization is disabled, or complete it for better targeting.')
+    }
   }
 
   const handleNextStep = () => {
-    if (!isFormCompleted) {
-      toast.error('Please complete the ICP information form before proceeding')
+    // If step is already completed and no changes, just navigate
+    if (isStepCompleted('icp') && !hasIcpChanges()) {
+      console.log('✅ Step completed, navigating to upload step')
+      navigateToNextStep()
+      return
+    }
+
+    // Check if user has made a clustering decision
+    if (!hasUserMadeDecision()) {
+      toast.error('Please make a decision about lead categorization before proceeding')
       return
     }
 
     // Check if clustering is enabled for this campaign
     if (isClusteringEnabled()) {
-      console.log('🔍 Clustering is enabled, checking for CSV recommendations...')
+      console.log('🔍 Clustering is enabled, checking for ICP form completion...')
+      
+      // If clustering is enabled, ICP form is mandatory
+      if (!isFormCompleted) {
+        toast.error('Please complete the ICP information form before proceeding')
+        return
+      }
       
       // If we have CSV recommendations, show the enrichment modal
       if (csvRecommendations) {
@@ -253,33 +355,92 @@ export default function ICPPage() {
       return
     }
 
-    // If clustering is disabled, go directly to upload step with fixed fields
-    console.log('🔍 Clustering is disabled, proceeding directly to upload step')
-    router.push(`/campaigns/create/upload-lead/${campaignId}`)
+    // If clustering is disabled but form is completed, proceed to upload step
+    if (isFormCompleted) {
+      console.log('🔍 Clustering disabled but ICP form completed, proceeding to upload step')
+      
+      // Save to store and mark as completed
+      setStepFormData('icp', { formResponse, submissionId })
+      markStepCompleted('icp', { formResponse, submissionId })
+      
+      toast.success('ICP step completed! Proceeding to upload step.')
+      navigateToNextStep()
+      return
+    }
+
+    // If clustering is disabled, ICP form is not mandatory
+    console.log('🔍 Clustering is disabled, ICP form not required - proceeding directly to upload step')
+    
+    // Save to store and mark as completed (even without form data)
+    setStepFormData('icp', { formResponse: null, submissionId: null, clusteringSkipped: true })
+    markStepCompleted('icp', { formResponse: null, submissionId: null, clusteringSkipped: true })
+    
+    toast.success('ICP step completed! Proceeding to upload step.')
+    navigateToNextStep()
+  }
+
+  // Check if ICP has changes from saved state
+  const hasIcpChanges = () => {
+    // If step is completed, no changes
+    if (isStepCompleted('icp')) {
+      return false
+    }
+    
+    // If user hasn't made a clustering decision yet, no changes
+    if (!hasUserMadeDecision()) {
+      return false
+    }
+    
+    // If clustering is disabled and form is not completed, no changes
+    if (!isClusteringEnabled() && !isFormCompleted) {
+      return false
+    }
+    
+    // For now, consider as changed if not completed and clustering is enabled
+    return !isFormCompleted
   }
 
   const handleEnrichmentModalContinue = () => {
     setShowEnrichmentModal(false)
     
-    // Store CSV recommendations in localStorage for the upload step
-    if (csvRecommendations) {
-      localStorage.setItem(`csv-recommendations-${campaignId}`, JSON.stringify(csvRecommendations))
-    }
+    // Save to store and mark as completed
+    setStepFormData('icp', { formResponse, submissionId, csvRecommendations })
+    markStepCompleted('icp', { formResponse, submissionId, csvRecommendations })
     
     // Navigate to upload step
-    router.push(`/campaigns/create/upload-lead/${campaignId}`)
+    navigateToNextStep()
   }
 
   const handleDefaultModalContinue = () => {
     setShowDefaultModal(false)
     
+    // Save to store and mark as completed
+    setStepFormData('icp', { formResponse, submissionId })
+    markStepCompleted('icp', { formResponse, submissionId })
+    
     // Navigate to upload step
-    router.push(`/campaigns/create/upload-lead/${campaignId}`)
+    navigateToNextStep()
   }
 
   const handleEditForm = () => {
     // Allow editing by opening the form again
     setIsTypeformOpen(true)
+    
+    // If clustering is disabled, show a message that the form is optional
+    if (hasUserMadeDecision() && !isClusteringEnabled()) {
+      toast.info('ICP form is optional when lead categorization is disabled. You can complete it for better targeting.')
+    }
+  }
+
+  const handleSkipICPForm = () => {
+    // Skip the ICP form when clustering is disabled
+    if (hasUserMadeDecision() && !isClusteringEnabled()) {
+      console.log('🔍 Skipping ICP form - clustering disabled')
+      toast.info('Skipping ICP form. You can always complete it later for better targeting.')
+      handleNextStep()
+    } else {
+      toast.error('Please make a decision about lead categorization first')
+    }
   }
 
   // Validate campaign ID - AFTER all hooks are called
@@ -322,9 +483,9 @@ export default function ICPPage() {
       <div className="mb-8">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
           <span>Step 3 of 5</span>
-          <span>60%</span>
+          <span>{Math.round(getProgressPercentage())}%</span>
         </div>
-        <Progress value={60} className="h-2" />
+        <Progress value={getProgressPercentage()} className="h-2" />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span>Create Campaign</span>
           <span>Connect Channels</span>
@@ -366,6 +527,34 @@ export default function ICPPage() {
                 </Button>
               </div>
             </div>
+          ) : isStepCompleted('icp') ? (
+            <div className="text-center space-y-4">
+              <CheckCircle className="h-12 w-12 text-blue-600 mx-auto" />
+              <div>
+                <h3 className="text-lg font-medium text-blue-900">Step Skipped</h3>
+                <p className="text-sm text-gray-600">ICP form was skipped since lead categorization is disabled.</p>
+                <p className="text-xs text-gray-500 mt-2">
+                  You can still complete the form for better targeting if desired.
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <Button 
+                  onClick={handleStartICPForm}
+                  variant="outline"
+                  className="flex-1"
+                >
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  Complete ICP Form (Optional)
+                </Button>
+                <Button 
+                  onClick={handleNextStep}
+                  className="flex-1"
+                >
+                  Continue to Upload
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="space-y-4">
               <div className="text-center space-y-2">
@@ -376,24 +565,106 @@ export default function ICPPage() {
                   This information will help us create more personalized outreach sequences.
                 </p>
               </div>
-              <Button 
-                onClick={handleStartICPForm}
-                className="w-full"
-                size="lg"
-                disabled={isLoadingCampaign || !campaign}
-              >
-                {isLoadingCampaign || !campaign ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Loading...
-                  </>
-                ) : (
-                  <>
-                    <ExternalLink className="h-4 w-4 mr-2" />
-                    Start ICP Form
-                  </>
-                )}
-              </Button>
+              
+              {/* Show different options based on clustering status */}
+              {(() => {
+                if (!hasUserMadeDecision()) {
+                  // User hasn't made a clustering decision yet, show the main start button
+                  return (
+                    <Button 
+                      onClick={handleStartICPForm}
+                      className="w-full"
+                      size="lg"
+                      disabled={isLoadingCampaign || !campaign}
+                    >
+                      {isLoadingCampaign || !campaign ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Loading...
+                        </>
+                      ) : (
+                        <>
+                          <ExternalLink className="h-4 w-4 mr-2" />
+                          Start ICP Form
+                        </>
+                      )}
+                    </Button>
+                  )
+                                 } else if (isClusteringEnabled()) {
+                   // If clustering is enabled, ICP form is mandatory
+                   return (
+                     <Button 
+                       onClick={handleStartICPForm}
+                       className="w-full"
+                       size="lg"
+                       disabled={isLoadingCampaign || !campaign}
+                     >
+                       {isLoadingCampaign || !campaign ? (
+                         <>
+                           <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                           Loading...
+                         </>
+                       ) : (
+                         <>
+                           <ExternalLink className="h-4 w-4 mr-2" />
+                           Start ICP Form
+                         </>
+                       )}
+                     </Button>
+                   )
+                 } else {
+                   // If clustering is disabled, show option to skip or complete form
+                   return (
+                     <div className="space-y-3">
+                       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                         <div className="flex items-start gap-3">
+                           <div className="p-1.5 rounded-full bg-blue-100">
+                             <CheckCircle className="h-4 w-4 text-blue-600" />
+                           </div>
+                           <div className="flex-1">
+                             <p className="text-sm font-medium text-blue-900 mb-1">
+                               Lead categorization is disabled
+                             </p>
+                             <p className="text-xs text-blue-700">
+                               Since you've chosen not to categorize leads, the ICP form is optional. You can complete it for better targeting or skip directly to the next step.
+                             </p>
+                           </div>
+                         </div>
+                       </div>
+                       
+                       <div className="flex gap-3">
+                         <Button 
+                           onClick={handleStartICPForm}
+                           variant="outline"
+                           className="flex-1"
+                           disabled={isLoadingCampaign || !campaign}
+                         >
+                           {isLoadingCampaign || !campaign ? (
+                             <>
+                               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                               Loading...
+                             </>
+                           ) : (
+                             <>
+                               <ExternalLink className="h-4 w-4 mr-2" />
+                               Complete ICP Form (Optional)
+                             </>
+                           )}
+                         </Button>
+                         
+                         <Button 
+                           onClick={handleSkipICPForm}
+                           className="flex-1"
+                           disabled={isLoadingCampaign || !campaign}
+                         >
+                           Skip ICP Form
+                           <ArrowRight className="ml-2 h-4 w-4" />
+                         </Button>
+                       </div>
+                     </div>
+                   )
+                 }
+               })()}
             </div>
           )}
         </CardContent>
@@ -401,22 +672,38 @@ export default function ICPPage() {
 
       {/* Navigation */}
       <div className="flex justify-between pt-6">
-        <Link href={`/campaigns/create/channels/${campaignId}`}>
-          <Button variant="outline">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Previous
-          </Button>
-        </Link>
+        <Button 
+          variant="outline"
+          onClick={navigateToPreviousStep}
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Previous
+        </Button>
         
         <Button 
           onClick={handleNextStep}
-          disabled={isProcessing || !isFormCompleted}
+          disabled={isProcessing || (!hasUserMadeDecision() || (isClusteringEnabled() && !isFormCompleted))}
           className="min-w-[120px]"
         >
           {isProcessing ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               Saving...
+            </>
+          ) : isStepCompleted('icp') ? (
+            <>
+              Continue to Upload
+              <ArrowRight className="ml-2 h-4 w-4" />
+            </>
+          ) : !hasUserMadeDecision() ? (
+            <>
+              Next Step
+              <ArrowRight className="ml-2 h-4 w-4" />
+            </>
+          ) : !isClusteringEnabled() ? (
+            <>
+              Skip to Upload
+              <ArrowRight className="ml-2 h-4 w-4" />
             </>
           ) : (
             <>

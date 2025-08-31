@@ -256,7 +256,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
               <Users className="h-4 w-4 text-gray-500" />
               <span>{progressData.totalLeads} total leads</span>
               {progressData.isRealTime && (
-                <span className="text-green-600 text-xs">• LIVE</span>
+                <span className="text-green-600 text-xs animate-pulse">• LIVE</span>
               )}
             </div>
             <div className="flex items-center gap-2">

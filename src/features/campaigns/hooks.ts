@@ -47,6 +47,7 @@ import {
   type CampaignProgressQueryParams
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
+import { CampaignChannelsResponse } from '../campaign-settings/calls';
 
 // Query keys with better type safety
 export const campaignKeys = createQueryKeys('campaigns');
@@ -92,6 +93,15 @@ export const useCampaignStatus = (id: string) => {
     queryFn: () => campaignCalls.getCampaignStatus(id),
     enabled: !!id,
     select: (data: CampaignStatusResponse) => data.campaign,
+  });
+};
+
+export const useCampaignChannels = (id: string) => {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(id), 'channels'],
+    queryFn: () => campaignCalls.getCampaignChannels(id),
+    enabled: !!id,
+    select: (data: CampaignChannelsResponse) => data.data,
   });
 };
 
@@ -845,4 +855,56 @@ export const useCampaignAnalyticsProgress = (
   }, [query.data?.overallProgress]);
 
   return query;
+};
+
+// NEW: Update sequence mutation hook
+export const useUpdateSequence = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: ({ campaignId, data }: { campaignId: string; data: { name: string; payload: { steps: any[]; config: { startTrigger: string; maxExecutionTime?: number | undefined; timezone?: string | undefined; allowWeekends?: boolean | undefined; allowedHours?: { start: string; end: string; } | undefined; }; } } }) => 
+    campaignCalls.updateSequence(campaignId, data),
+    onSuccess: (data, variables) => {
+      // Invalidate related queries
+      queryClient.invalidateQueries({ queryKey: campaignKeys.detail(variables.campaignId) });
+      queryClient.invalidateQueries({ queryKey: [...campaignKeys.all, 'sequences'] });
+      
+      toast.success('Sequence updated successfully!');
+    },
+    onError: (error) => {
+      console.error('Error updating sequence:', error);
+      toast.error('Failed to update sequence. Please try again.');
+    },
+  });
+};
+
+// NEW: Get campaign sequence query hook
+export const useGetCampaignSequence = (campaignId: string | null) => {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'sequence'],
+    queryFn: () => campaignCalls.getCampaignSequence(campaignId!),
+    enabled: !!campaignId,
+    staleTime: 30000, // 30 seconds
+    select: (data) => data.sequence,
+  });
+};
+
+// NEW: Update user script mutation hook
+export const useUpdateUserScript = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: ({ scriptId, data }: { scriptId: string; data: { message: string; messageType: 'custom' | 'ai'; channel: 'email' | 'sms' | 'linkedin' } }) => 
+      campaignCalls.updateUserScript(scriptId, data),
+    onSuccess: (data, variables) => {
+      // Invalidate related queries
+      queryClient.invalidateQueries({ queryKey: [...campaignKeys.all, 'scripts'] });
+      
+      toast.success('Script updated successfully!');
+    },
+    onError: (error) => {
+      console.error('Error updating script:', error);
+      toast.error('Failed to update script. Please try again.');
+    },
+  });
 };

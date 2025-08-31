@@ -158,7 +158,7 @@ export const convertPayloadToVisualSequencer = (payload: CampaignPayload): Visua
   return {
     id: payload.id || 'new',
     name: payload.name,
-    description: payload.description,
+    description: '',
     nodes,
     connections,
     isActive: payload.status === 'active'
@@ -289,10 +289,6 @@ export const validateCampaignPayload = (payload: CampaignPayload): { isValid: bo
   // Check required fields
   if (!payload.name.trim()) {
     errors.push('Campaign name is required')
-  }
-  
-  if (!payload.description.trim()) {
-    errors.push('Campaign description is required')
   }
   
   if (!payload.steps.length) {

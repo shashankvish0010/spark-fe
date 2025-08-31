@@ -3,14 +3,12 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Plus, Loader2 } from "lucide-react"
-import { useCampaigns, Campaign, campaignKeys } from "@/features/campaigns"
-import { useQueryClient } from "@tanstack/react-query"
-import { useConnectedAccounts } from "@/features/user-accounts"
+import { useCampaigns, Campaign } from "@/features/campaigns"
 import { toast } from "sonner"
-import Link from "next/link"
 import { CampaignCard } from "@/components/CampaignCard"
+import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
 
 export default function CampaignsPage() {
   const router = useRouter()
@@ -18,14 +16,17 @@ export default function CampaignsPage() {
   const [activeTab, setActiveTab] = useState("all")
   
   const { data: campaigns = [], isLoading, error, refetch } = useCampaigns()
-  const { data: connectedAccounts } = useConnectedAccounts()
-  const queryClient = useQueryClient()
+  const { resetCampaignCreation } = useCampaignCreationStore()
+
+  const navigationTabs = [
+    { value: "all", label: "All Campaigns" },
+    { value: "running", label: "Running" },
+    { value: "paused", label: "Paused" },
+    { value: "draft", label: "Drafts" }
+  ]
 
   useEffect(() => {
     setIsMounted(true)
-    
-    // Refetch campaigns when page is mounted to ensure we have the latest data
-    // This is especially important after completing campaign creation
     refetch()
   }, [refetch])
 
@@ -53,19 +54,29 @@ export default function CampaignsPage() {
                   </div>
     )
   }
-
-                                          return (
-    <div className="space-y-6">
-                          <div className="flex items-center justify-between">
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
       <Tabs defaultValue="all" value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="all">All Campaigns</TabsTrigger>
-          <TabsTrigger value="running">Running</TabsTrigger>
-          <TabsTrigger value="paused">Paused</TabsTrigger>
-          <TabsTrigger value="draft">Drafts</TabsTrigger>
+          {navigationTabs.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
       </Tabs>
-      <Button onClick={() => router.push('/campaigns/create')}>
+      <Button onClick={() => {
+          resetCampaignCreation();
+          // Clear URL parameters
+          const url = new URL(window.location.href);
+          url.searchParams.delete("sequenceId");
+          window.history.replaceState({}, "", url.toString());
+
+          router.push('/campaigns/create');
+          toast.info("Campaign data cleared. Start fresh.");
+        }}
+      >
           <Plus className="mr-2 h-4 w-4" />
           New Campaign
         </Button>

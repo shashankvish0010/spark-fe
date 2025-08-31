@@ -1,5 +1,6 @@
 import { apiClient, uploadClient, API_ENDPOINTS } from '@/lib/api';
 import axios from 'axios';
+import { CampaignChannelsResponse } from '../campaign-settings/calls';
 
 // Types and Interfaces
 export enum CampaignStatus {
@@ -301,6 +302,8 @@ export interface Campaign {
   description?: string;
   leadListUrl?: string;
   status: CampaignStatus;
+  lastExecutionTime: string;
+  nextExecutionTime: string;
   createdAt: string; // datetime string from API
   config?: CampaignConfig;
   metrics?: CampaignMetrics;
@@ -335,12 +338,12 @@ export interface CreateSequenceRequest {
 
 export interface SequenceResponse {
   message: string;
-  data: {
+  sequence: {
     id: string;
     name: string;
-    description?: string;
-    payload?: any;
+    sequence?: any;
     createdAt: string;
+    updatedAt: string;
   };
 }
 
@@ -1036,6 +1039,11 @@ export const campaignCalls = {
     return response.data;
   },
 
+  getCampaignChannels: async (id: string): Promise<CampaignChannelsResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.CHANNELS(id));
+    return response.data;
+  },
+
   // Get lead categorization job status
   getLeadCategorizationJobStatus: async (jobId: string): Promise<LeadCategorizationJobStatus> => {
     const response = await apiClient.get(`/api/campaigns/lead-categorization/${jobId}/status`);
@@ -1098,6 +1106,34 @@ export const campaignCalls = {
   // Get campaign progress (for polling)
   getCampaignProgress: async (campaignId: string): Promise<CampaignProgressResponse> => {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.PROGRESS(campaignId));
+    return response.data;
+  },
+
+  // NEW: Update sequence API
+  updateSequence: async (campaignId: string, data: CreateSequenceRequest): Promise<SequenceResponse> => {
+    try {
+      console.log('🔍 updateSequence called with:', { campaignId, data });
+      console.log('🔍 Endpoint:', API_ENDPOINTS.CAMPAIGNS.EDIT_SEQUENCE(campaignId));
+      
+      // Use the dedicated edit-sequence endpoint
+      const response = await apiClient.put(API_ENDPOINTS.CAMPAIGNS.EDIT_SEQUENCE(campaignId), data);
+      console.log('✅ updateSequence response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('❌ updateSequence error:', error);
+      throw error;
+    }
+  },
+
+  // NEW: Get campaign sequence API
+  getCampaignSequence: async (campaignId: string): Promise<SequenceResponse> => {
+    const response = await apiClient.get(`${API_ENDPOINTS.CAMPAIGNS.BASE}/campaign/sequence/${campaignId}`);
+    return response.data;
+  },
+
+  // NEW: Update user script API
+  updateUserScript: async (scriptId: string, data: CreateUserScriptsRequest): Promise<UserScriptsResponse> => {
+    const response = await apiClient.put(`${API_ENDPOINTS.CAMPAIGNS.BASE}/${scriptId}/script`, data);
     return response.data;
   },
 

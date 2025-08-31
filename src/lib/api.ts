@@ -410,6 +410,8 @@ export const API_ENDPOINTS = {
     USER_CONNECTED_ACCOUNTS: '/api/v1/campaigns/user/connected-accounts',
     USER_AVAILABLE_ACCOUNTS: '/api/v1/campaigns/user/available-accounts',
     SEQUENCES: '/api/v1/campaigns/sequences',
+    // Sequence management endpoints
+    EDIT_SEQUENCE: (id: string) => `/api/v1/campaigns/${id}/edit-sequence`,
     // New campaign management endpoints
     START: (id: string) => `/api/v1/scheduler/campaigns/${id}/start`,
     PAUSE: (id: string) => `/api/v1/scheduler/campaigns/${id}/pause`,
@@ -423,6 +425,12 @@ export const API_ENDPOINTS = {
     // Campaign analytics endpoints
     ANALYTICS: (id: string) => `/api/v1/analytics/campaign/${id}`,
     ANALYTICS_PROGRESS: (id: string) => `/api/v1/analytics/campaign/${id}/progress`,
+  },
+  CAMPAIGN_SETTINGS: {
+    GENERAL: (id: string) => `/api/v1/campaign-settings/${id}/general`,
+    CHANNELS: (id: string) => `/api/v1/campaign-settings/${id}/channels`,
+    TIMING: (id: string) => `/api/v1/campaign-settings/${id}/timing`,
+    ADVANCED: (id: string) => `/api/v1/campaign-settings/${id}/advanced`,
   },
   ICP: {
     QUESTIONS: '/api/v1/icp/questions',

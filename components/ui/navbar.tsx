@@ -58,7 +58,7 @@ export function Navbar() {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-red-600 focus:text-red-600"
-                onClick={() => logout.mutate()}
+                onClick={() => logout.logout()}
               >
                 Logout
               </DropdownMenuItem>

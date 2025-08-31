@@ -29,9 +29,10 @@ import {
   Timer,
   Play,
   Check,
-  Info
+  Info,
+  Sparkles
 } from "lucide-react"
-import { useCampaignAnalytics, useCampaignAnalyticsProgress } from "@/features/campaigns"
+import { CampaignStatus, useCampaign, useCampaignAnalytics, useCampaignAnalyticsProgress } from "@/features/campaigns"
 
 // Campaign Overview Card Component
 const CampaignOverviewCard = ({ 
@@ -55,18 +56,18 @@ const CampaignOverviewCard = ({
   const isCompleted = overallProgress >= 100
   
   return (
-    <div className="bg-gradient-to-br from-white to-gray-50 rounded-3xl shadow-lg border border-gray-200 p-8">
+    <div className="bg-gradient-to-br from-white to-gray-50 rounded-3xl shadow-lg border border-gray-200 p-4">
       <div className="flex items-center justify-between mb-8">
         <div className="flex items-center space-x-4">
-          <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center">
-            <Rocket className="h-8 w-8 text-white" />
+          <div className="w-16 h-16 bg-gradient-to-br from-yellow-500 to-yellow-700 rounded-xl flex items-center justify-center">
+            <Zap className="w-8 h-8 text-white animate-pulse"/>
           </div>
           <div>
-            <h1 className="text-4xl font-bold text-gray-900 mb-2">{campaignName}</h1>
+            <h1 className="text-xl font-bold text-gray-900 mb-2">{campaignName}</h1>
             <div className="flex items-center space-x-3">
               <Badge 
                 variant={isRunning ? "default" : isCompleted ? "secondary" : "outline"}
-                className={`capitalize px-4 py-2 text-sm font-medium rounded-xl ${
+                className={`capitalize px-3 py-1 text-xs font-medium rounded-md ${
                   isRunning ? 'bg-green-100 text-green-800 border-green-200' :
                   isCompleted ? 'bg-blue-100 text-blue-800 border-blue-200' :
                   'bg-gray-100 text-gray-800 border-gray-200'
@@ -99,8 +100,8 @@ const CampaignOverviewCard = ({
               </div>
             )}
           </div>
-          <div className="text-6xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            {overallProgress}%
+          <div className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+            {overallProgress ?? 0}%
           </div>
           <div className="text-sm text-gray-600">Overall Progress</div>
         </div>
@@ -115,7 +116,7 @@ const CampaignOverviewCard = ({
             </div>
             <div>
               <p className="text-sm text-gray-600">Total Leads</p>
-              <p className="text-2xl font-bold text-gray-900">{totalLeads.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-gray-900">{totalLeads?.toLocaleString() ?? 0}</p>
             </div>
           </div>
         </div>
@@ -127,7 +128,7 @@ const CampaignOverviewCard = ({
             </div>
             <div>
               <p className="text-sm text-gray-600">Processed</p>
-              <p className="text-2xl font-bold text-gray-900">{processedLeads.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-gray-900">{processedLeads?.toLocaleString() ?? 0}</p>
             </div>
           </div>
         </div>
@@ -139,7 +140,7 @@ const CampaignOverviewCard = ({
             </div>
             <div>
               <p className="text-sm text-gray-600">Email Reply Rate</p>
-              <p className="text-2xl font-bold text-gray-900">{replyRates.email}%</p>
+              <p className="text-2xl font-bold text-gray-900">{replyRates?.email ?? 0}%</p>
             </div>
           </div>
         </div>
@@ -151,7 +152,7 @@ const CampaignOverviewCard = ({
             </div>
             <div>
               <p className="text-sm text-gray-600">SMS Reply Rate</p>
-              <p className="text-2xl font-bold text-gray-900">{replyRates.sms}%</p>
+              <p className="text-2xl font-bold text-gray-900">{replyRates?.sms ?? 0}%</p>
             </div>
           </div>
         </div>
@@ -220,7 +221,7 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
             </div>
 
             <ModernProgressBar
-              value={ep.progressPercentage}
+              value={ep.progressPercentage ?? 0}
               variant={ep.progressPercentage >= 100 ? "success" : "primary"}
               size="lg"
               showAnimation={ep.progressPercentage < 100}
@@ -230,27 +231,27 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="text-center">
-                <div className="text-lg font-bold text-blue-600">{ep.sentEmails}</div>
+                <div className="text-lg font-bold text-blue-600">{ep.sentEmails ?? 0}</div>
                 <div className="text-xs text-gray-600">Sent</div>
               </div>
               <div className="text-center">
-                <div className="text-lg font-bold text-green-600">{ep.deliveredEmails}</div>
+                <div className="text-lg font-bold text-green-600">{ep.deliveredEmails ?? 0}</div>
                 <div className="text-xs text-gray-600">Delivered</div>
               </div>
               <div className="text-center">
-                <div className="text-lg font-bold text-purple-600">{ep.openedEmails}</div>
+                <div className="text-lg font-bold text-purple-600">{ep.openedEmails ?? 0}</div>
                 <div className="text-xs text-gray-600">Opened</div>
               </div>
               <div className="text-center">
-                <div className="text-lg font-bold text-orange-600">{ep.repliesReceived}</div>
+                <div className="text-lg font-bold text-orange-600">{ep.repliesReceived ?? 0}</div>
                 <div className="text-xs text-gray-600">Replies</div>
               </div>
             </div>
 
             {ep.lastSentAt && (
               <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-sm text-gray-600">
-                <span>Last sent: {new Date(ep.lastSentAt).toLocaleDateString()}</span>
-                <span>{ep.reachedLeads}/{ep.totalLeads} leads reached</span>
+                <span>Last sent: {ep.lastSentAt ? new Date(ep.lastSentAt).toLocaleDateString() : 'N/A'}</span>
+                <span>{ep.reachedLeads ?? 0}/{ep.totalLeads ?? 0} leads reached</span>
               </div>
             )}
           </div>
@@ -315,12 +316,12 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
                     : 'bg-green-100 text-green-800 border-green-200'
                 }`}
               >
-                {sp.progressPercentage}%
+                {sp.progressPercentage ?? 0}%
               </Badge>
             </div>
 
             <ModernProgressBar
-              value={sp.progressPercentage}
+              value={sp.progressPercentage ?? 0}
               variant={sp.progressPercentage >= 100 ? "success" : "success"}
               size="lg"
               showAnimation={sp.progressPercentage < 100}
@@ -330,27 +331,27 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="text-center">
-                <div className="text-lg font-bold text-green-600">{sp.sentSMS}</div>
+                <div className="text-lg font-bold text-green-600">{sp.sentSMS ?? 0}</div>
                 <div className="text-xs text-gray-600">Sent</div>
               </div>
               <div className="text-center">
-                <div className="text-lg font-bold text-blue-600">{sp.deliveredSMS}</div>
+                <div className="text-lg font-bold text-blue-600">{sp.deliveredSMS ?? 0}</div>
                 <div className="text-xs text-gray-600">Delivered</div>
               </div>
               <div className="text-center">
-                <div className="text-lg font-bold text-purple-600">{sp.repliesReceived}</div>
+                <div className="text-lg font-bold text-purple-600">{sp.repliesReceived ?? 0}</div>
                 <div className="text-xs text-gray-600">Replies</div>
               </div>
               <div className="text-center">
-                <div className="text-lg font-bold text-red-600">{sp.failedSMS}</div>
+                <div className="text-lg font-bold text-red-600">{sp.failedSMS ?? 0}</div>
                 <div className="text-xs text-gray-600">Failed</div>
               </div>
             </div>
 
             {sp.lastSentAt && (
               <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-sm text-gray-600">
-                <span>Last sent: {new Date(sp.lastSentAt).toLocaleDateString()}</span>
-                <span>{sp.reachedLeads}/{sp.totalLeads} leads reached</span>
+                <span>Last sent: {sp.lastSentAt ? new Date(sp.lastSentAt).toLocaleDateString() : 'N/A'}</span>
+                <span>{sp.reachedLeads ?? 0}/{sp.totalLeads ?? 0} leads reached</span>
               </div>
             )}
           </div>
@@ -422,25 +423,28 @@ const TimingCard = ({ timing }: { timing: any }) => {
 export default function CampaignDashboardPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
   const resolvedParams = React.use(params)
+  const campaign = useCampaign(resolvedParams.id)
 
-  // Campaign analytics data (fetched once)
+  // Only call analytics hooks when campaign is running or completed
+  const shouldCallAnalytics = campaign.data?.status === CampaignStatus.COMPLETED || campaign.data?.status === CampaignStatus.RUNNING
+  
   const { 
     data: analytics, 
     isLoading: analyticsLoading, 
     error: analyticsError 
-  } = useCampaignAnalytics(resolvedParams.id, true)
+  } = useCampaignAnalytics(resolvedParams.id, shouldCallAnalytics)
 
   // Real-time progress updates (polling)
   const { 
     data: progress 
-  } = useCampaignAnalyticsProgress(resolvedParams.id, undefined, true)
-
+  } = useCampaignAnalyticsProgress(resolvedParams.id, undefined, shouldCallAnalytics)
+  
   const handleBack = () => {
     router.push(`/campaigns`)
   }
 
-  // Loading state
-  if (analyticsLoading) {
+  // Loading state - only show if we're actually calling analytics
+  if (shouldCallAnalytics && analyticsLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
         <div className="max-w-7xl mx-auto flex items-center justify-center h-96">
@@ -453,8 +457,8 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     )
   }
 
-  // Error state
-  if (analyticsError) {
+  // Error state - only show if we're actually calling analytics
+  if (shouldCallAnalytics && analyticsError) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
         <div className="max-w-7xl mx-auto">
@@ -475,7 +479,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   }
 
   // Use real data or fallback to empty state
-  const campaignData = analytics ? {
+  const campaignData = (shouldCallAnalytics && analytics) ? {
     campaignName: analytics.campaignName,
     status: analytics.status,
     currentPhase: analytics.currentPhase,
@@ -491,8 +495,8 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
         : 0
     }
   } : {
-    campaignName: 'Campaign',
-    status: 'unknown',
+    campaignName: campaign.data?.name || 'Campaign',
+    status: campaign.data?.status || 'unknown',
     currentPhase: 'N/A',
     overallProgress: 0,
     totalLeads: 0,
@@ -501,7 +505,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   }
 
   // Process progress data
-  const emailProgress = analytics?.emailProgress?.map(ep => ({
+  const emailProgress = (shouldCallAnalytics && analytics?.emailProgress) ? analytics.emailProgress.map(ep => ({
     nodeId: ep.nodeId,
     nodeName: ep.nodeName,
     totalLeads: ep.totalLeads,
@@ -515,9 +519,9 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     repliesReceived: ep.repliesReceived,
     isFollowUp: ep.isFollowUp,
     lastSentAt: ep.lastSentAt
-  })) || []
+  })) : []
 
-  const smsProgress = analytics?.smsProgress?.map(sp => ({
+  const smsProgress = (shouldCallAnalytics && analytics?.smsProgress) ? analytics.smsProgress.map(sp => ({
     nodeId: sp.nodeId,
     nodeName: sp.nodeName,
     totalLeads: sp.totalLeads,
@@ -529,9 +533,9 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     repliesReceived: sp.repliesReceived,
     isFollowUp: sp.isFollowUp,
     lastSentAt: sp.lastSentAt
-  })) || []
+  })) : []
 
-  const timing = analytics?.timing ? {
+  const timing = (shouldCallAnalytics && analytics?.timing) ? {
     startedAt: analytics.timing.startedAt,
     completedAt: analytics.timing.completedAt,
     lastUpdated: analytics.timing.lastUpdated,
@@ -539,26 +543,8 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   } : null
 
   return (
-    <div className="min-h-screen p-2">
-      <div className="w-[100%] mx-auto space-y-8">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <Button variant="outline" size="sm" onClick={handleBack} className="rounded-xl">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Campaign
-          </Button>
-          {/* <div className="flex items-center space-x-4">
-            <Button variant="outline" size="sm" className="rounded-xl">
-              <Settings className="h-4 w-4 mr-2" />
-              Edit Campaign
-            </Button>
-            <Button variant="outline" size="sm" className="rounded-xl">
-              <Download className="h-4 w-4 mr-2" />
-              Export Report
-            </Button>
-          </div> */}
-        </div>
-
+    <div className="min-h-screen">
+      <div className="w-[100%] mx-auto p-2 flex flex-col gap-4">
         {/* Campaign Overview */}
         <CampaignOverviewCard {...campaignData} />
 
