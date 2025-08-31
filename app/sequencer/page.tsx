@@ -203,6 +203,30 @@ export default function SequencerPage() {
     }
   }, [selectedSequencer, initialSequencerState])
 
+  // Check for non-sequential node IDs and suggest normalization
+  useEffect(() => {
+    if (selectedSequencer.nodes.length > 0) {
+      const hasNonSequentialIds = selectedSequencer.nodes.some(node => {
+        const match = node.id.match(/^node_(\d+)$/)
+        if (!match) return false
+        const nodeNumber = parseInt(match[1])
+        return nodeNumber > 1000 // Arbitrary threshold for non-sequential IDs
+      })
+      
+      if (hasNonSequentialIds) {
+        console.warn('⚠️ Non-sequential node IDs detected. Use the "Fix IDs" button to normalize.')
+        // Optionally show a toast notification
+        toast.warning('Non-sequential node IDs detected. Use "Fix IDs" button to normalize.', {
+          duration: 5000,
+          action: {
+            label: 'Fix Now',
+            onClick: () => normalizeNodeIds()
+          }
+        })
+      }
+    }
+  }, [selectedSequencer.nodes])
+
   // Save sequence function - handles both campaign and standalone modes
   const handleSaveSequence = async () => {
     return handleSaveSequenceWithSequencer(selectedSequencer)
@@ -212,12 +236,79 @@ export default function SequencerPage() {
     try {
       setIsSaving(true)
       
+      // Check if we should auto-normalize IDs before saving
+      const hasNonSequentialIds = sequencer.nodes.some(node => {
+        const match = node.id.match(/^node_(\d+)$/)
+        if (!match) return false
+        const nodeNumber = parseInt(match[1])
+        return nodeNumber > 1000 // Arbitrary threshold for non-sequential IDs
+      })
+      
+      let sequencerToSave = sequencer
+      
+      // Auto-normalize if non-sequential IDs are detected
+      if (hasNonSequentialIds) {
+        console.log('🔧 Auto-normalizing node IDs before saving...')
+        
+        // Create a temporary sequencer with normalized IDs
+        const nodes = [...sequencer.nodes]
+        const connections = [...sequencer.connections]
+        
+        // Create a mapping from old IDs to new sequential IDs
+        const idMapping = new Map<string, string>()
+        let nodeCounter = 1
+        
+        // Sort nodes by type (trigger first) and then by position
+        const sortedNodes = nodes.sort((a, b) => {
+          if (a.type === 'trigger' && b.type !== 'trigger') return -1
+          if (a.type !== 'trigger' && b.type === 'trigger') return 1
+          return a.position.x - b.position.x
+        })
+        
+        // Create new nodes with sequential IDs
+        const normalizedNodes = sortedNodes.map(node => {
+          const newId = `node_${nodeCounter}`
+          idMapping.set(node.id, newId)
+          nodeCounter++
+          
+          return {
+            ...node,
+            id: newId
+          }
+        })
+        
+        // Update connections with new IDs
+        const normalizedConnections = connections.map(connection => {
+          const newSource = idMapping.get(connection.source) || connection.source
+          const newTarget = idMapping.get(connection.target) || connection.target
+          
+          return {
+            ...connection,
+            id: `conn_${newSource}_${newTarget}`,
+            source: newSource,
+            target: newTarget
+          }
+        })
+        
+        sequencerToSave = {
+          ...sequencer,
+          nodes: normalizedNodes,
+          connections: normalizedConnections
+        }
+        
+        // Update the UI to reflect the normalized IDs
+        setSelectedSequencer(sequencerToSave)
+        setInitialSequencerState(JSON.parse(JSON.stringify(sequencerToSave)))
+        
+        toast.success('Node IDs automatically normalized before saving')
+      }
+      
       // Debug: Log the sequencer being converted
-      console.log('🔍 Converting sequencer with name:', sequencer.name)
-      console.log('🔍 Full sequencer object:', sequencer)
+      console.log('🔍 Converting sequencer with name:', sequencerToSave.name)
+      console.log('🔍 Full sequencer object:', sequencerToSave)
       
       // Convert visual sequencer to database payload
-      const payload = convertVisualSequencerToPayload(sequencer)
+      const payload = convertVisualSequencerToPayload(sequencerToSave)
       
       // Debug: Log the payload name
       console.log('🔍 Payload name:', payload.name)
@@ -434,6 +525,96 @@ export default function SequencerPage() {
     setDraggedNodeType(nodeType)
   }
 
+  // Function to generate sequential node IDs
+  const generateNextNodeId = () => {
+    const existingNodes = selectedSequencer.nodes
+    let nextNumber = 1
+    
+    // Find the highest node number from sequential IDs
+    for (const node of existingNodes) {
+      const match = node.id.match(/^node_(\d+)$/)
+      if (match) {
+        const nodeNumber = parseInt(match[1])
+        if (nodeNumber >= nextNumber) {
+          nextNumber = nodeNumber + 1
+        }
+      }
+    }
+    
+    // If we have non-sequential IDs (like node_1756287713256), 
+    // we should suggest normalizing first
+    const hasNonSequentialIds = existingNodes.some(node => {
+      const match = node.id.match(/^node_(\d+)$/)
+      if (!match) return false
+      const nodeNumber = parseInt(match[1])
+      return nodeNumber > 1000 // Arbitrary threshold for non-sequential IDs
+    })
+    
+    if (hasNonSequentialIds) {
+      console.warn('⚠️ Non-sequential node IDs detected. Consider using the "Fix IDs" button to normalize.')
+    }
+    
+    return `node_${nextNumber}`
+  }
+
+  // Function to normalize node IDs to be sequential
+  const normalizeNodeIds = () => {
+    const nodes = [...selectedSequencer.nodes]
+    const connections = [...selectedSequencer.connections]
+    
+    // Create a mapping from old IDs to new sequential IDs
+    const idMapping = new Map<string, string>()
+    let nodeCounter = 1
+    
+    // Sort nodes by type (trigger first) and then by position
+    const sortedNodes = nodes.sort((a, b) => {
+      if (a.type === 'trigger' && b.type !== 'trigger') return -1
+      if (a.type !== 'trigger' && b.type === 'trigger') return 1
+      return a.position.x - b.position.x
+    })
+    
+    // Create new nodes with sequential IDs
+    const normalizedNodes = sortedNodes.map(node => {
+      const newId = `node_${nodeCounter}`
+      idMapping.set(node.id, newId)
+      nodeCounter++
+      
+      return {
+        ...node,
+        id: newId
+      }
+    })
+    
+    // Update connections with new IDs
+    const normalizedConnections = connections.map(connection => {
+      const newSource = idMapping.get(connection.source) || connection.source
+      const newTarget = idMapping.get(connection.target) || connection.target
+      
+      return {
+        ...connection,
+        id: `conn_${newSource}_${newTarget}`,
+        source: newSource,
+        target: newTarget
+      }
+    })
+    
+    // Update the sequencer
+    setSelectedSequencer(prev => ({
+      ...prev,
+      nodes: normalizedNodes,
+      connections: normalizedConnections
+    }))
+    
+    // Update initial state to track changes
+    setInitialSequencerState(JSON.parse(JSON.stringify({
+      ...selectedSequencer,
+      nodes: normalizedNodes,
+      connections: normalizedConnections
+    })))
+    
+    toast.success('Node IDs normalized to sequential order')
+  }
+
   const handleCanvasDrop = (e: React.DragEvent) => {
     e.preventDefault()
     if (!draggedNodeType || !canvasRef.current) return
@@ -443,7 +624,7 @@ export default function SequencerPage() {
     const y = e.clientY - rect.top
 
     const newNode: SequencerNode = {
-      id: `node_${Date.now()}`,
+      id: generateNextNodeId(),
       type: draggedNodeType as any,
       position: { x: x - 75, y: y - 40 }, // Center the node on cursor
       data: {
@@ -666,6 +847,18 @@ export default function SequencerPage() {
           </div>
         </div>
         <div className="flex items-center space-x-3">
+          {/* Normalize Node IDs button */}
+          <Button 
+            variant="outline" 
+            onClick={normalizeNodeIds}
+            disabled={isSaving}
+            className="min-w-[120px] text-orange-600 border-orange-200 hover:bg-orange-50"
+            title="Fix node numbering to be sequential (node_1, node_2, etc.)"
+          >
+            <RotateCcw className="h-4 w-4 mr-2" />
+            Fix IDs
+          </Button>
+          
           <Button 
             variant="outline" 
             onClick={() => setIsSaveModalOpen(true)}
@@ -1152,13 +1345,38 @@ export default function SequencerPage() {
                   size="sm"
                   className="w-full"
                   onClick={() => {
-                    setSelectedSequencer((prev) => ({
-                      ...prev,
-                      nodes: prev.nodes.filter((n) => n.id !== selectedNode.id),
-                      connections: prev.connections.filter(
-                        (c) => c.source !== selectedNode.id && c.target !== selectedNode.id
-                      ),
-                    }));
+                    setSelectedSequencer((prev) => {
+                      const updatedSequencer = {
+                        ...prev,
+                        nodes: prev.nodes.filter((n) => n.id !== selectedNode.id),
+                        connections: prev.connections.filter(
+                          (c) => c.source !== selectedNode.id && c.target !== selectedNode.id
+                        ),
+                      };
+                      
+                      // Check if we should suggest renormalizing IDs after deletion
+                      const hasGaps = updatedSequencer.nodes.some((node, index) => {
+                        const match = node.id.match(/^node_(\d+)$/)
+                        if (!match) return false
+                        const nodeNumber = parseInt(match[1])
+                        return nodeNumber !== index + 1
+                      });
+                      
+                      if (hasGaps) {
+                        // Show a toast suggesting to normalize IDs
+                        setTimeout(() => {
+                          toast.info('Node IDs have gaps after deletion. Use "Fix IDs" to renumber sequentially.', {
+                            duration: 4000,
+                            action: {
+                              label: 'Fix Now',
+                              onClick: () => normalizeNodeIds()
+                            }
+                          })
+                        }, 500);
+                      }
+                      
+                      return updatedSequencer;
+                    });
                     setSelectedNode(null);
                   }}
                 >

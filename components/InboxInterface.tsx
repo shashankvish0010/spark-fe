@@ -32,8 +32,8 @@ import {
   useMarkSMSAsViewed,
   useSMSThreads,
   useSendSMS,
-  useSMSCredentials,
-  useUpdateSMSThreadHistory
+  useUpdateSMSThreadHistory,
+  useSMSActions
 } from '@/src/features/sms/hooks';
 import { useCombinedInboxStore } from '@/src/stores/combined-inbox-store';
 import { toast } from 'sonner';
@@ -149,6 +149,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
   const [filterType, setFilterType] = useState<'all' | 'unread' | 'replied'>('all');
   const [markingViewed, setMarkingViewed] = useState<string | null>(null);
   const [messageType, setMessageType] = useState<'all' | 'email' | 'sms'>('all');
+  const [isLoadingThread, setIsLoadingThread] = useState(false);
   
   // Store
   const { totalUnreadCount } = useCombinedInboxStore();
@@ -164,35 +165,10 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
   const markSMSAsReplied = useMarkSMSAsViewed();
   const sendSMS = useSendSMS();
   const updateSMSThreadHistory = useUpdateSMSThreadHistory();
+  const smsActions = useSMSActions();
   const queryClient = useQueryClient();
 
-  // Get SMS credentials for the selected thread's campaign
-  const selectedThreadCampaignId = selectedThread?.campaignId;
-  const { data: smsCredentials, isLoading: loadingCredentials, error: credentialsError } = useSMSCredentials(selectedThreadCampaignId || '');
-
-  // Debug SMS credentials structure
-  useEffect(() => {
-    console.log('🔍 SMS Credentials Debug:', {
-      selectedThreadCampaignId,
-      hasSelectedThread: !!selectedThread,
-      selectedThreadType: selectedThread ? ('isSMS' in selectedThread ? 'SMS' : 'leadEmail' in selectedThread ? 'Email' : 'UnviewedSMS') : 'None',
-      loadingCredentials,
-      credentialsError,
-      hasCredentialsData: !!smsCredentials,
-      credentialsData: smsCredentials
-    });
-    
-    if (smsCredentials) {
-      console.log('🔍 SMS Credentials structure:', {
-        fullData: smsCredentials,
-        data: smsCredentials.data,
-        dataType: typeof smsCredentials.data,
-        isArray: Array.isArray(smsCredentials.data),
-        hasDataProperty: smsCredentials.data?.data,
-        dataDataIsArray: Array.isArray(smsCredentials.data?.data)
-      });
-    }
-  }, [smsCredentials, selectedThreadCampaignId, selectedThread, loadingCredentials, credentialsError]);
+  // Removed frontend campaign-specific SMS credential lookup; backend selects sender
 
   // Auto-refresh SMS threads when SMS is sent successfully
   useEffect(() => {
@@ -580,120 +556,223 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
 
   const handleThreadSelect = async (thread: EmailConversation | SMSConversation | UnviewedSMS) => {
     console.log('handleThreadSelect called with thread:', thread);
+    console.log('unviewedThreadIds:', Array.from(unviewedThreadIds));
     
-    if ('leadEmail' in thread) {
-      // This is an email thread
-      const threadUnviewedEmails = unviewedEmails?.data?.filter(email => 
-        email.campaignId === thread.campaignId &&
-                   email.leadEmail === thread.leadEmail &&
-                   email.stepId === thread.stepId
-      ) || [];
-      
-      console.log('Thread has unviewed emails:', threadUnviewedEmails);
-    console.log('Total unviewed emails available:', unviewedEmails?.data?.length || 0);
+    setIsLoadingThread(true);
+    setSelectedThread(thread);
+    setReplyMode(false);
+    setReplyContent('');
     
-    // Mark as viewed if we found any unviewed emails
-    if (threadUnviewedEmails.length > 0) {
-      console.log('Thread has unviewed emails, marking as viewed...');
-      setMarkingViewed(thread.conversationKey);
-      try {
-        console.log('Marking', threadUnviewedEmails.length, 'emails as viewed');
-        // Mark all unviewed emails in this thread as viewed
-        for (const unviewedEmail of threadUnviewedEmails) {
-          console.log('Marking email as viewed:', {
-            campaignId: unviewedEmail.campaignId,
-            leadEmail: unviewedEmail.leadEmail,
-            stepId: unviewedEmail.stepId,
-            messageId: unviewedEmail.messageId
-          });
-          
-          await emailActions.markEmailViewed(
-            unviewedEmail.campaignId,
-            unviewedEmail.leadEmail,
-            unviewedEmail.stepId,
-            unviewedEmail.messageId,
-            false // repliedTo = false
+    try {
+      if ('leadEmail' in thread) {
+        // Email conversation logic
+        console.log('📧 Processing email conversation...');
+        console.log('AI responses enabled for this campaign:', isAIResponseEnabled(thread.campaignId));
+        
+        // Try multiple ways to match unviewed emails with this thread
+        let threadUnviewedEmails: any[] = [];
+        
+        if (unviewedEmails?.data) {
+          // Method 1: Direct conversationKey match
+          threadUnviewedEmails = unviewedEmails.data.filter(
+            email => email.threadId === thread.conversationKey
           );
-          console.log('Email marked as viewed successfully');
+          console.log('Method 1 - Direct conversationKey match found:', threadUnviewedEmails.length, 'emails');
+          
+          // Method 2: Match by campaignId, leadEmail, and stepId combination
+          if (threadUnviewedEmails.length === 0) {
+            threadUnviewedEmails = unviewedEmails.data.filter(
+              email => email.campaignId === thread.campaignId &&
+                       email.leadEmail === thread.leadEmail &&
+                       email.stepId === thread.stepId
+            );
+            console.log('Method 2 - Combination match found:', threadUnviewedEmails.length, 'emails');
+          }
+          
+          // Method 3: Create a potential conversationKey and match
+          if (threadUnviewedEmails.length === 0) {
+            const potentialConversationKey = `${thread.campaignId}-${thread.leadEmail}-${thread.stepId}`;
+            threadUnviewedEmails = unviewedEmails.data.filter(
+              email => email.threadId === potentialConversationKey
+            );
+            console.log('Method 3 - Generated key match found:', threadUnviewedEmails.length, 'emails');
+          }
+          
+          // Method 4: Check if any of the thread identifiers match unviewed thread identifiers
+          if (threadUnviewedEmails.length === 0) {
+            const threadIdentifiers = [
+              thread.conversationKey,
+              `campaign:${thread.campaignId}`,
+              `lead:${thread.leadEmail}`,
+              `step:${thread.stepId}`
+            ];
+            
+            threadUnviewedEmails = unviewedEmails.data.filter(email => {
+              const emailIdentifiers = [
+                email.threadId,
+                `${email.campaignId}-${email.leadEmail}-${email.stepId}`,
+                `campaign:${email.campaignId}`,
+                `lead:${email.leadEmail}`,
+                `step:${email.stepId}`
+              ];
+              
+              return emailIdentifiers.some(emailId => 
+                threadIdentifiers.includes(emailId)
+              );
+            });
+            console.log('Method 4 - Identifier match found:', threadUnviewedEmails.length, 'emails');
+          }
         }
         
-        // Refetch to update unviewed count
-        console.log('Refetching unviewed emails...');
-        refetch();
-      } catch (error) {
-        console.error('Failed to mark as viewed:', error);
-      } finally {
-        setMarkingViewed(null);
-      }
-    } else {
-      console.log('No unviewed emails found for this thread');
-      console.log('This might indicate a mismatch between thread data and unviewed emails data');
-      console.log('Thread data:', {
-        conversationKey: thread.conversationKey,
-        campaignId: thread.campaignId,
-        leadEmail: thread.leadEmail,
-        stepId: thread.stepId
-      });
-    }
-    } else if ('isSMS' in thread) {
-      // This is an SMS thread
-      const threadUnrepliedSMS = unrepliedSMSMap.get(
-        `${thread.campaignId}-${thread.leadPhone}-${thread.stepId}`
-      ) || [];
-      
-      console.log('Thread has unreplied SMS:', threadUnrepliedSMS);
-      
-      // Mark as replied if we found any unreplied SMS
-      if (threadUnrepliedSMS.length > 0) {
-        console.log('Thread has unreplied SMS, marking as replied...');
-        try {
-          for (const unrepliedSMSItem of threadUnrepliedSMS) {
-            await markSMSAsReplied.mutateAsync({
-              campaignId: unrepliedSMSItem.campaignId,
-              leadPhone: unrepliedSMSItem.leadPhone,
-              stepId: unrepliedSMSItem.stepId,
-              messageId: unrepliedSMSItem.messageId,
-              repliedTo: true
-            });
+        console.log('Final unviewed emails for thread:', threadUnviewedEmails);
+        console.log('Total unviewed emails available:', unviewedEmails?.data?.length || 0);
+        
+        // Mark as viewed if we found any unviewed emails
+        if (threadUnviewedEmails.length > 0) {
+          console.log('Thread has unviewed emails, marking as viewed...');
+          setMarkingViewed(thread.conversationKey);
+          try {
+            console.log('Marking', threadUnviewedEmails.length, 'emails as viewed');
+            // Mark all unviewed emails in this thread as viewed
+            for (const unviewedEmail of threadUnviewedEmails) {
+              console.log('Marking email as viewed:', {
+                campaignId: unviewedEmail.campaignId,
+                leadEmail: unviewedEmail.leadEmail,
+                stepId: unviewedEmail.stepId,
+                messageId: unviewedEmail.messageId
+              });
+              
+              await emailActions.markEmailViewed(
+                unviewedEmail.campaignId,
+                unviewedEmail.leadEmail,
+                unviewedEmail.stepId,
+                unviewedEmail.messageId,
+                false // repliedTo = false
+              );
+              console.log('Email marked as viewed successfully');
+            }
+            
+            // Refetch to update unviewed count
+            console.log('Refetching unviewed emails...');
+            refetch();
+          } catch (error) {
+            console.error('Failed to mark as viewed:', error);
+            // Error handling is already done in the useEmailActions hook
+          } finally {
+            setMarkingViewed(null);
           }
+        } else {
+          console.log('No unviewed emails found for this thread');
+          console.log('This might indicate a mismatch between thread data and unviewed emails data');
+          console.log('Thread data:', {
+            conversationKey: thread.conversationKey,
+            campaignId: thread.campaignId,
+            leadEmail: thread.leadEmail,
+            stepId: thread.stepId
+          });
+        }
+      } else if ('isSMS' in thread) {
+        // SMS conversation logic
+        console.log('📱 Processing SMS conversation...');
+        
+        // Check for any actual unviewed SMS messages in this thread using the unviewed endpoint
+        try {
+          // Use currently cached unviewed SMS data; skip request if none
+          const unv = ((): any[] => {
+            try {
+              const hook = useUnviewedSMS('all');
+              return (hook as any)?.data?.data || [];
+            } catch {
+              return [];
+            }
+          })();
+          const threadUnviewedSMS = Array.isArray(unv) ? unv.filter(
+            (sms: any) => sms.campaignId === thread.campaignId &&
+                   sms.leadPhone === thread.leadPhone &&
+                   sms.stepId === thread.stepId
+          ) : [];
+
+          console.log('📱 Found unviewed SMS for thread:', threadUnviewedSMS.length);
+
+          if (threadUnviewedSMS.length > 0) {
+            console.log('📱 Thread has unviewed SMS, marking as viewed...');
+            setMarkingViewed(thread.conversationKey);
+            try {
+              for (const sms of threadUnviewedSMS) {
+                await smsActions.markSMSAsViewed({
+                  campaignId: sms.campaignId,
+                  leadPhone: sms.leadPhone,
+                  stepId: sms.stepId,
+                  messageId: sms.messageId,
+                  repliedTo: false
+                });
+              }
+              if (refetchSMSTreads) {
+                refetchSMSTreads();
+              }
+            } catch (error) {
+              console.error('📱 Failed to mark unviewed SMS as viewed:', error);
+            } finally {
+              setMarkingViewed(null);
+            }
+          } else {
+            console.log('📱 No unviewed SMS found for this thread - skipping mark-viewed');
+          }
+        } catch (smsError) {
+          console.error('📱 Error processing SMS unviewed logic:', smsError);
+        }
+      } else {
+        // Handle UnviewedSMS case
+        console.log('📱 Processing UnviewedSMS...');
+        
+        // For UnviewedSMS, mark it as viewed immediately
+        console.log('📱 Marking UnviewedSMS as viewed:', {
+          campaignId: thread.campaignId,
+          leadPhone: thread.leadPhone,
+          stepId: thread.stepId,
+          messageId: thread.messageId
+        });
+        
+        setMarkingViewed(thread.id);
+        
+        try {
+          await smsActions.markSMSAsViewed({
+            campaignId: thread.campaignId,
+            leadPhone: thread.leadPhone,
+            stepId: thread.stepId,
+            messageId: thread.messageId,
+            repliedTo: false
+          });
+          console.log('📱 UnviewedSMS marked as viewed successfully');
           
-          // Refetch to update unreplied count
-          // refetchSMS(); // This line is removed as per the edit hint
+          // Refetch to update unviewed count
+          if (refetchSMSTreads) {
+            refetchSMSTreads();
+          }
         } catch (error) {
-          console.error('Failed to mark SMS as replied:', error);
+          console.error('📱 Failed to mark UnviewedSMS as viewed:', error);
+        } finally {
+          setMarkingViewed(null);
         }
       }
-    } else {
-      // This is an UnviewedSMS (legacy format)
-      const threadUnrepliedSMS = unrepliedSMSMap.get(
-        `${thread.campaignId}-${thread.leadPhone}-${thread.stepId}`
-      ) || [];
-      
-      console.log('Thread has unreplied SMS:', threadUnrepliedSMS);
-      
-      // Mark as replied if we found any unreplied SMS
-      if (threadUnrepliedSMS.length > 0) {
-        console.log('Thread has unreplied SMS, marking as replied...');
-        try {
-          for (const unrepliedSMSItem of threadUnrepliedSMS) {
-            await markSMSAsReplied.mutateAsync({
-              campaignId: unrepliedSMSItem.campaignId,
-              leadPhone: unrepliedSMSItem.leadPhone,
-              stepId: unrepliedSMSItem.stepId,
-              messageId: unrepliedSMSItem.messageId,
-              repliedTo: true
-            });
-          }
-          
-          // Refetch to update unreplied count
-          // refetchSMS(); // This line is removed as per the edit hint
-        } catch (error) {
-          console.error('Failed to mark SMS as replied:', error);
-        }
-      }
-    }
-    
-    setSelectedThread(thread);
+         } catch (error) {
+       console.error('Error processing thread selection:', error);
+       
+       // Provide more specific error messages based on the error type
+       if (error instanceof Error) {
+         if (error.message.includes('SMS')) {
+           toast.error('Failed to load SMS conversation. Please try again.');
+         } else if (error.message.includes('email')) {
+           toast.error('Failed to load email conversation. Please try again.');
+         } else {
+           toast.error(`Failed to load conversation: ${error.message}`);
+         }
+       } else {
+         toast.error('Failed to load conversation. Please try again.');
+       }
+     } finally {
+       setIsLoadingThread(false);
+     }
   };
 
   const handleSendReply = async () => {
@@ -706,178 +785,21 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
       });
 
       if ('isSMS' in selectedThread) {
-        // SMS reply logic
-        console.log('📱 Processing SMS reply...');
-        
-        // Check if we have credentials data
-        if (loadingCredentials) {
-          toast.info('Loading SMS credentials...');
-      return;
-    }
-
-        if (credentialsError) {
-          console.error('❌ Error loading SMS credentials:', credentialsError);
-          toast.error('Failed to load SMS credentials');
-          return;
-        }
-        
-        // Get the Twilio number from the selected thread's campaign
-        let twilioNumber = null;
-        
-        // Safely extract Twilio number from credentials with proper type checking
-        if (smsCredentials?.data) {
-          console.log('📱 SMS credentials data:', smsCredentials.data);
-          
-          // Check if data is an array
-          if (Array.isArray(smsCredentials.data)) {
-            if (smsCredentials.data.length === 0) {
-              console.log('📱 No SMS credentials found for campaign');
-            } else {
-              const activeCredential = smsCredentials.data.find((cred: any) => cred.inUse);
-              if (activeCredential?.phoneNumber) {
-                twilioNumber = activeCredential.phoneNumber;
-                console.log('📱 Found active Twilio number:', twilioNumber);
-              } else {
-                console.log('📱 No active SMS credentials found, available credentials:', smsCredentials.data);
-                // Fallback to first available credential if no active one
-                if (smsCredentials.data[0]?.phoneNumber) {
-                  twilioNumber = smsCredentials.data[0].phoneNumber;
-                  console.log('📱 Using fallback Twilio number:', twilioNumber);
-                }
-              }
-            }
-          } else if (smsCredentials.data.phoneNumber) {
-            // Handle case where data is a single credential object
-            twilioNumber = smsCredentials.data.phoneNumber;
-            console.log('📱 Found single Twilio number:', twilioNumber);
-          } else if (smsCredentials.data.data && Array.isArray(smsCredentials.data.data)) {
-            // Handle nested data structure
-            const activeCredential = smsCredentials.data.data.find((cred: any) => cred.inUse);
-            if (activeCredential?.phoneNumber) {
-              twilioNumber = activeCredential.phoneNumber;
-              console.log('📱 Found active Twilio number from nested data:', twilioNumber);
-            }
-          }
-        } else {
-          console.log('📱 No SMS credentials data available');
-        }
-        
-        if (!twilioNumber) {
-          console.warn('⚠️ No SMS credentials found for campaign, SMS will be sent using default number');
-          toast.warning('No campaign-specific SMS number found, using default number');
-        }
-
-        // Send SMS using the SMS hook
+        // SMS reply logic using backend-selected sender
         try {
-          const result = await sendSMS.mutateAsync({
-            phoneNumber: selectedThread.leadPhone, // Use selectedThread.leadPhone for SMS
+          await smsActions.sendSMSReply({
+            campaignId: selectedThread.campaignId,
+            leadPhone: selectedThread.leadPhone,
             message: replyContent,
-            senderNumber: twilioNumber // Use campaign's Twilio number if available
+            selectedThread,
+            setSelectedThread,
+            setReplyContent,
+            setReplyMode
           });
 
-          console.log('✅ SMS sent successfully:', result);
+          console.log('✅ SMS reply sent successfully using smsActions');
           toast.success('SMS reply sent successfully!');
-          
-          // Clear reply content
-      setReplyContent('');
-          
-          // Small delay to ensure backend processing is complete
-          await new Promise(resolve => setTimeout(resolve, 500));
-          
-          // Update the SMS thread conversation history in the backend
-          try {
-            const newMessage = {
-              id: `sent_${Date.now()}`,
-              direction: 'outbound' as const,
-              body: replyContent,
-              from: twilioNumber || 'You',
-              to: selectedThread.leadPhone,
-              timestamp: new Date().toISOString(),
-              status: 'sent',
-              messageSid: `sent_${Date.now()}`
-            };
-            
-            await updateSMSThreadHistory.mutateAsync({
-          campaignId: selectedThread.campaignId,
-          leadPhone: selectedThread.leadPhone,
-          stepId: selectedThread.stepId,
-              message: newMessage
-            });
-            
-            console.log('✅ SMS thread conversation history updated in backend');
-          } catch (updateError) {
-            console.error('⚠️ Failed to update SMS thread history:', updateError);
-            // Don't fail the entire operation if history update fails
-          }
-          
-          // Force refresh of all SMS-related data
-          try {
-            // Invalidate and refetch SMS threads
-            if (refetchSMSTreads) {
-              console.log('🔄 Refreshing SMS threads...');
-              await refetchSMSTreads();
-            }
-            
-            // Also invalidate the query cache to force fresh data
-            queryClient.invalidateQueries({ queryKey: ['sms', 'threads'] });
-            queryClient.invalidateQueries({ queryKey: ['sms', 'unviewed'] });
-            
-            console.log('✅ SMS data cache invalidated and refreshed');
-          } catch (refreshError) {
-            console.error('⚠️ Failed to refresh SMS data:', refreshError);
-          }
-          
-          // Update the selected thread to show the sent message immediately
-          if (selectedThread && 'conversation' in selectedThread) {
-            const newMessage = {
-              id: `sent_${Date.now()}`,
-              direction: 'outbound' as const,
-              body: replyContent,
-              from: twilioNumber || 'You',
-              to: selectedThread.leadPhone,
-              timestamp: new Date().toISOString(),
-              status: 'sent',
-              messageSid: `sent_${Date.now()}`
-            };
-            
-            // Create a properly typed updated thread
-            const updatedThread: SMSConversation = {
-              ...selectedThread,
-              conversation: {
-                ...selectedThread.conversation,
-                messages: [...selectedThread.conversation.messages, newMessage],
-                totalMessages: selectedThread.conversation.totalMessages + 1,
-                lastUpdated: new Date().toISOString()
-              },
-              // Update the main messages array as well for consistency
-              messages: [...selectedThread.messages, {
-                id: `sent_${Date.now()}`,
-                direction: 'sent' as const,
-                timestamp: new Date().toISOString(),
-                subject: `SMS with ${selectedThread.leadPhone}`,
-                text: replyContent,
-                renderedHtml: replyContent,
-                snippet: replyContent,
-                isReply: true,
-                position: selectedThread.messages.length
-              }],
-              messageCount: selectedThread.messageCount + 1,
-              lastMessageAt: new Date().toISOString(),
-              lastActivity: new Date().toISOString()
-            };
-            
-            console.log('🔄 Updating selected thread with new message:', {
-              oldMessageCount: selectedThread.messages.length,
-              newMessageCount: updatedThread.messages.length,
-              newMessage: newMessage
-            });
-            
-            setSelectedThread(updatedThread);
-          }
-          
-          // Close reply mode after successful send
-          setReplyMode(false);
-      } catch (error) {
+        } catch (error) {
           console.error('❌ Failed to send SMS:', error);
           toast.error(`Failed to send SMS: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
@@ -888,30 +810,20 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
         // Cast to EmailConversation to access conversationKey
         const emailThread = selectedThread as EmailConversation;
         
-        const response = await fetch('/api/v1/emails/send-reply', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            threadId: emailThread.conversationKey, // Use conversationKey instead of threadId
-            message: replyContent,
-            campaignId: emailThread.campaignId,
-          }),
-        });
-
-        if (response.ok) {
+        await emailActions.manualReply({
+          campaignId: selectedThread.campaignId,
+          leadEmail: selectedThread.leadEmail,
+          stepId: selectedThread.stepId,
+          messageId: selectedThread.messages[0].id,
+          subject: selectedThread.subject,
+          body: replyContent,
+        }).then(() => {
           toast.success('Email reply sent successfully!');
-        setReplyContent('');
-          
-          // Refresh email threads - use the existing refetch function
-          if (refetch) {
-            refetch();
-          }
-        } else {
-          const errorData = await response.json();
-          toast.error(`Failed to send email: ${errorData.error || 'Unknown error'}`);
-        }
+          setReplyContent('');
+        }).catch((error) => {
+          console.error('❌ Error sending reply:', error);
+          toast.error('Failed to send reply. Please try again.');
+        });       
       } else {
         // Handle UnviewedSMS case
         console.log('📱 Processing UnviewedSMS reply...');
@@ -1030,12 +942,96 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
 
   return (
     <div className="flex h-screen bg-white">
+      {/* Custom CSS for email styling */}
+      <style jsx>{`
+        .email-content.gmail-style {
+          font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+          line-height: 1.6;
+          color: #202124;
+        }
+        
+        .email-content.gmail-style p {
+          margin-bottom: 1rem;
+        }
+        
+        .email-content.gmail-style blockquote {
+          border-left: 4px solid #e8eaed;
+          padding-left: 1rem;
+          margin: 1rem 0;
+          color: #5f6368;
+        }
+        
+        .email-content.gmail-style a {
+          color: #1a73e8;
+          text-decoration: underline;
+        }
+        
+        .email-content.gmail-style ul, .email-content.gmail-style ol {
+          padding-left: 1.5rem;
+          margin: 1rem 0;
+        }
+        
+        .email-content.gmail-style li {
+          margin-bottom: 0.5rem;
+        }
+        
+        .email-content.gmail-style h1, .email-content.gmail-style h2, 
+        .email-content.gmail-style h3, .email-content.gmail-style h4, 
+        .email-content.gmail-style h5, .email-content.gmail-style h6 {
+          margin: 1.5rem 0 1rem 0;
+          font-weight: 600;
+          color: #202124;
+        }
+        
+        .email-content.gmail-style h1 { font-size: 1.5rem; }
+        .email-content.gmail-style h2 { font-size: 1.25rem; }
+        .email-content.gmail-style h3 { font-size: 1.125rem; }
+        
+        .email-content.gmail-style code {
+          background-color: #f1f3f4;
+          padding: 0.125rem 0.25rem;
+          border-radius: 0.25rem;
+          font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+          font-size: 0.875rem;
+        }
+        
+        .email-content.gmail-style pre {
+          background-color: #f1f3f4;
+          padding: 1rem;
+          border-radius: 0.5rem;
+          overflow-x: auto;
+          margin: 1rem 0;
+        }
+        
+        .email-content.gmail-style table {
+          border-collapse: collapse;
+          width: 100%;
+          margin: 1rem 0;
+        }
+        
+        .email-content.gmail-style th, .email-content.gmail-style td {
+          border: 1px solid #e8eaed;
+          padding: 0.5rem;
+          text-align: left;
+        }
+        
+        .email-content.gmail-style th {
+          background-color: #f8f9fa;
+          font-weight: 600;
+        }
+      `}</style>
+      
       {/* Left Sidebar - Thread List */}
       <div className="w-96 h-full border-r border-gray-200 flex flex-col">
         {/* Header */}
         <div className="p-4 border-b border-gray-200">
           <div className="flex items-center justify-between mb-4">
-            <h1 className="text-xl font-semibold text-gray-900">Inbox</h1>
+            <div className="flex items-center space-x-2">
+              <h1 className="text-xl font-semibold text-gray-900">Inbox</h1>
+              {totalUnreadCount > 0 && (
+                <div className="w-3 h-3 bg-red-500 rounded-full flex-shrink-0"></div>
+              )}
+            </div>
             <div className="flex items-center space-x-2">
               <Badge variant="secondary" className="bg-red-100 text-red-800">
                 {totalUnreadCount} unread
@@ -1073,9 +1069,9 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                 size="icon"
                 onClick={() => {
                   refetch();
-                  // refetchSMS(); // This line is removed as per the edit hint
+                  refetchSMSTreads();
                 }}
-                className="h-8 w-8"
+                className="hover:bg-gray-100"
               >
                 <RefreshCw className="h-4 w-4" />
               </Button>
@@ -1288,7 +1284,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                                 }
                               </span>
                               {hasUnviewed && !isMarkingViewed && (
-                                <div className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0"></div>
+                                <div className="w-2 h-2 bg-red-500 rounded-full flex-shrink-0"></div>
                               )}
                               {isMarkingViewed && (
                                 <RefreshCw className="h-3 w-3 text-blue-500 animate-spin flex-shrink-0" />
@@ -1315,7 +1311,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                                 variant="destructive" 
                                 className="ml-2 flex-shrink-0 text-xs bg-red-500 text-white"
                               >
-                                {conversation.unreadCount}
+                                {conversation.unreadCount || 1}
                               </Badge>
                             )}
                           </div>
@@ -1379,103 +1375,128 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
         {selectedThread ? (
           // Show thread content when a thread is selected
           <>
-            {/* Thread Header */}
-            <div className="p-6 border-b border-gray-200">
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-start space-x-4">
-                  <Avatar className="h-12 w-12">
-                    <AvatarImage src="" />
-                    <AvatarFallback className="bg-gray-100">
-                      {'leadEmail' in selectedThread 
-                        ? getInitials(selectedThread.participants.lead.name, selectedThread.participants.lead.email)
-                        : 'isSMS' in selectedThread
-                          ? selectedThread.leadPhone.slice(-2).toUpperCase()
-                          : selectedThread.leadPhone.slice(-2).toUpperCase()
-                      }
-                    </AvatarFallback>
-                  </Avatar>
-                  
-                  <div>
-                    <div className="flex items-center space-x-2 mb-1">
-                      <h2 className="text-lg font-semibold text-gray-900">
-                        {'leadEmail' in selectedThread 
-                          ? (selectedThread.participants.lead.name || selectedThread.participants.lead.email)
-                          : 'isSMS' in selectedThread
-                            ? selectedThread.leadPhone
-                            : selectedThread.leadPhone
-                        }
-                      </h2>
-                      {'leadEmail' in selectedThread && (
-                      <span className="text-sm text-gray-500">
-                        &lt;{selectedThread.participants.lead.email}&gt;
-                      </span>
-                      )}
-                    </div>
-                    <div className="text-sm text-gray-600 mb-2">
-                      {'leadEmail' in selectedThread 
-                        ? formatTimestamp(selectedThread.lastMessageAt)
-                        : 'isSMS' in selectedThread
-                          ? formatTimestamp(selectedThread.lastMessageAt)
-                          : formatTimestamp(selectedThread.timestamp)
-                      }
-                    </div>
-                    <div className="text-sm text-gray-600">
-                      {/* Only show subject for email conversations, not SMS */}
-                      {'leadEmail' in selectedThread 
-                        ? selectedThread.subject
-                        : 'isSMS' in selectedThread
-                          ? 'SMS Conversation'
-                          : 'SMS Conversation'
-                      }
-                    </div>
-                  </div>
-                </div>
-                
+            {/* Loading State */}
+            {isLoadingThread && (
+              <div className="flex items-center justify-center p-6">
                 <div className="flex items-center space-x-2">
-                    <Button
-                    variant="outline"
-                    size="sm"
-                      onClick={() => setReplyMode(!replyMode)}
-                    >
-                    <Reply className="h-4 w-4 mr-2" />
-                    Reply
-                    </Button>
+                  <RefreshCw className="h-5 w-5 animate-spin text-blue-500" />
+                  <span className="text-sm text-gray-600">Loading conversation...</span>
+                </div>
+              </div>
+            )}
+            
+            {/* Thread Content - Only show when not loading */}
+            {!isLoadingThread && (
+              <>
+                {/* Thread Header */}
+                <div className="p-6 border-b border-gray-200">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-start space-x-4">
+                      <Avatar className="h-12 w-12">
+                        <AvatarImage src="" />
+                        <AvatarFallback className="bg-gray-100">
+                          {'leadEmail' in selectedThread 
+                            ? getInitials(selectedThread.participants.lead.name, selectedThread.participants.lead.email)
+                            : 'isSMS' in selectedThread
+                              ? selectedThread.leadPhone.slice(-2).toUpperCase()
+                              : selectedThread.leadPhone.slice(-2).toUpperCase()
+                          }
+                        </AvatarFallback>
+                      </Avatar>
+                      
+                      <div>
+                        <div className="flex items-center space-x-2 mb-1">
+                          <h2 className="text-lg font-semibold text-gray-900">
+                            {'leadEmail' in selectedThread 
+                              ? (selectedThread.participants.lead.name || selectedThread.participants.lead.email)
+                              : 'isSMS' in selectedThread
+                                ? selectedThread.leadPhone
+                                : selectedThread.leadPhone
+                            }
+                          </h2>
+                          {'leadEmail' in selectedThread && (
+                            <span className="text-sm text-gray-500">
+                              &lt;{selectedThread.participants.lead.email}&gt;
+                            </span>
+                          )}
+                          {/* Message Type Badge */}
+                          {'leadEmail' in selectedThread ? (
+                            <Badge variant="secondary" className="text-xs bg-blue-100 text-blue-700 border-blue-200">
+                              <Mail className="h-3 w-3 mr-1" />
+                              Email
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary" className="text-xs bg-green-100 text-green-700 border-green-200">
+                              <MessageSquare className="h-3 w-3 mr-1" />
+                              SMS
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-sm text-gray-600 mb-2">
+                          {'leadEmail' in selectedThread 
+                            ? formatTimestamp(selectedThread.lastMessageAt)
+                            : 'isSMS' in selectedThread
+                              ? formatTimestamp(selectedThread.lastMessageAt)
+                              : formatTimestamp(selectedThread.timestamp)
+                          }
+                        </div>
+                        <div className="text-sm text-gray-600">
+                          {/* Only show subject for email conversations, not SMS */}
+                          {'leadEmail' in selectedThread 
+                            ? selectedThread.subject
+                            : 'isSMS' in selectedThread
+                              ? 'SMS Conversation'
+                              : 'SMS Conversation'
+                          }
+                        </div>
+                      </div>
+                    </div>
                     
-                    {/* Add refresh button for SMS conversations */}
-                    {'isSMS' in selectedThread && (
+                    <div className="flex items-center space-x-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={async () => {
-                          if (refetchSMSTreads) {
-                            console.log('🔄 Manually refreshing SMS conversation...');
-                            await refetchSMSTreads();
-                            toast.success('SMS conversation refreshed!');
-                          }
-                        }}
-                        className="flex items-center gap-2"
+                        onClick={() => setReplyMode(!replyMode)}
                       >
-                        <RefreshCw className="h-4 w-4" />
-                        Refresh
+                        <Reply className="h-4 w-4 mr-2" />
+                        Reply
                       </Button>
-                    )}
+                      
+                      {/* Add refresh button for SMS conversations */}
+                      {'isSMS' in selectedThread && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={async () => {
+                            if (refetchSMSTreads) {
+                              console.log('🔄 Manually refreshing SMS conversation...');
+                              await refetchSMSTreads();
+                              toast.success('SMS conversation refreshed!');
+                            }
+                          }}
+                          className="flex items-center gap-2"
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                          Refresh
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Reply Form */}
-            {replyMode && (
-              <div className="p-6 border-b border-gray-200 bg-gray-50">
-                <div className="space-y-4">
-                  <Label htmlFor="reply-content">Your reply</Label>
-                    <Textarea
-                    id="reply-content"
-                    placeholder="Type your reply..."
-                      value={replyContent}
-                      onChange={(e) => setReplyContent(e.target.value)}
-                    className="min-h-[120px]"
-                  />
-                  <div className="flex justify-end space-x-2">
+                {/* Reply Form */}
+                {replyMode && (
+                  <div className="p-6 border-b border-gray-200 bg-gray-50">
+                    <div className="space-y-4">
+                      <Label htmlFor="reply-content">Your reply</Label>
+                      <Textarea
+                        id="reply-content"
+                        placeholder="Type your reply..."
+                        value={replyContent}
+                        onChange={(e) => setReplyContent(e.target.value)}
+                        className="min-h-[120px]"
+                      />
+                      <div className="flex justify-end space-x-2">
                         <Button
                           variant="outline"
                           onClick={() => setReplyMode(false)}
@@ -1484,94 +1505,191 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
                         </Button>
                         <Button
                           onClick={handleSendReply}
-                          disabled={!replyContent.trim() || sendSMS.isPending}
+                          disabled={!replyContent.trim() || emailActions.isLoading || smsActions.isLoading}
                         >
                           <Send className="h-4 w-4 mr-2" />
-                          {sendSMS.isPending ? 'Sending...' : 'Send Reply'}
+                          {(emailActions.isLoading || smsActions.isLoading) ? 'Sending...' : 'Send Reply'}
                         </Button>
                       </div>
                     </div>
                   </div>
                 )}
 
-            {/* Messages */}
-            <ScrollArea className="flex-1 p-6">
-              {'leadEmail' in selectedThread ? (
-                // Email messages
-                selectedThread.messages.map((message, index) => (
-                  <div
-                    key={message.id}
-                    className={`mb-6 ${
-                      message.direction === 'sent' ? 'text-right' : 'text-left'
-                    }`}
-                  >
-                    <div
-                      className={`inline-block max-w-[70%] p-4 rounded-lg ${
-                        message.direction === 'sent'
-                          ? 'bg-blue-500 text-white'
-                          : 'bg-gray-100 text-gray-900'
-                      }`}
-                    >
-                      <div className="text-sm font-medium mb-2">
-                        {message.direction === 'sent' ? 'You' : selectedThread.participants.lead.name || selectedThread.participants.lead.email}
-                      </div>
-                      <div className="text-sm mb-2">{message.text}</div>
-                      <div className="text-xs opacity-70">
-                        {formatTimestamp(message.timestamp)}
-                    </div>
-                  </div>
-              </div>
-                ))
-              ) : (
-                // SMS messages
-                <div className="mb-6">
-                  {'isSMS' in selectedThread && selectedThread.messages && selectedThread.messages.length > 0 ? (
-                    (selectedThread as SMSConversation).messages.map((message: ThreadMessage, index: number) => (
-                      <div
-                        key={message.id}
-                        className={`mb-4 ${
-                          message.direction === 'sent' ? 'text-right' : 'text-left'
-                        }`}
-                      >
-                        <div
-                          className={`inline-block max-w-[70%] p-4 rounded-lg ${
-                            message.direction === 'sent'
-                              ? 'bg-blue-500 text-white'
-                              : 'bg-gray-100 text-gray-900'
-                          }`}
-                        >
-                          <div className="text-sm font-medium mb-2">
-                            {message.direction === 'sent' ? 'You' : (selectedThread as SMSConversation).fromPhone}
+                {/* Messages Content - Separated by Type */}
+                <ScrollArea className="flex-1 p-6">
+                  {'leadEmail' in selectedThread ? (
+                    // EMAIL INTERFACE - Clean email threading with proper formatting
+                    <div className="max-w-4xl">
+                      {/* Email Thread History */}
+                      {selectedThread.messages && selectedThread.messages.length > 1 ? (
+                        <div className="mb-6">
+                          <div className="flex items-center justify-between mb-3">
+                            <h4 className="text-sm font-medium text-gray-700 flex items-center gap-2">
+                              <div className="w-2 h-2 bg-gray-400 rounded-full"></div>
+                              Thread History
+                            </h4>
+                            <Badge variant="outline" className="text-xs">
+                              {selectedThread.messageCount} messages in conversation
+                            </Badge>
                           </div>
-                          <div className="text-sm mb-2">{message.text}</div>
-                          <div className="text-xs opacity-70">
-                            {formatTimestamp(message.timestamp)}
+                          <div className="space-y-3">
+                            {selectedThread.messages.slice(0, -1).map((message: ThreadMessage, index) => (
+                              <div
+                                key={`${message.id}-${index}`}
+                                className={`p-4 rounded-lg border-l-4 ${
+                                  message.direction === 'sent' 
+                                    ? 'bg-blue-50 border-l-blue-400 ml-8' 
+                                    : 'bg-gray-50 border-l-gray-400 mr-8'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between mb-2">
+                                  <div className="flex items-center space-x-2">
+                                    <span className="text-sm font-medium">
+                                      {message.direction === 'sent' ? 'You' : selectedThread.participants.lead.name}
+                                    </span>
+                                    {message.direction === 'sent' && (
+                                      <Badge variant="outline" className="text-xs bg-blue-100 text-blue-700 border-blue-200">
+                                        Sent
+                                      </Badge>
+                                    )}
+                                    {message.direction === 'received' && (
+                                      <Badge variant="outline" className="text-xs bg-gray-100 text-gray-700 border-gray-200">
+                                        Received
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <span className="text-xs text-gray-500">
+                                    {formatTimestamp(message.timestamp)}
+                                  </span>
+                                </div>
+                                <div className="text-sm text-gray-600">
+                                  {message.renderedHtml ? (
+                                    <div 
+                                      className="email-content gmail-style"
+                                      dangerouslySetInnerHTML={{ __html: message.renderedHtml }}
+                                      style={{
+                                        fontSize: '13px',
+                                        lineHeight: '1.5',
+                                        color: '#5f6368',
+                                      }}
+                                    />
+                                  ) : (
+                                    <div className="whitespace-pre-wrap">
+                                      {renderTextContent(message.text || '', 200)}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
+                      ) : (
+                        <div className="mb-6">
+                          <h4 className="text-sm font-medium text-gray-700 mb-3 flex items-center gap-2">
+                            <div className="w-2 h-2 bg-gray-400 rounded-full"></div>
+                            Thread History
+                          </h4>
+                          <div className="text-sm text-gray-500 italic">
+                            No thread history available
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Current Email */}
+                      <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+                        <div className="border-b border-gray-100 pb-4 mb-4">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                              <span className="text-sm font-medium text-gray-700">Current Message</span>
+                              <Badge variant="secondary" className="text-xs bg-green-100 text-green-700">
+                                Latest
+                              </Badge>
+                            </div>
+                            <span className="text-xs text-gray-500">
+                              {formatTimestamp(selectedThread.messages[selectedThread.messages.length - 1]?.timestamp || selectedThread.lastMessageAt)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="prose max-w-none">
+                          {selectedThread.messages[selectedThread.messages.length - 1]?.renderedHtml ? (
+                            <div 
+                              className="email-content gmail-style"
+                              dangerouslySetInnerHTML={{ __html: selectedThread.messages[selectedThread.messages.length - 1].renderedHtml }}
+                              style={{
+                                fontSize: '14px',
+                                lineHeight: '1.6',
+                                color: '#202124',
+                                fontFamily: 'Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+                              }}
+                            />
+                          ) : selectedThread.messages[selectedThread.messages.length - 1]?.text ? (
+                            <div 
+                              className="whitespace-pre-wrap text-gray-700 leading-relaxed"
+                            >
+                              {renderTextContent(selectedThread.messages[selectedThread.messages.length - 1].text || '', 1000)}
+                            </div>
+                          ) : (
+                            <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
+                              {renderTextContent(selectedThread.messages[selectedThread.messages.length - 1]?.text || '', 1000)}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    ))
+                    </div>
                   ) : (
-                  <div className="inline-block max-w-[70%] p-4 rounded-lg bg-gray-100 text-gray-900">
-                    <div className="text-sm font-medium mb-2">
-                        {selectedThread.fromPhone}
+                    // SMS INTERFACE - Chat bubble style (keeping current SMS design)
+                    <div className="mb-6">
+                      {'isSMS' in selectedThread && selectedThread.messages && selectedThread.messages.length > 0 ? (
+                        (selectedThread as SMSConversation).messages.map((message: ThreadMessage, index: number) => (
+                          <div
+                            key={`${message.id}-${index}`}
+                            className={`mb-4 flex ${
+                              message.direction === 'sent' ? 'justify-end' : 'justify-start'
+                            }`}
+                          >
+                            <div
+                              className={`max-w-[70%] p-4 rounded-2xl shadow-sm ${
+                                message.direction === 'sent'
+                                  ? 'bg-blue-500 text-white rounded-br-md'
+                                  : 'bg-gray-100 text-gray-900 rounded-bl-md'
+                              }`}
+                            >
+                              <div className="text-sm font-medium mb-2">
+                                {message.direction === 'sent' ? 'You' : (selectedThread as SMSConversation).fromPhone}
+                              </div>
+                              <div className="text-sm mb-2 leading-relaxed">{message.text}</div>
+                              <div className={`text-xs ${message.direction === 'sent' ? 'text-blue-100' : 'text-gray-500'}`}>
+                                {formatTimestamp(message.timestamp)}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="flex justify-start mb-4">
+                          <div className="max-w-[70%] p-4 rounded-2xl rounded-bl-md bg-gray-100 text-gray-900 shadow-sm">
+                            <div className="text-sm font-medium mb-2">
+                              {selectedThread.fromPhone}
+                            </div>
+                            <div className="text-sm mb-2 leading-relaxed">
+                              {'isSMS' in selectedThread 
+                                ? (selectedThread as SMSConversation).snippet || 'No message content available'
+                                : selectedThread.messageBody || 'No message content'
+                              }
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {'isSMS' in selectedThread 
+                                ? formatTimestamp(selectedThread.lastMessageAt)
+                                : formatTimestamp(selectedThread.timestamp)
+                              }
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="text-sm mb-2">
-                      {'isSMS' in selectedThread 
-                          ? (selectedThread as SMSConversation).snippet || 'No message content available'
-                          : selectedThread.messageBody || 'No message content'
-                      }
-                    </div>
-                    <div className="text-xs opacity-70">
-                      {'isSMS' in selectedThread 
-                          ? formatTimestamp(selectedThread.lastMessageAt)
-                        : formatTimestamp(selectedThread.timestamp)
-                      }
-                    </div>
-                  </div>
                   )}
-                </div>
-              )}
-            </ScrollArea>
+                </ScrollArea>
+              </>
+            )}
           </>
         ) : (
           <div className="flex-1 flex items-center justify-center text-gray-500">

@@ -1143,7 +1143,7 @@ export const campaignCalls = {
   // Get campaign channels progress
   getCampaignChannelsProgress: async (campaignId: string): Promise<CampaignChannelsProgressResponse> => {
     try {
-      const response = await apiClient.get(`/api/v1/campaign-progress/campaign/${campaignId}/channels`);
+      const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.CHANNELS_PROGRESS(campaignId));
       return response.data;
     } catch (error) {
       console.error('Error fetching campaign channels progress:', error);

@@ -42,9 +42,17 @@ export default function RootLayout({
                   <Sidebar />
                   <div className="flex flex-col flex-1 overflow-hidden">
                     <Header />
-                    <main className="flex-1 overflow-y-auto bg-gray-50/30 p-4">
-                      {children}
-                    </main>
+                    {(() => {
+                      const isInboxPage = pathname?.startsWith('/inbox');
+                      return (
+                        <main className={cn(
+                          'flex-1 bg-gray-50/30 p-4',
+                          !isInboxPage && 'overflow-y-auto'
+                        )}>
+                          {children}
+                        </main>
+                      );
+                    })()}
                   </div>
                 </div>
               </AuthCheck>

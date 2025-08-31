@@ -819,8 +819,8 @@ export const useCampaignAnalyticsProgress = (
   };
 
   const query = useQuery({
-    queryKey: [...campaignKeys.detail(campaignId || ''), 'analytics-progress', params],
-    queryFn: () => campaignCalls.getCampaignAnalyticsProgress(campaignId!, params),
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'analytics-progress'],
+    queryFn: () => campaignCalls.getCampaignAnalyticsProgress(campaignId!),
     enabled: !!campaignId && enabled && shouldPoll,
     refetchInterval: (query) => {
       const data = query.state.data as CampaignAnalyticsNodeProgressResponse | undefined;

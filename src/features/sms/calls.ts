@@ -58,8 +58,23 @@ export const smsCalls = {
     apiClient.get(`/api/v1/sms/unviewed/${campaignId}`),
 
   // Mark SMS as viewed
-  markSMSAsViewed: (data: MarkSMSViewedRequest) =>
-    apiClient.post('/api/v1/sms/mark-viewed', data),
+  markSMSAsViewed: (data: MarkSMSViewedRequest) => {
+    console.log('📱 [FRONTEND] Calling markSMSAsViewed with data:', data);
+    console.log('📱 [FRONTEND] Data validation:', {
+      hasCampaignId: !!data.campaignId,
+      hasLeadPhone: !!data.leadPhone,
+      hasStepId: !!data.stepId,
+      hasMessageId: !!data.messageId,
+      dataKeys: Object.keys(data),
+      dataValues: Object.values(data)
+    });
+    
+    if (!data.messageId) {
+      console.error('❌ [FRONTEND] messageId is missing from data!');
+    }
+    
+    return apiClient.post('/api/v1/sms/mark-viewed', data);
+  },
 
   // Get SMS thread history
   getThreadHistory: (threadId: string) =>
@@ -85,21 +100,18 @@ export const smsCalls = {
   getThreadConversationHistory: (threadId: string) =>
     apiClient.get(`/api/v1/sms/threads/${threadId}/conversation`),
 
-  // Send SMS reply
+  // Send SMS reply - now uses the main SMS send endpoint
   sendSMSReply: (data: {
     campaignId: string;
     leadPhone: string;
-    stepId: string;
-    messageBody: string;
-    fromPhone: string;
-    toPhone: string;
-  }) => apiClient.post('/api/v1/sms/send-reply', data),
+    message: string;
+  }) => apiClient.post('/api/v1/sms/send', data),
 
   // Send SMS using the simple SMS send endpoint
   sendSMS: (data: {
-    phoneNumber: string;
+    campaignId: string;
+    leadPhone: string;
     message: string;
-    senderNumber?: string;
   }) => apiClient.post('/api/v1/sms/send', data),
 
   // Update SMS thread conversation history with new message
