@@ -487,12 +487,8 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     totalLeads: analytics.totalLeads || 0,
     processedLeads: progress?.processedLeads || analytics.processedLeads || 0,
     replyRates: {
-      email: analytics.emailProgress?.[0]?.repliesReceived && analytics.totalLeads 
-        ? Math.round((analytics.emailProgress[0].repliesReceived / analytics.totalLeads) * 100) 
-        : 0,
-      sms: analytics.smsProgress?.[0]?.repliesReceived && analytics.totalLeads 
-        ? Math.round((analytics.smsProgress[0].repliesReceived / analytics.totalLeads) * 100) 
-        : 0
+      email: analytics.replyTracking?.emailReplyRate || 0,
+      sms: analytics.replyTracking?.smsReplyRate || 0
     }
   } : {
     campaignName: campaign.data?.name || 'Campaign',

@@ -788,6 +788,16 @@ export interface SMSProgressNode {
   lastSentAt: Date;
 }
 
+export interface ReplyTracking {
+    emailReplies: number,
+    smsReplies: number,
+    totalReplies: number,
+    uniqueRepliers: number,
+    emailReplyRate: number,
+    smsReplyRate: number,
+    overallReplyRate: number
+}
+
 export interface CampaignAnalyticsTiming {
   startedAt: Date;
   completedAt: Date;
@@ -806,6 +816,7 @@ export interface CampaignAnalyticsData {
   totalNodes: number;
   emailProgress: EmailProgressNode[];
   smsProgress: SMSProgressNode[];
+  replyTracking: ReplyTracking;
   timing: CampaignAnalyticsTiming;
 }
 
