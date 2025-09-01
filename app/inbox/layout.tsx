@@ -6,7 +6,7 @@ export default function InboxLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="h-[calc(100vh-80px)] bg-gray-50">
+    <div className="h-[calc(100vh-80px)]">
       <main className="flex-1">
         {children}
       </main>

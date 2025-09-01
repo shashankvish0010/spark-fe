@@ -941,7 +941,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
   }
 
   return (
-    <div className="flex h-screen bg-white">
+    <div className="flex h-full bg-white">
       {/* Custom CSS for email styling */}
       <style jsx>{`
         .email-content.gmail-style {
@@ -1026,16 +1026,17 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
         {/* Header */}
         <div className="p-4 border-b border-gray-200">
           <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center space-x-2">
+            {/* <div className="flex items-center space-x-2">
               <h1 className="text-xl font-semibold text-gray-900">Inbox</h1>
               {totalUnreadCount > 0 && (
                 <div className="w-3 h-3 bg-red-500 rounded-full flex-shrink-0"></div>
               )}
-            </div>
-            <div className="flex items-center space-x-2">
+            </div> */}
+            <div className="flex items-center justify-between w-full">
               <Badge variant="secondary" className="bg-red-100 text-red-800">
                 {totalUnreadCount} unread
               </Badge>
+              <div className="flex items-center space-x-2">
               <div className="relative">
                 <Button
                   variant="outline"
@@ -1075,6 +1076,7 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
               >
                 <RefreshCw className="h-4 w-4" />
               </Button>
+            </div>
             </div>
           </div>
           

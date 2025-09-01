@@ -46,8 +46,9 @@ export default function RootLayout({
                       const isInboxPage = pathname?.startsWith('/inbox');
                       return (
                         <main className={cn(
-                          'flex-1 bg-gray-50/30 p-4',
-                          !isInboxPage && 'overflow-y-auto'
+                          'flex-1 bg-gray-50/30',
+                          !isInboxPage && 'p-4 overflow-y-auto',
+                          isInboxPage && 'overflow-hidden'
                         )}>
                           {children}
                         </main>
