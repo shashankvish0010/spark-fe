@@ -964,13 +964,17 @@ export interface CampaignProgressResponse {
 export const campaignCalls = {
   // Create a new campaign
   createCampaign: async (data: CreateCampaignRequest): Promise<CampaignResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.BASE, data);
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.BASE, data, {
+      timeout: 60000 // 60 seconds for campaign creation
+    });
     return response.data;
   },
 
   // Create a new sequence (as part of campaigns)
   createCampaignSequence: async (data: CreateSequenceRequest): Promise<SequenceResponse> => {
-    const response = await apiClient.post(`${API_ENDPOINTS.CAMPAIGNS.BASE}/${data.id}/sequence`, data);
+    const response = await apiClient.post(`${API_ENDPOINTS.CAMPAIGNS.BASE}/${data.id}/sequence`, data, {
+      timeout: 60000 // 60 seconds for sequence creation
+    });
     return response.data;
   },
 
@@ -1020,7 +1024,10 @@ export const campaignCalls = {
 
   // Update campaign status (play/pause/stop)
   updateCampaignStatus: async (id: string, status: CampaignStatus): Promise<UpdateCampaignStatusResponse> => {
-    const response = await apiClient.patch(API_ENDPOINTS.CAMPAIGNS.STATUS(id), { status });
+    // Use a longer timeout for campaign status updates as they can take time
+    const response = await apiClient.patch(API_ENDPOINTS.CAMPAIGNS.STATUS(id), { status }, {
+      timeout: 60000 // 60 seconds for campaign status operations
+    });
     return response.data;
   },
 
@@ -1104,12 +1111,16 @@ export const campaignCalls = {
 
   // New campaign management API calls
   startCampaign: async (campaignId: string): Promise<StartCampaignResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.START(campaignId));
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.START(campaignId), {}, {
+      timeout: 60000 // 60 seconds for campaign start
+    });
     return response.data;
   },
 
   pauseCampaign: async (campaignId: string): Promise<PauseCampaignResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.PAUSE(campaignId));
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.PAUSE(campaignId), {}, {
+      timeout: 60000 // 60 seconds for campaign pause
+    });
     return response.data;
   },
 
