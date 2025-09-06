@@ -32,6 +32,69 @@ const DAYS_OF_WEEK = [
   { value: "sunday", label: "Sunday" },
 ]
 
+export enum SupportedLanguage {
+  ENGLISH = 'English',
+  ALBANIAN = 'Albanian',
+  AMHARIC = 'Amharic',
+  ARABIC = 'Arabic',
+  ARMENIAN = 'Armenian',
+  BENGALI = 'Bengali',
+  BOSNIAN = 'Bosnian',
+  BULGARIAN = 'Bulgarian',
+  BURMESE = 'Burmese',
+  CATALAN = 'Catalan',
+  CHINESE = 'Chinese',
+  CROATIAN = 'Croatian',
+  CZECH = 'Czech',
+  DANISH = 'Danish',
+  DUTCH = 'Dutch',
+  ESTONIAN = 'Estonian',
+  FINNISH = 'Finnish',
+  FRENCH = 'French',
+  GEORGIAN = 'Georgian',
+  GERMAN = 'German',
+  GREEK = 'Greek',
+  GUJARATI = 'Gujarati',
+  HINDI = 'Hindi',
+  HUNGARIAN = 'Hungarian',
+  ICELANDIC = 'Icelandic',
+  INDONESIAN = 'Indonesian',
+  ITALIAN = 'Italian',
+  JAPANESE = 'Japanese',
+  KANNADA = 'Kannada',
+  KAZAKH = 'Kazakh',
+  KOREAN = 'Korean',
+  LATVIAN = 'Latvian',
+  LITHUANIAN = 'Lithuanian',
+  MACEDONIAN = 'Macedonian',
+  MALAY = 'Malay',
+  MALAYALAM = 'Malayalam',
+  MARATHI = 'Marathi',
+  MONGOLIAN = 'Mongolian',
+  NORWEGIAN = 'Norwegian',
+  PERSIAN = 'Persian',
+  POLISH = 'Polish',
+  PORTUGUESE = 'Portuguese',
+  PUNJABI = 'Punjabi',
+  ROMANIAN = 'Romanian',
+  RUSSIAN = 'Russian',
+  SERBIAN = 'Serbian',
+  SLOVAK = 'Slovak',
+  SLOVENIAN = 'Slovenian',
+  SOMALI = 'Somali',
+  SPANISH = 'Spanish',
+  SWAHILI = 'Swahili',
+  SWEDISH = 'Swedish',
+  TAGALOG = 'Tagalog',
+  TAMIL = 'Tamil',
+  TELUGU = 'Telugu',
+  THAI = 'Thai',
+  TURKISH = 'Turkish',
+  UKRAINIAN = 'Ukrainian',
+  URDU = 'Urdu',
+  VIETNAMESE = 'Vietnamese'
+}
+
 const SENDING_WINDOWS = {
   "business-hours": {
     label: "Business Hours (9 AM - 5 PM)",
@@ -67,6 +130,7 @@ export default function ConfigurationPage() {
     startDate: new Date().toISOString().split('T')[0],
     timeZone: "est",
     sendingWindow: "business-hours" as keyof typeof SENDING_WINDOWS,
+    language: SupportedLanguage.ENGLISH,
     timing: {
       startTime: "09:00",
       endTime: "17:00",
@@ -180,6 +244,7 @@ export default function ConfigurationPage() {
           startDate: formData.startDate,
           timeZone: formData.timeZone,
           sendingWindow: formData.sendingWindow,
+          language: formData.language,
           aiResponses: formData.advancedSettings.aiResponses,
           trackEngagement: formData.advancedSettings.trackEngagement,
           timing: formData.timing
@@ -214,6 +279,7 @@ export default function ConfigurationPage() {
           startDate: formData.startDate,
           timeZone: formData.timeZone,
           sendingWindow: formData.sendingWindow,
+          language: formData.language,
           aiResponses: formData.advancedSettings.aiResponses,
           trackEngagement: formData.advancedSettings.trackEngagement,
           timing: formData.timing
@@ -446,6 +512,22 @@ export default function ConfigurationPage() {
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="language">Campaign Language</Label>
+              <Select value={formData.language} onValueChange={(value) => setFormData(prev => ({ ...prev, language: value as SupportedLanguage }))}>
+                <SelectTrigger id="language">
+                  <SelectValue placeholder="Select language" />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  {Object.values(SupportedLanguage).map((language) => (
+                    <SelectItem key={language} value={language}>
+                      {language}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </CardContent>
         </Card>
 
@@ -555,7 +637,7 @@ export default function ConfigurationPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Label htmlFor="ai-responses">Enable AI responses</Label>
+                  <Label htmlFor="ai-responses">Enable AI responses (Coming Soon)</Label>
                   {!icpFormCompleted && (
                     <Badge variant="secondary" className="text-xs">
                       ICP Required
@@ -566,7 +648,8 @@ export default function ConfigurationPage() {
                   id="ai-responses"
                   checked={formData.advancedSettings.aiResponses}
                   onCheckedChange={handleAiResponseToggle}
-                  disabled={!icpFormCompleted && formData.advancedSettings.aiResponses}
+                  // disabled={!icpFormCompleted && formData.advancedSettings.aiResponses}
+                  disabled={true}
                 />
               </div>
               <div className="flex items-center justify-between">

@@ -351,9 +351,24 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
         set(initialState);
         // Clear localStorage for this store
         localStorage.removeItem('campaign-creation-store');
-        // Clear other related stores
+        // Clear other related stores from localStorage
         localStorage.removeItem('csv-requirements-store');
         localStorage.removeItem('clustering-store');
+        
+        // Force clear related stores by directly accessing their localStorage keys
+        // This ensures the stores are cleared without causing re-render loops
+        if (typeof window !== 'undefined') {
+          // Clear all Zustand persisted stores that might be related
+          const keysToRemove = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && (key.includes('csv-requirements') || key.includes('clustering') || key.includes('campaign'))) {
+              keysToRemove.push(key);
+            }
+          }
+          keysToRemove.forEach(key => localStorage.removeItem(key));
+        }
+        
         console.log('🔄 Started new campaign, cleared all previous data');
       },
     }),

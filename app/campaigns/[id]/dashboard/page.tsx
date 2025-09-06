@@ -86,6 +86,10 @@ const CampaignOverviewCard = ({
         
         {/* Animated Progress Display */}
         <div className="text-right">
+          <div className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+            {overallProgress ?? 0}%
+          </div>
+          {isRunning && !isCompleted && <div className="text-xs text-gray-600">Overall Progress</div>}
           <div className="flex items-center space-x-3 mb-2">
             {isRunning && !isCompleted && (
               <div className="flex items-center space-x-2">
@@ -95,21 +99,17 @@ const CampaignOverviewCard = ({
             )}
             {isCompleted && (
               <div className="flex items-center space-x-2">
-                <Star className="h-5 w-5 text-yellow-500 animate-ping" />
+                <Star className="h-3 w-3 text-yellow-500 animate-ping" />
                 <span className="text-sm text-gray-600 font-medium">Completed</span>
               </div>
             )}
           </div>
-          <div className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            {overallProgress ?? 0}%
-          </div>
-          <div className="text-sm text-gray-600">Overall Progress</div>
         </div>
       </div>
 
       {/* Key Metrics Grid */}
       <div className="grid grid-cols-4 gap-6">
-        <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
+        <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
           <div className="flex items-center space-x-3 mb-3">
             <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
               <Users className="h-5 w-5 text-blue-600" />
@@ -121,7 +121,7 @@ const CampaignOverviewCard = ({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
+        <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
           <div className="flex items-center space-x-3 mb-3">
             <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
               <CheckCircle className="h-5 w-5 text-green-600" />
@@ -133,26 +133,26 @@ const CampaignOverviewCard = ({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
+        <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
           <div className="flex items-center space-x-3 mb-3">
             <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
               <Reply className="h-5 w-5 text-purple-600" />
             </div>
             <div>
               <p className="text-sm text-gray-600">Email Reply Rate</p>
-              <p className="text-2xl font-bold text-gray-900">{replyRates?.email ?? 0}%</p>
+              <p className="text-2xl font-bold text-gray-900">{(replyRates?.email).toFixed(2) ?? 0}%</p>
             </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
+        <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
           <div className="flex items-center space-x-3 mb-3">
             <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
               <Phone className="h-5 w-5 text-orange-600" />
             </div>
             <div>
               <p className="text-sm text-gray-600">SMS Reply Rate</p>
-              <p className="text-2xl font-bold text-gray-900">{replyRates?.sms ?? 0}%</p>
+              <p className="text-2xl font-bold text-gray-900">{(replyRates?.sms).toFixed(2) ?? 0}%</p>
             </div>
           </div>
         </div>
@@ -165,99 +165,183 @@ const CampaignOverviewCard = ({
 const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
   if (!emailProgress || emailProgress.length === 0) {
     return (
-      <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-3 text-blue-900">
-            <Mail className="h-6 w-6" />
-            <span>Email Progress</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-center py-8 text-blue-700">
-            <Info className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p className="text-lg font-medium">No email progress data available</p>
+      <div className="bg-gradient-to-br from-blue-50 via-white to-blue-50 rounded-3xl shadow-xl border border-blue-200/50 overflow-hidden">
+          <div className="flex items-center mb-6">
+            <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl flex items-center justify-center shadow-lg">
+              <Mail className="h-8 w-8 text-white" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Email Progress</h2>
+              <p className="text-gray-600">Track your email campaign performance</p>
+            </div>
           </div>
-        </CardContent>
-      </Card>
+          <div className="text-center py-12">
+            <div className="w-24 h-24 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Info className="h-12 w-12 text-blue-500" />
+            </div>
+            <h3 className="text-xl font-semibold text-gray-900 mb-2">No Email Data Available</h3>
+            <p className="text-gray-600">Email progress will appear here once your campaign starts</p>
+          </div>
+        </div>
     )
   }
 
+  const totalSent = emailProgress.reduce((sum, ep) => sum + (ep.sentEmails || 0), 0)
+  const totalDelivered = emailProgress.reduce((sum, ep) => sum + (ep.deliveredEmails || 0), 0)
+  const totalReplies = emailProgress.reduce((sum, ep) => sum + (ep.repliesReceived || 0), 0)
+  const deliveryRate = totalSent > 0 ? ((totalDelivered / totalSent) * 100).toFixed(1) : 0
+  const replyRate = totalDelivered > 0 ? ((totalReplies / totalDelivered) * 100).toFixed(1) : 0
+
   return (
-    <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
-      <CardHeader>
-        <CardTitle className="flex items-center space-x-3 text-blue-900">
-          <Mail className="h-6 w-6" />
-          <span>Email Progress</span>
-          <Badge variant="secondary" className="ml-auto bg-blue-200 text-blue-800">
+    <div className="bg-gradient-to-br from-blue-50 via-white to-blue-50 rounded-3xl shadow-xl border border-blue-200/50 overflow-hidden">
+      {/* Header */}
+      <div className="p-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-4">
+            <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl flex items-center justify-center shadow-lg">
+              <Mail className="h-8 w-8 text-white" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Email Progress</h2>
+              <p className="text-gray-600">Track your email campaign performance</p>
+            </div>
+          </div>
+          <div className="flex items-center space-x-3">
+            <Badge className="bg-blue-100 text-blue-800 border-blue-200 px-2 py-1 text-xs font-medium">
             {emailProgress.length} {emailProgress.length === 1 ? 'Email' : 'Emails'}
           </Badge>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
+            <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+          </div>
+        </div>
+
+        {/* Summary Stats */}
+        <div className="grid grid-cols-4 gap-6 mt-8">
+          <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-blue-100 shadow-sm hover:shadow-md transition-all duration-300">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                <Mail className="h-5 w-5 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Total Sent</p>
+                <p className="text-2xl font-bold text-gray-900">{totalSent.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+          <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-green-100 shadow-sm hover:shadow-md transition-all duration-300">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+                <CheckCircle className="h-5 w-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Delivered</p>
+                <p className="text-2xl font-bold text-gray-900">{totalDelivered.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+                     <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-purple-100 shadow-sm hover:shadow-md transition-all duration-300">
+             <div className="flex items-center space-x-3">
+               <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
+                 <Reply className="h-5 w-5 text-purple-600" />
+               </div>
+               <div>
+                 <p className="text-sm text-gray-600">Replies</p>
+                 <p className="text-2xl font-bold text-gray-900">{totalReplies.toLocaleString()}</p>
+               </div>
+             </div>
+           </div>
+                     <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-orange-100 shadow-sm hover:shadow-md transition-all duration-300">
+             <div className="flex items-center space-x-3">
+               <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+                 <BarChart3 className="h-5 w-5 text-orange-600" />
+               </div>
+               <div>
+                 <p className="text-sm text-gray-600">Reply Rate</p>
+                 <p className="text-2xl font-bold text-gray-900">{replyRate}%</p>
+               </div>
+             </div>
+           </div>
+        </div>
+      </div>
+
+      {/* Email Nodes */}
+      <div className="flex flex-col gap-5 px-4 mb-4">
         {emailProgress.map((ep, index) => (
-          <div key={ep.nodeId} className="bg-white rounded-xl p-6 border border-blue-100 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <span className="text-sm font-bold text-blue-600">{index + 1}</span>
+          <div key={ep.index} className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-blue-100 shadow-sm hover:shadow-lg transition-all duration-300 group">
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center space-x-4">
+                <div className="relative">
+                  <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-700 rounded-xl flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform duration-300">
+                    <span className="text-sm font-bold text-white">{index + 1}</span>
+                  </div>
+                  {ep.progressPercentage >= 100 && (
+                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
+                      <Check className="h-3 w-3 text-white" />
+                    </div>
+                  )}
                 </div>
                 <div>
-                  <h4 className="font-semibold text-gray-900">{ep.nodeName}</h4>
-                  <p className="text-sm text-gray-600">
-                    {ep.isFollowUp ? 'Follow-up' : 'Initial'} • {ep.totalLeads} leads
-                  </p>
+                  <h4 className="text-base font-semibold text-gray-900 group-hover:text-blue-700 transition-colors duration-300">{ep.nodeName}</h4>
+                  <div className="flex items-center space-x-3 mt-1">
+                    <Badge 
+                      variant="outline" 
+                      className={`text-xs px-2 py-1 ${
+                        ep.isFollowUp 
+                          ? 'bg-purple-50 text-purple-700 border-purple-200' 
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                      }`}
+                    >
+                      {ep.isFollowUp ? 'Follow-up' : 'Initial'}
+                    </Badge>
+                    <span className="text-sm text-gray-600">•</span>
+                    <span className="text-sm text-gray-600">{ep.totalLeads} leads</span>
+                  </div>
                 </div>
               </div>
-              <Badge 
-                variant={ep.progressPercentage >= 100 ? "default" : "secondary"}
-                className={`${
-                  ep.progressPercentage >= 100 
-                    ? 'bg-green-100 text-green-800 border-green-200' 
-                    : 'bg-blue-100 text-blue-800 border-blue-200'
-                }`}
-              >
-                {ep.progressPercentage}%
-              </Badge>
+              <div className="text-right flex gap-2 items-center">
+              <div className="bg-gray-50 rounded-xl p-2 text-center hover:bg-gray-100 transition-colors duration-300">
+                <div className="text-xl font-bold text-blue-600 mb-1">{ep.sentEmails ?? 0}</div>
+                <div className="text-xs text-gray-600 font-medium">Sent</div>
+              </div>
+              <div className="bg-gray-50 rounded-xl p-2 text-center hover:bg-gray-100 transition-colors duration-300">
+                <div className="text-xl font-bold text-green-600 mb-1">{ep.deliveredEmails ?? 0}</div>
+                <div className="text-xs text-gray-600 font-medium">Delivered</div>
+              </div>
+              <div>
+                <div className={`text-2xl font-bold ${
+                  ep.progressPercentage >= 100 ? 'text-green-600' : 'text-blue-600'
+                }`}>
+                  {ep.progressPercentage ?? 0}%
+                </div>
+                <div className="text-xs text-gray-600">Complete</div>
+                </div>
+              </div>
             </div>
 
             <ModernProgressBar
               value={ep.progressPercentage ?? 0}
               variant={ep.progressPercentage >= 100 ? "success" : "primary"}
-              size="lg"
+              size="md"
               showAnimation={ep.progressPercentage < 100}
               showPercentage={false}
-              className="mb-4"
+              className="mb-6"
             />
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="text-center">
-                <div className="text-lg font-bold text-blue-600">{ep.sentEmails ?? 0}</div>
-                <div className="text-xs text-gray-600">Sent</div>
-              </div>
-              <div className="text-center">
-                <div className="text-lg font-bold text-green-600">{ep.deliveredEmails ?? 0}</div>
-                <div className="text-xs text-gray-600">Delivered</div>
-              </div>
-              <div className="text-center">
-                <div className="text-lg font-bold text-purple-600">{ep.openedEmails ?? 0}</div>
-                <div className="text-xs text-gray-600">Opened</div>
-              </div>
-              <div className="text-center">
-                <div className="text-lg font-bold text-orange-600">{ep.repliesReceived ?? 0}</div>
-                <div className="text-xs text-gray-600">Replies</div>
-              </div>
-            </div>
-
             {ep.lastSentAt && (
-              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-sm text-gray-600">
-                <span>Last sent: {ep.lastSentAt ? new Date(ep.lastSentAt).toLocaleDateString() : 'N/A'}</span>
+              <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-sm">
+                <div className="flex items-center space-x-2 text-gray-600">
+                  <Clock className="h-4 w-4" />
+                  <span>Last sent: {new Date(ep.lastSentAt).toLocaleDateString()}</span>
+                </div>
+                <div className="flex items-center space-x-2 text-gray-600">
+                  <Users className="h-4 w-4" />
                 <span>{ep.reachedLeads ?? 0}/{ep.totalLeads ?? 0} leads reached</span>
+                </div>
               </div>
             )}
           </div>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }
 
@@ -265,59 +349,158 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
 const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
   if (!smsProgress || smsProgress.length === 0) {
     return (
-      <Card className="bg-gradient-to-br from-green-50 to-green-100 border-green-200">
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-3 text-green-900">
-            <Smartphone className="h-6 w-6" />
-            <span>SMS Progress</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-center py-8 text-green-700">
-            <Info className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p className="text-lg font-medium">No SMS progress data available</p>
+      <div className="bg-gradient-to-br from-green-50 via-white to-green-50 rounded-3xl shadow-xl border border-green-200/50 overflow-hidden">
+        <div className="p-4">
+          <div className="flex items-center space-x-4 mb-6">
+            <div className="w-16 h-16 bg-gradient-to-br from-green-500 to-green-700 rounded-2xl flex items-center justify-center shadow-lg">
+              <Smartphone className="h-8 w-8 text-white" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-gray-900">SMS Progress</h2>
+              <p className="text-gray-600">Track your SMS campaign performance</p>
+            </div>
           </div>
-        </CardContent>
-      </Card>
+          <div className="text-center py-12">
+            <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Info className="h-12 w-12 text-green-500" />
+            </div>
+            <h3 className="text-xl font-semibold text-gray-900 mb-2">No SMS Data Available</h3>
+            <p className="text-gray-600">SMS progress will appear here once your campaign starts</p>
+          </div>
+        </div>
+      </div>
     )
   }
 
+  const totalSent = smsProgress.reduce((sum, sp) => sum + (sp.sentSMS || 0), 0)
+  const totalDelivered = smsProgress.reduce((sum, sp) => sum + (sp.deliveredSMS || 0), 0)
+  const totalReplies = smsProgress.reduce((sum, sp) => sum + (sp.repliesReceived || 0), 0)
+  const deliveryRate = totalSent > 0 ? ((totalDelivered / totalSent) * 100).toFixed(1) : 0
+  const replyRate = totalDelivered > 0 ? ((totalReplies / totalDelivered) * 100).toFixed(1) : 0
+
   return (
-    <Card className="bg-gradient-to-br from-green-50 to-green-100 border-green-200">
-      <CardHeader>
-        <CardTitle className="flex items-center space-x-3 text-green-900">
-          <Smartphone className="h-6 w-6" />
-          <span>SMS Progress</span>
-          <Badge variant="secondary" className="ml-auto bg-green-200 text-green-800">
+    <div className="bg-gradient-to-br from-green-50 via-white to-green-50 rounded-3xl shadow-xl border border-green-200/50 overflow-hidden">
+      {/* Header */}
+      <div className="p-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-4">
+            <div className="w-16 h-16 bg-gradient-to-br from-green-500 to-green-700 rounded-2xl flex items-center justify-center shadow-lg">
+              <Smartphone className="h-8 w-8 text-white" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-gray-900">SMS Progress</h2>
+              <p className="text-gray-600">Track your SMS campaign performance</p>
+            </div>
+          </div>
+          <div className="flex items-center space-x-3">
+            <Badge className="bg-green-100 text-green-800 border-green-200 px-4 py-2 text-sm font-medium">
             {smsProgress.length} {smsProgress.length === 1 ? 'Node' : 'Nodes'}
           </Badge>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
+            <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+          </div>
+        </div>
+
+        {/* Summary Stats */}
+        <div className="grid grid-cols-4 gap-6 mt-8">
+          <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-green-100 shadow-sm hover:shadow-md transition-all duration-300">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+                <Smartphone className="h-5 w-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Total Sent</p>
+                <p className="text-2xl font-bold text-gray-900">{totalSent.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+          <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-blue-100 shadow-sm hover:shadow-md transition-all duration-300">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                <CheckCircle className="h-5 w-5 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Delivered</p>
+                <p className="text-2xl font-bold text-gray-900">{totalDelivered.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+          <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-purple-100 shadow-sm hover:shadow-md transition-all duration-300">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
+                <Reply className="h-5 w-5 text-purple-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Replies</p>
+                <p className="text-2xl font-bold text-gray-900">{totalReplies.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+          <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-orange-100 shadow-sm hover:shadow-md transition-all duration-300">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+                <BarChart3 className="h-5 w-5 text-orange-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Reply Rate</p>
+                <p className="text-2xl font-bold text-gray-900">{replyRate}%</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SMS Nodes */}
+      <div className="flex flex-col gap-4 px-4 mb-4 space-y-6">
         {smsProgress.map((sp, index) => (
-          <div key={sp.nodeId} className="bg-white rounded-xl p-6 border border-green-100 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                  <span className="text-sm font-bold text-green-600">{index + 1}</span>
+          <div key={sp.nodeId} className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-green-100 shadow-sm hover:shadow-lg transition-all duration-300 group">
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center space-x-4">
+                <div className="relative">
+                  <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-700 rounded-xl flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform duration-300">
+                    <span className="text-sm font-bold text-white">{index + 1}</span>
+                  </div>
+                  {sp.progressPercentage >= 100 && (
+                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
+                      <Check className="h-3 w-3 text-white" />
+                    </div>
+                  )}
                 </div>
                 <div>
-                  <h4 className="font-semibold text-gray-900">{sp.nodeName}</h4>
-                  <p className="text-sm text-gray-600">
-                    {sp.isFollowUp ? 'Follow-up' : 'Initial'} • {sp.totalLeads} leads
-                  </p>
+                  <h4 className="text-lg font-semibold text-gray-900 group-hover:text-green-700 transition-colors duration-300">{sp.nodeName}</h4>
+                  <div className="flex items-center space-x-3 mt-1">
+                    <Badge 
+                      variant="outline" 
+                      className={`text-xs px-2 py-1 ${
+                        sp.isFollowUp 
+                          ? 'bg-purple-50 text-purple-700 border-purple-200' 
+                          : 'bg-green-50 text-green-700 border-green-200'
+                      }`}
+                    >
+                      {sp.isFollowUp ? 'Follow-up' : 'Initial'}
+                    </Badge>
+                    <span className="text-sm text-gray-600">•</span>
+                    <span className="text-sm text-gray-600">{sp.totalLeads} leads</span>
+                  </div>
                 </div>
               </div>
-              <Badge 
-                variant={sp.progressPercentage >= 100 ? "default" : "secondary"}
-                className={`${
-                  sp.progressPercentage >= 100 
-                    ? 'bg-green-100 text-green-800 border-green-200' 
-                    : 'bg-green-100 text-green-800 border-green-200'
-                }`}
-              >
+              <div className="text-right flex gap-2 items-center">
+                <div className="bg-gray-50 rounded-xl p-4 text-center hover:bg-gray-100 transition-colors duration-300">
+                  <div className="text-xl font-bold text-green-600 mb-1">{sp.sentSMS ?? 0}</div>
+                  <div className="text-xs text-gray-600 font-medium">Sent</div>
+                </div>
+                <div className="bg-gray-50 rounded-xl p-2 text-center hover:bg-gray-100 transition-colors duration-300">
+                  <div className="text-xl font-bold text-blue-600 mb-1">{sp.deliveredSMS ?? 0}</div>
+                  <div className="text-xs text-gray-600 font-medium">Delivered</div>
+                </div>
+                <div>
+                  <div className={`text-3xl font-bold ${
+                    sp.progressPercentage >= 100 ? 'text-green-600' : 'text-green-600'
+                  }`}>
                 {sp.progressPercentage ?? 0}%
-              </Badge>
+                  </div>
+                  <div className="text-sm text-gray-600">Complete</div>
+                </div>
+              </div>
             </div>
 
             <ModernProgressBar
@@ -326,38 +509,26 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
               size="lg"
               showAnimation={sp.progressPercentage < 100}
               showPercentage={false}
-              className="mb-4"
+              className="mb-6"
             />
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="text-center">
-                <div className="text-lg font-bold text-green-600">{sp.sentSMS ?? 0}</div>
-                <div className="text-xs text-gray-600">Sent</div>
-              </div>
-              <div className="text-center">
-                <div className="text-lg font-bold text-blue-600">{sp.deliveredSMS ?? 0}</div>
-                <div className="text-xs text-gray-600">Delivered</div>
-              </div>
-              <div className="text-center">
-                <div className="text-lg font-bold text-purple-600">{sp.repliesReceived ?? 0}</div>
-                <div className="text-xs text-gray-600">Replies</div>
-              </div>
-              <div className="text-center">
-                <div className="text-lg font-bold text-red-600">{sp.failedSMS ?? 0}</div>
-                <div className="text-xs text-gray-600">Failed</div>
-              </div>
-            </div>
 
             {sp.lastSentAt && (
-              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-sm text-gray-600">
-                <span>Last sent: {sp.lastSentAt ? new Date(sp.lastSentAt).toLocaleDateString() : 'N/A'}</span>
+              <div className="pt-4 border-t border-gray-100 flex items-center justify-between text-sm">
+                <div className="flex items-center space-x-2 text-gray-600">
+                  <Clock className="h-4 w-4" />
+                  <span>Last sent: {new Date(sp.lastSentAt).toLocaleDateString()}</span>
+                </div>
+                <div className="flex items-center space-x-2 text-gray-600">
+                  <Users className="h-4 w-4" />
                 <span>{sp.reachedLeads ?? 0}/{sp.totalLeads ?? 0} leads reached</span>
+                </div>
               </div>
             )}
           </div>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }
 

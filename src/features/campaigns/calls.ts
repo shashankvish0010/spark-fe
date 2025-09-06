@@ -190,6 +190,33 @@ export interface AvailableAccountsResponse {
   };
 }
 
+// Delete connected accounts interfaces
+export interface DeleteConnectedAccountsRequest {
+  email: string[];
+  sms: string[];
+  linkedin: string[];
+}
+
+export interface DeleteConnectedAccountsResponse {
+  success: boolean;
+  message: string;
+  deletedAccounts?: {
+    email?: string[];
+    sms?: string[];
+    linkedin?: string[];
+  };
+  errors?: string[];
+}
+
+export interface DeleteConnectedAccountsConflictResponse {
+  error: string;
+  conflictingAccounts: {
+    email: string[];
+    sms: string[];
+    linkedin: string[];
+  };
+}
+
 // New interface for campaign daily limit
 export interface CampaignDailyLimitResponse {
   success: boolean;
@@ -1031,10 +1058,18 @@ export const campaignCalls = {
     startDate?: string;
     timeZone?: string;
     sendingWindow?: string;
+    language?: string;
     autoStopOnReply?: boolean;
     channelSpacing?: boolean;
     personalization?: boolean;
     trackEngagement?: boolean;
+    aiResponses?: boolean;
+    timing?: {
+      startTime: string;
+      endTime: string;
+      activeDays: string[];
+      isActive: boolean;
+    };
   }): Promise<{
     message: string;
     data: any; // campaign config object
@@ -1224,6 +1259,18 @@ export const campaignCalls = {
       return response.data;
     } catch (error) {
       console.error('Error fetching campaign analytics progress:', error);
+      throw error;
+    }
+  },
+
+  // Delete connected accounts
+  deleteConnectedAccounts: async (data: DeleteConnectedAccountsRequest): Promise<DeleteConnectedAccountsResponse> => {
+    try {
+      const url = `${API_ENDPOINTS.CAMPAIGNS.USER_CONNECTED_ACCOUNTS}`;
+      const response = await apiClient.delete(url, { data });
+      return response.data.error ? response.data.error : response.data;
+    } catch (error: any) {
+      // Handle other errors
       throw error;
     }
   },

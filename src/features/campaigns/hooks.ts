@@ -44,7 +44,9 @@ import {
   type CampaignAnalyticsResponse,
   type CampaignAnalyticsNodeProgressData,
   type CampaignAnalyticsNodeProgressResponse,
-  type CampaignProgressQueryParams
+  type CampaignProgressQueryParams,
+  type DeleteConnectedAccountsRequest,
+  type DeleteConnectedAccountsResponse
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 import { CampaignChannelsResponse } from '../campaign-settings/calls';
@@ -515,6 +517,7 @@ export const useSyncCampaignConfig = () => {
         startDate?: string;
         timeZone?: string;
         sendingWindow?: string;
+        language?: string;
         aiResponses?: boolean;
         trackEngagement?: boolean;
         timing?: {
@@ -905,6 +908,47 @@ export const useUpdateUserScript = () => {
     onError: (error) => {
       console.error('Error updating script:', error);
       toast.error('Failed to update script. Please try again.');
+    },
+  });
+};
+
+// Delete connected accounts mutation hook
+export const useDeleteConnectedAccounts = () => {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: (data: DeleteConnectedAccountsRequest) => 
+      campaignCalls.deleteConnectedAccounts(data),
+    onSuccess: (response: any) => {
+      console.log('Delete connected accounts response:', response);
+      
+      // Handle success case
+      if (response.data?.success) {
+        // Invalidate connected accounts queries to refetch updated data
+        queryClient.invalidateQueries({ queryKey: [...campaignKeys.all, 'connected-accounts'] });
+        queryClient.invalidateQueries({ queryKey: [...campaignKeys.all, 'available-accounts'] });
+        
+        // Show success message with details - add null checks
+        const deletedAccounts = response.data.deletedAccounts || { email: [], sms: [], linkedin: [] };
+        const deletedCount = (deletedAccounts.email?.length || 0) + 
+                            (deletedAccounts.sms?.length || 0) + 
+                            (deletedAccounts.linkedin?.length || 0);
+        
+        deletedCount > 0 ? toast.success(`${deletedCount} account(s) deleted successfully!`) : toast.success('Account deletion completed');
+        
+        // Show errors if any accounts couldn't be deleted
+        const errors = response.data.errors || [];
+        if (errors.length > 0) {
+          errors.forEach((error: string) => {
+            toast.error(error);
+          });
+        }
+      }
+    },
+    onError: (error: any) => {
+      // The API client already extracts the error message from the response
+      // and shows it via toast, so we just need to log it here
+      console.error('Delete connected accounts error:', error);
     },
   });
 };

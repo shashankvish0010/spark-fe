@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter, useParams, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -19,9 +19,17 @@ import { useCsvRequirementsStore } from "@/src/stores/csv-requirements-store"
 import { useClusteringStore } from "@/src/stores/clustering-store"
 import { DuplicateLeadsSelector } from "@/components/DuplicateLeadsSelector"
 import { ValidationSummary } from "@/components/ValidationSummary"
+import { DragDropFieldMapping } from "@/components/DragDropFieldMapping"
 import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, uploadCalls, processCSVData } from "@/src/features/uploads/calls"
 import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
 import { useCampaignNavigation } from "@/hooks/use-campaign-navigation"
+
+interface Field {
+  name: string
+  label: string
+  type: string
+  required: boolean
+}
 
 const defaultCsvFields = [
   { name: 'first_name', label: 'First Name', type: 'text', required: true },
@@ -50,7 +58,7 @@ export default function UploadLeadPage() {
   if (campaignChannels) {
     const emailField = defaultCsvFields.find(field => field.name === 'email');
     if (emailField) {
-      emailField.required = Array.isArray(campaignChannels.email) && campaignChannels.email.length > 0;
+      emailField.required = Array.isArray(campaignChannels.emails) && campaignChannels.emails.length > 0;
     }
 
     const linkedinField = defaultCsvFields.find(field => field.name === 'linkedin_url');
@@ -64,10 +72,16 @@ export default function UploadLeadPage() {
     }
   }
   
-  const requiredFields = hasRequirements() ? getRequiredFields() : defaultCsvFields.filter(f => f.required)
-  const recommendedFields = hasRequirements() ? getRecommendedFields() : defaultCsvFields.filter(f => !f.required)
-  const csvFieldsSummary = getCsvFieldsSummary()
-  const reasoning = getReasoning()
+  const requiredFields = useMemo(() => {
+    return hasRequirements() ? getRequiredFields() : defaultCsvFields.filter(f => f.required)
+  }, [hasRequirements, getRequiredFields])
+  
+  const recommendedFields = useMemo(() => {
+    return hasRequirements() ? getRecommendedFields() : defaultCsvFields.filter(f => !f.required)
+  }, [hasRequirements, getRecommendedFields])
+  
+  const csvFieldsSummary = useMemo(() => getCsvFieldsSummary(), [getCsvFieldsSummary])
+  const reasoning = useMemo(() => getReasoning(), [getReasoning])
   
   // Upload state
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
@@ -78,6 +92,10 @@ export default function UploadLeadPage() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadResults, setUploadResults] = useState<any>(null)
   const [csvDataSaved, setCsvDataSaved] = useState(false)
+  
+  // Local field state for drag and drop customization
+  const [localRequiredFields, setLocalRequiredFields] = useState<Field[]>(requiredFields)
+  const [localRecommendedFields, setLocalRecommendedFields] = useState<Field[]>(recommendedFields)
   
   // New state for enhanced flow
   const [duplicatesData, setDuplicatesData] = useState<DuplicateLead[]>([])
@@ -225,6 +243,12 @@ export default function UploadLeadPage() {
       })
     }
   }, [isMounted, hasRequirements, getRequiredFields, getRecommendedFields, getApolloFilters, getClayEnrichment])
+
+  // Sync local fields with original fields when they change
+  useEffect(() => {
+    setLocalRequiredFields(requiredFields)
+    setLocalRecommendedFields(recommendedFields)
+  }, [requiredFields, recommendedFields])
 
   // Handle job status updates
   useEffect(() => {
@@ -486,15 +510,22 @@ export default function UploadLeadPage() {
     })
   }
 
-  // Validate required field mappings
+  // Validate required field mappings using local field state
   const validateRequiredFields = () => {
-    const mappedRequiredFields = requiredFields.filter(field => 
+    const mappedRequiredFields = localRequiredFields.filter(field => 
       Object.values(columnMapping).includes(field.name)
     )
     
-    const missingRequiredFields = requiredFields.filter(field => 
+    const missingRequiredFields = localRequiredFields.filter(field => 
       !Object.values(columnMapping).includes(field.name)
     )
+    
+    console.log('Parent validation check:', {
+      localRequiredFields: localRequiredFields.map(f => f.name),
+      mappedRequiredFields: mappedRequiredFields.map(f => f.name),
+      missingRequiredFields: missingRequiredFields.map(f => f.name),
+      columnMapping: columnMapping
+    })
     
     return {
       isValid: missingRequiredFields.length === 0,
@@ -999,150 +1030,25 @@ export default function UploadLeadPage() {
                     <CardHeader>
                       <CardTitle className="text-lg">Field Mapping</CardTitle>
                       <CardDescription>
-                        Map your CSV columns to the recommended fields based on your ICP analysis.
+                        Drag and drop your CSV columns to map them to the recommended fields based on your ICP analysis.
                       </CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="grid gap-6 sm:grid-cols-2">
-                        {/* Required Fields */}
-                        <div className="space-y-3">
-                          <h4 className="font-medium text-sm text-red-600 flex items-center gap-2">
-                            <Star className="h-4 w-4" />
-                            Required Fields *
-                          </h4>
-                          <div className="space-y-3">
-                            {requiredFields.map((field) => (
-                              <div key={field.name} className="space-y-2">
-                                <Label className="text-sm font-medium flex items-center gap-2">
-                                  {field.label} *
-                                  <Badge variant="secondary" className="text-xs">
-                                    {field.type}
-                                  </Badge>
-                                </Label>
-                                <Select
-                                  value={Object.entries(columnMapping).find(([_, value]) => value === field.name)?.[0] || "skip"}
-                                  onValueChange={(csvColumn) => {
-                                    const newMapping = { ...columnMapping }
-                                    Object.keys(newMapping).forEach(key => {
-                                      if (newMapping[key] === field.name) delete newMapping[key]
-                                    })
-                                    if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = field.name
-                                    setColumnMapping(newMapping)
-                                  }}
-                                >
-                                  <SelectTrigger className="w-full">
-                                    <SelectValue placeholder="Select CSV column" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="skip">-- Skip --</SelectItem>
-                                    {csvData[0]?.map((header, index) => {
-                                      if (!header || header.trim() === '') {
-                                        return null
-                                      }
-                                      return (
-                                        <SelectItem key={index} value={header}>
-                                          {header}
-                                        </SelectItem>
-                                      )
-                                    }).filter(Boolean)}
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Recommended Fields */}
-                        <div className="space-y-3">
-                          <h4 className="font-medium text-sm text-blue-600 flex items-center gap-2">
-                            <Info className="h-4 w-4" />
-                            Recommended Fields
-                          </h4>
-                          <div className="space-y-3">
-                            {recommendedFields.map((field) => (
-                              <div key={field.name} className="space-y-2">
-                                <Label className="text-sm font-medium flex items-center gap-2">
-                                  {field.label}
-                                  <Badge variant="outline" className="text-xs">
-                                    {field.type}
-                                  </Badge>
-                                </Label>
-                                <Select
-                                  value={Object.entries(columnMapping).find(([_, value]) => value === field.name)?.[0] || "skip"}
-                                  onValueChange={(csvColumn) => {
-                                    const newMapping = { ...columnMapping }
-                                    Object.keys(newMapping).forEach(key => {
-                                      if (newMapping[key] === field.name) delete newMapping[key]
-                                    })
-                                    if (csvColumn && csvColumn !== 'skip') newMapping[csvColumn] = field.name
-                                    setColumnMapping(newMapping)
-                                  }}
-                                >
-                                  <SelectTrigger className="w-full">
-                                    <SelectValue placeholder="Select CSV column" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="skip">-- Skip --</SelectItem>
-                                    {csvData[0]?.map((header, index) => {
-                                      if (!header || header.trim() === '') {
-                                        return null
-                                      }
-                                      return (
-                                        <SelectItem key={index} value={header}>
-                                          {header}
-                                        </SelectItem>
-                                      )
-                                    }).filter(Boolean)}
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Validation Summary */}
-                      {(() => {
-                        const validation = validateRequiredFields()
-                        return (
-                          <div className="pt-4 border-t">
-                            <div className="mb-4">
-                              <h5 className="font-medium text-sm mb-2">Mapping Summary:</h5>
-                              <div className="grid grid-cols-2 gap-4 text-sm">
-                                <div className="bg-green-50 border border-green-200 rounded p-2">
-                                  <span className="text-green-700">✓ Mapped: {validation?.mappedRequiredFields.length}/{requiredFields.length} required fields</span>
-                                </div>
-                                <div className="bg-blue-50 border border-blue-200 rounded p-2">
-                                  <span className="text-blue-700">○ Mapped: {Object.values(columnMapping).filter(value => recommendedFields.some(f => f.name === value)).length}/{recommendedFields.length} recommended fields</span>
-                                </div>
-                              </div>
-                            </div>
-                            
-                            {!validation?.isValid && (
-                              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
-                                <p className="text-sm text-red-700">
-                                  <strong>Missing required fields:</strong> {validation?.missingRequiredFields.map(f => f.label).join(', ')}
-                                </p>
-                              </div>
-                            )}
-
-                            <Button
-                              onClick={handleProcessLeads}
-                              className="w-full"
-                              disabled={!validation?.isValid || isProcessing || isEnhancedProcessing}
-                            >
-                              {isProcessing || isEnhancedProcessing ? (
-                                <>
-                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                  Uploading...
-                                </>
-                              ) : (
-                                'Process Leads'
-                              )}
-                            </Button>
-                          </div>
-                        )
-                      })()}
+                    <CardContent>
+                      <DragDropFieldMapping
+                        requiredFields={localRequiredFields}
+                        recommendedFields={localRecommendedFields}
+                        csvHeaders={csvData[0]?.filter(header => header && header.trim() !== '') || []}
+                        columnMapping={columnMapping}
+                        onMappingChange={setColumnMapping}
+                        onFieldsChange={(newRequired, newRecommended) => {
+                          // Update the local state to reflect field changes from drag and drop
+                          console.log('Fields changed:', { newRequired, newRecommended })
+                          setLocalRequiredFields(newRequired)
+                          setLocalRecommendedFields(newRecommended)
+                        }}
+                        onProcessLeads={handleProcessLeads}
+                        isProcessing={isProcessing || isEnhancedProcessing}
+                      />
                     </CardContent>
                   </Card>
                 </div>

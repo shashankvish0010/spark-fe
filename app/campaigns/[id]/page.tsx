@@ -43,6 +43,7 @@ import {
 import Link from "next/link"
 import { DuplicateLeadsSelector } from "@/components/DuplicateLeadsSelector"
 import { ValidationSummary } from "@/components/ValidationSummary"
+import { DragDropFieldMapping } from "@/components/DragDropFieldMapping"
 import { useEnhancedCSVProcessor, parseCSV, validateCSVFile, useJobStatus } from "@/src/features/uploads/hooks"
 import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, QueueUploadResponse } from "@/src/features/uploads/calls"
 import { toast } from "sonner"

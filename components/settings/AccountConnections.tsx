@@ -3,8 +3,9 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { useUserConnectedAccounts } from "@/src/features/campaigns/hooks"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { useUserConnectedAccounts, useDeleteConnectedAccounts } from "@/src/features/campaigns/hooks"
 import { useRouter } from "next/navigation"
 
 import { 
@@ -27,12 +28,45 @@ const mockConnectedAccounts = {
 export function AccountConnections() {
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false)
   const [isLinkedinModalOpen, setIsLinkedinModalOpen] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState<string | null>(null)
+  const [accountToDelete, setAccountToDelete] = useState<{type: 'email' | 'sms' | 'linkedin', account: string} | null>(null)
   const router = useRouter()
 
   const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts, error: accountsError } = useUserConnectedAccounts()
+  const deleteConnectedAccounts = useDeleteConnectedAccounts()
 
-  const handleRemoveAccount = (type: 'email' | 'sms' | 'linkedin', account: string) => {
-    toast.success(`${account} removed successfully`)
+  const handleRemoveAccountClick = (type: 'email' | 'sms' | 'linkedin', account: string) => {
+    setAccountToDelete({ type, account })
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!accountToDelete) return
+    
+    const { type, account } = accountToDelete
+    setDeletingAccount(account)
+    
+    try {
+      // Prepare the delete request with only the specific account
+      const deleteRequest = {
+        email: type === 'email' ? [account] : [],
+        sms: type === 'sms' ? [account] : [],
+        linkedin: type === 'linkedin' ? [account] : []
+      }
+      
+      await deleteConnectedAccounts.mutateAsync(deleteRequest)
+      toast.success(`${ deleteConnectedAccounts.data.success ? deleteConnectedAccounts.data.message : deleteConnectedAccounts.data}`)
+      refetchConnectedAccounts()
+    } catch (error) {
+      // Error handling is done in the hook
+      console.error('Failed to delete account:', error)
+    } finally {
+      setDeletingAccount(null)
+      setAccountToDelete(null)
+    }
+  }
+
+  const handleCancelDelete = () => {
+    setAccountToDelete(null)
   }
 
   return (
@@ -58,7 +92,12 @@ export function AccountConnections() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          { connectedAccounts && connectedAccounts?.data?.connectedAccounts.email.length > 0 && (
+          {isLoadingAccounts ? (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="h-6 w-6 animate-spin" />
+              <span className="ml-2 text-sm text-gray-600">Loading accounts...</span>
+            </div>
+          ) : connectedAccounts && connectedAccounts?.data?.connectedAccounts.email.length > 0 ? (
             <div className="space-y-3">
               <div className="text-sm font-medium text-gray-700">Connected Accounts:</div>
               <div className="flex flex-wrap gap-2">
@@ -66,12 +105,18 @@ export function AccountConnections() {
                   <Pill
                     key={account}
                     variant="email"
-                    onRemove={() => handleRemoveAccount('email', account)}
+                    onRemove={() => handleRemoveAccountClick('email', account)}
+                    disabled={deletingAccount === account || deleteConnectedAccounts.isPending}
                   >
                     {account}
+                    {deletingAccount === account && <Loader2 className="h-3 w-3 ml-1 animate-spin" />}
                   </Pill>
                 ))}
               </div>
+            </div>
+          ) : (
+            <div className="text-center py-4 text-gray-500 text-sm">
+              No email accounts connected yet
             </div>
           )}
         </CardContent>
@@ -98,7 +143,12 @@ export function AccountConnections() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {connectedAccounts && connectedAccounts?.data?.connectedAccounts.sms && connectedAccounts?.data?.connectedAccounts.sms.length > 0 && (
+          {isLoadingAccounts ? (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="h-6 w-6 animate-spin" />
+              <span className="ml-2 text-sm text-gray-600">Loading accounts...</span>
+            </div>
+          ) : connectedAccounts && connectedAccounts?.data?.connectedAccounts.sms && connectedAccounts?.data?.connectedAccounts.sms.length > 0 ? (
             <div className="space-y-3">
               <div className="text-sm font-medium text-gray-700">Connected Accounts:</div>
               <div className="flex flex-wrap gap-2">
@@ -106,12 +156,18 @@ export function AccountConnections() {
                   <Pill
                     key={account}
                     variant="sms"
-                    onRemove={() => handleRemoveAccount('sms', account)}
+                    onRemove={() => handleRemoveAccountClick('sms', account)}
+                    disabled={deletingAccount === account || deleteConnectedAccounts.isPending}
                   >
                     {account}
+                    {deletingAccount === account && <Loader2 className="h-3 w-3 ml-1 animate-spin" />}
                   </Pill>
                 ))}
               </div>
+            </div>
+          ) : (
+            <div className="text-center py-4 text-gray-500 text-sm">
+              No SMS accounts connected yet
             </div>
           )}
         </CardContent>
@@ -140,7 +196,12 @@ export function AccountConnections() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {connectedAccounts && connectedAccounts?.data?.connectedAccounts.linkedin.length > 0 && (
+          {isLoadingAccounts ? (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="h-6 w-6 animate-spin" />
+              <span className="ml-2 text-sm text-gray-600">Loading accounts...</span>
+            </div>
+          ) : connectedAccounts && connectedAccounts?.data?.connectedAccounts.linkedin.length > 0 ? (
             <div className="space-y-3">
               <div className="text-sm font-medium text-gray-700">Connected Accounts:</div>
               <div className="flex flex-wrap gap-2">
@@ -148,12 +209,18 @@ export function AccountConnections() {
                   <Pill
                     key={account}
                     variant="linkedin"
-                    onRemove={() => handleRemoveAccount('linkedin', account)}
+                    onRemove={() => handleRemoveAccountClick('linkedin', account)}
+                    disabled={deletingAccount === account || deleteConnectedAccounts.isPending}
                   >
                     {account}
+                    {deletingAccount === account && <Loader2 className="h-3 w-3 ml-1 animate-spin" />}
                   </Pill>
                 ))}
               </div>
+            </div>
+          ) : (
+            <div className="text-center py-4 text-gray-500 text-sm">
+              No LinkedIn accounts connected yet
             </div>
           )}
         </CardContent>
@@ -179,6 +246,39 @@ export function AccountConnections() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={!!accountToDelete} onOpenChange={handleCancelDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Connected Account</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete <strong>{accountToDelete?.account}</strong>? 
+              This action cannot be undone. If this account is currently being used by running campaigns, 
+              the deletion will be prevented.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleCancelDelete} disabled={!!deletingAccount}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={handleConfirmDelete} 
+              disabled={!!deletingAccount}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {deletingAccount ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                'Delete Account'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -5,12 +5,77 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { Save, Loader2, Sparkles, Target, GitBranch, Edit, AlertCircle } from "lucide-react"
-import { useUpdateCampaignAdvanced } from "@/src/features/campaign-settings"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Label } from "@/components/ui/label"
+import { Save, Loader2, Sparkles, Target, GitBranch, Edit, AlertCircle, Globe } from "lucide-react"
+import { useUpdateCampaignAdvanced, useCampaignEditStatus } from "@/src/features/campaign-settings"
 import { useRouter } from "next/navigation"
 import { useIcpSubmissions } from "@/features/icp"
 import { CustomForm } from "@/components/CustomForm"
 import { toast } from "sonner"
+
+export enum SupportedLanguage {
+  ENGLISH = 'English',
+  ALBANIAN = 'Albanian',
+  AMHARIC = 'Amharic',
+  ARABIC = 'Arabic',
+  ARMENIAN = 'Armenian',
+  BENGALI = 'Bengali',
+  BOSNIAN = 'Bosnian',
+  BULGARIAN = 'Bulgarian',
+  BURMESE = 'Burmese',
+  CATALAN = 'Catalan',
+  CHINESE = 'Chinese',
+  CROATIAN = 'Croatian',
+  CZECH = 'Czech',
+  DANISH = 'Danish',
+  DUTCH = 'Dutch',
+  ESTONIAN = 'Estonian',
+  FINNISH = 'Finnish',
+  FRENCH = 'French',
+  GEORGIAN = 'Georgian',
+  GERMAN = 'German',
+  GREEK = 'Greek',
+  GUJARATI = 'Gujarati',
+  HINDI = 'Hindi',
+  HUNGARIAN = 'Hungarian',
+  ICELANDIC = 'Icelandic',
+  INDONESIAN = 'Indonesian',
+  ITALIAN = 'Italian',
+  JAPANESE = 'Japanese',
+  KANNADA = 'Kannada',
+  KAZAKH = 'Kazakh',
+  KOREAN = 'Korean',
+  LATVIAN = 'Latvian',
+  LITHUANIAN = 'Lithuanian',
+  MACEDONIAN = 'Macedonian',
+  MALAY = 'Malay',
+  MALAYALAM = 'Malayalam',
+  MARATHI = 'Marathi',
+  MONGOLIAN = 'Mongolian',
+  NORWEGIAN = 'Norwegian',
+  PERSIAN = 'Persian',
+  POLISH = 'Polish',
+  PORTUGUESE = 'Portuguese',
+  PUNJABI = 'Punjabi',
+  ROMANIAN = 'Romanian',
+  RUSSIAN = 'Russian',
+  SERBIAN = 'Serbian',
+  SLOVAK = 'Slovak',
+  SLOVENIAN = 'Slovenian',
+  SOMALI = 'Somali',
+  SPANISH = 'Spanish',
+  SWAHILI = 'Swahili',
+  SWEDISH = 'Swedish',
+  TAGALOG = 'Tagalog',
+  TAMIL = 'Tamil',
+  TELUGU = 'Telugu',
+  THAI = 'Thai',
+  TURKISH = 'Turkish',
+  UKRAINIAN = 'Ukrainian',
+  URDU = 'Urdu',
+  VIETNAMESE = 'Vietnamese'
+}
 
 interface CampaignAdvancedSettingsProps {
   campaign: any
@@ -20,7 +85,18 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
   const [formData, setFormData] = useState({
     aiResponses: campaign?.config?.aiResponses ?? true,
     trackEngagement: campaign?.config?.trackEngagement ?? true,
+    language: campaign?.config?.language ?? SupportedLanguage.ENGLISH,
   })
+
+  // Track original values to detect changes
+  const [originalData, setOriginalData] = useState({
+    aiResponses: campaign?.config?.aiResponses ?? true,
+    trackEngagement: campaign?.config?.trackEngagement ?? true,
+    language: campaign?.config?.language ?? SupportedLanguage.ENGLISH,
+  })
+
+  // Track if any changes have been made
+  const [hasChanges, setHasChanges] = useState(false)
 
   // Add ICP form state
   const [showIcpForm, setShowIcpForm] = useState(false)
@@ -31,16 +107,23 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
   // Use the new hook
   const updateAdvanced = useUpdateCampaignAdvanced(campaign?.id || '')
   
+  // Check campaign edit status
+  const { data: editStatus, isLoading: isLoadingEditStatus } = useCampaignEditStatus(campaign?.id || '')
+  
   // Check ICP submission status
   const { data: icpSubmissions } = useIcpSubmissions(campaign?.id)
 
   // Populate form when campaign data loads
   useEffect(() => {
     if (campaign) {
-      setFormData({
+      const initialData = {
         aiResponses: campaign.config?.aiResponses ?? true,
         trackEngagement: campaign.config?.trackEngagement ?? true,
-      })
+        language: campaign.config?.language ?? SupportedLanguage.ENGLISH,
+      }
+      setFormData(initialData)
+      setOriginalData(initialData)
+      setHasChanges(false)
     }
   }, [campaign])
   
@@ -52,6 +135,16 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
       setIcpFormCompleted(false)
     }
   }, [icpSubmissions])
+
+  // Check for changes whenever formData changes
+  useEffect(() => {
+    const hasFormChanges = 
+      formData.aiResponses !== originalData.aiResponses ||
+      formData.trackEngagement !== originalData.trackEngagement ||
+      formData.language !== originalData.language
+    
+    setHasChanges(hasFormChanges)
+  }, [formData, originalData])
 
   const handleAdvancedSettingChange = (setting: string, value: boolean) => {
     if (setting === "aiResponses" && value && !icpFormCompleted) {
@@ -88,7 +181,12 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
       await updateAdvanced.mutateAsync({
         aiResponses: formData.aiResponses,
         trackEngagement: formData.trackEngagement,
+        language: formData.language,
       })
+      
+      // Update original data after successful save
+      setOriginalData(formData)
+      setHasChanges(false)
     } catch (error) {
       // Error handling is done in the hook
       console.error('Failed to update advanced settings:', error)
@@ -98,15 +196,26 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
   const handleEditSequence = () => {
     if (!campaign?.id) return
     
+    // Check if editing is allowed before navigating
+    if (!canEditSequence) {
+      toast.error(editStatus?.message || "Campaign is running, cannot edit sequence")
+      return
+    }
+    
     // Navigate to sequencer with edit mode
     router.push(`/sequencer?campaignId=${campaign.id}&mode=edit`)
   }
 
-  // Determine campaign execution status
+  // Determine campaign execution status based on API response
   const getCampaignExecutionStatus = () => {
     if (!campaign) return 'unknown'
     
-    // Check if campaign has been executed
+    // If we have edit status from API, use that
+    if (editStatus !== undefined) {
+      return editStatus.canEdit ? 'fresh' : 'executed'
+    }
+    
+    // Fallback to local logic if API is still loading
     const hasExecution = campaign.lastExecution || campaign.nextExecution
     const isRunning = campaign.status === 'running'
     const isCompleted = campaign.status === 'completed'
@@ -120,6 +229,7 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
 
   const executionStatus = getCampaignExecutionStatus()
   const isFreshCampaign = executionStatus === 'fresh'
+  const canEditSequence = editStatus?.canEdit ?? (executionStatus === 'fresh')
 
   return (
     <div className="space-y-6">
@@ -130,6 +240,39 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-4">
+            {/* Campaign Language Setting */}
+            <div className="p-4 rounded-xl bg-gray-50">
+              <div className="flex items-center space-x-3 mb-3">
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <Globe className="h-5 w-5 text-blue-600" />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="text-sm font-medium text-gray-900">Campaign Language</div>
+                  <p className="text-sm text-gray-500">
+                    Select the language for your campaign messages
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="language">Language</Label>
+                <Select 
+                  value={formData.language} 
+                  onValueChange={(value) => setFormData(prev => ({ ...prev, language: value as SupportedLanguage }))}
+                >
+                  <SelectTrigger id="language">
+                    <SelectValue placeholder="Select language" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {Object.values(SupportedLanguage).map((language) => (
+                      <SelectItem key={language} value={language}>
+                        {language}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             {/* AI Response Setting */}
             <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50">
               <div className="flex items-center space-x-3">
@@ -137,7 +280,7 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
                   <Sparkles className="h-5 w-5 text-purple-600" />
                 </div>
                 <div className="space-y-0.5">
-                  <div className="text-sm font-medium text-gray-900">AI Response</div>
+                  <div className="text-sm font-medium text-gray-900">AI Response (Coming Soon)</div>
                   <p className="text-sm text-gray-500">
                     Enable AI-powered response generation
                     {!icpFormCompleted && (
@@ -151,7 +294,8 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
               <Checkbox
                 checked={Boolean(formData.aiResponses)}
                 onCheckedChange={(checked) => handleAdvancedSettingChange("aiResponses", Boolean(checked))}
-                disabled={!icpFormCompleted && formData.aiResponses}
+                // disabled={!icpFormCompleted && formData.aiResponses}
+                disabled
               />
             </div>
 
@@ -185,8 +329,8 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
         <CardFooter className="flex justify-end">
           <Button 
             onClick={handleSave} 
-            disabled={updateAdvanced.isPending} 
-            className="rounded-xl bg-yellow-500 hover:bg-yellow-600"
+            disabled={updateAdvanced.isPending || !hasChanges} 
+            className="rounded-xl bg-yellow-500 hover:bg-yellow-600 disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
             {updateAdvanced.isPending ? (
               <>
@@ -216,15 +360,15 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
           {/* Execution Status Badge */}
           <div className="flex items-center gap-2">
             <Badge 
-              variant={isFreshCampaign ? "default" : "secondary"}
-              className={isFreshCampaign ? "bg-green-100 text-green-800" : "bg-orange-100 text-orange-800"}
+              variant={canEditSequence ? "default" : "secondary"}
+              className={canEditSequence ? "bg-green-100 text-green-800" : "bg-orange-100 text-orange-800"}
             >
-              {isFreshCampaign ? "Fresh Campaign" : "Executed Campaign"}
+              {canEditSequence ? "Editable Campaign" : "Running Campaign"}
             </Badge>
-            {!isFreshCampaign && (
+            {!canEditSequence && (
               <div className="flex items-center gap-1 text-xs text-orange-600">
                 <AlertCircle className="h-3 w-3" />
-                Limited editing available
+                {isLoadingEditStatus ? "Checking status..." : "Sequence editing disabled"}
               </div>
             )}
           </div>
@@ -238,9 +382,9 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
               <div className="space-y-0.5">
                 <div className="text-sm font-medium text-gray-900">Campaign Sequence</div>
                 <p className="text-sm text-gray-500">
-                  {isFreshCampaign 
+                  {canEditSequence 
                     ? "Create or edit the complete sequence of messages for your campaign"
-                    : "Edit message content only (sequence structure is locked)"
+                    : "Sequence editing is disabled while campaign is running"
                   }
                 </p>
                 {campaign?.sequence && (
@@ -255,22 +399,23 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
               size="sm" 
               className="rounded-xl"
               onClick={handleEditSequence}
+              disabled={!canEditSequence || isLoadingEditStatus}
+              title={!canEditSequence ? editStatus?.message || "Campaign is running, cannot edit sequence" : "Edit campaign sequence"}
             >
               <Edit className="h-4 w-4 mr-2" />
-              Edit Sequence
+              {isLoadingEditStatus ? "Checking..." : "Edit Sequence"}
             </Button>
           </div>
 
           {/* Editing Permissions Info */}
-          {!isFreshCampaign && (
+          {!canEditSequence && (
             <div className="p-4 bg-orange-50 rounded-xl border border-orange-200">
               <div className="flex items-start gap-2">
                 <AlertCircle className="h-5 w-5 text-orange-600 mt-0.5 flex-shrink-0" />
                 <div className="text-sm text-orange-800">
-                  <p className="font-medium mb-1">Limited Editing Mode</p>
+                  <p className="font-medium mb-1">Sequence Editing Disabled</p>
                   <p className="text-xs">
-                    Since this campaign has already been executed, you can only edit message content. 
-                    Sequence structure, timing, and flow cannot be modified to maintain campaign integrity.
+                    {editStatus?.message || "Campaign is running, cannot edit sequence. Sequence structure, timing, and flow cannot be modified to maintain campaign integrity."}
                   </p>
                 </div>
               </div>

@@ -31,7 +31,7 @@ export default function CreateCampaignPage() {
     setCurrentStep,
     isStepCompleted,
     getStepStatus,
-    resetCampaignCreation,
+    startNewCampaign,
   } = useCampaignCreationStore()
   
   const { getProgressPercentage } = useCampaignNavigation()
@@ -229,7 +229,7 @@ export default function CreateCampaignPage() {
           {(campaignId || campaignName || campaignDescription) && (
             <Button 
               onClick={() => {
-                resetCampaignCreation();
+                startNewCampaign();
                 
                 // Clear URL parameters
                 const url = new URL(window.location.href);

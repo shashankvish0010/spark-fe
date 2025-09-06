@@ -28,6 +28,7 @@ export interface CampaignTimingSettings {
 export interface CampaignAdvancedSettings {
   aiResponses?: boolean;
   trackEngagement?: boolean;
+  language?: string;
 }
 
 // API Response Types
@@ -43,7 +44,7 @@ export interface CampaignGeneralResponse {
 export interface CampaignChannelsResponse {
   message: string;
   data: {
-    email: string[];
+    emails: string[];
     sms: string[];
     linkedin: string[];
   };
@@ -66,7 +67,19 @@ export interface CampaignAdvancedResponse {
   data: {
     aiResponses: boolean;
     trackEngagement: boolean;
+    language: string;
   };
+}
+
+// Campaign Edit Status Types
+export interface CampaignEditStatusResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface CampaignEditStatusErrorResponse {
+  success: false;
+  error: string;
 }
 
 // API Calls
@@ -115,6 +128,16 @@ export const campaignSettingsCalls = {
     const response = await apiClient.put(
       API_ENDPOINTS.CAMPAIGN_SETTINGS.ADVANCED(campaignId),
       settings
+    );
+    return response.data;
+  },
+
+  // Check Campaign Edit Status
+  checkEditStatus: async (
+    campaignId: string
+  ): Promise<CampaignEditStatusResponse | CampaignEditStatusErrorResponse> => {
+    const response = await apiClient.get(
+      API_ENDPOINTS.CAMPAIGNS.EDIT_STATUS(campaignId)
     );
     return response.data;
   },

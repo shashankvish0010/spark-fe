@@ -793,7 +793,7 @@ export default function SequencerPage() {
       setLastPanPoint({ x: e.clientX, y: e.clientY })
     }
     
-    // Handle node dragging
+      // Handle node dragging
     handleMouseMove(e)
     
     // Handle connection drawing with zoom/pan compensation

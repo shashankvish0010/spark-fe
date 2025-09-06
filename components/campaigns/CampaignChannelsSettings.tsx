@@ -6,10 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Save, Loader2, Mail, MessageSquare, Smartphone, CheckCircle, X } from "lucide-react"
-import { useConnectedAccounts } from "@/src/features/user-accounts"
-import { CampaignChannel } from "@/src/features/campaigns"
 import { useUpdateCampaignChannels } from "@/src/features/campaign-settings"
 import { toast } from "sonner"
+import { useCampaignChannels } from "@/src/features/campaigns"
 
 interface CampaignChannelsSettingsProps {
   campaign: any
@@ -37,21 +36,38 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
     linkedin: false,
     sms: false
   })
-  
-  // Connected accounts hook
-  const { data: connectedAccounts, isLoading: isLoadingAccounts } = useConnectedAccounts()
 
-  // Use the new hook
+  // Track original channel accounts to detect changes
+  const [originalChannelAccounts, setOriginalChannelAccounts] = useState<{
+    email: string[]
+    linkedin: string[]
+    sms: string[]
+  }>({
+    email: [],
+    linkedin: [],
+    sms: []
+  })
+
+  // Track if any changes have been made
+  const [hasChanges, setHasChanges] = useState(false)
+  
+  // Use the campaign channels hook
+  const { data: campaignChannels, isLoading: isLoadingChannels } = useCampaignChannels(campaign?.id || '')
+  console.log('campaignChannels', campaignChannels)
   const updateChannels = useUpdateCampaignChannels(campaign?.id || '')
 
-  // Initialize selectedChannelAccounts from campaign data
+  // Initialize selectedChannelAccounts from campaign channels data
   useEffect(() => {
-    if (campaign && connectedAccounts) {
-      // Check which channels are enabled in the campaign using connectedChannels
-      const connectedChannels = campaign.config?.connectedChannels || { email: false, linkedin: false, sms: false }
-      const hasEmail = connectedChannels.email === true
-      const hasLinkedin = connectedChannels.linkedin === true
-      const hasSms = connectedChannels.sms === true
+    if (campaignChannels) {
+      // Get campaign-specific channel accounts from campaign channels data
+      const campaignEmails = campaignChannels.emails || []
+      const campaignLinkedin = campaignChannels.linkedin || []
+      const campaignSms = campaignChannels.sms || []
+      
+      // Check which channels are enabled based on whether they have accounts
+      const hasEmail = campaignEmails.length > 0
+      const hasLinkedin = campaignLinkedin.length > 0
+      const hasSms = campaignSms.length > 0
       
       // Set originally enabled channels
       setOriginallyEnabledChannels({
@@ -60,36 +76,37 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
         sms: hasSms
       })
       
-      // Initialize with all available accounts for the channels that are enabled
+      // Initialize with campaign-specific accounts
       const initialChannelAccounts = {
-        email: hasEmail ? (connectedAccounts.email || []) : [],
-        linkedin: hasLinkedin ? (connectedAccounts.linkedin || []) : [],
-        sms: hasSms ? (connectedAccounts.sms || []) : []
+        email: campaignEmails,
+        linkedin: campaignLinkedin,
+        sms: campaignSms
       }
       setSelectedChannelAccounts(initialChannelAccounts)
+      setOriginalChannelAccounts(initialChannelAccounts)
+      setHasChanges(false)
     }
-  }, [campaign, connectedAccounts])
+  }, [campaignChannels])
+
+  // Check for changes whenever selectedChannelAccounts changes
+  useEffect(() => {
+    const hasChannelChanges = Object.keys(selectedChannelAccounts).some(key => {
+      const current = selectedChannelAccounts[key as keyof typeof selectedChannelAccounts]
+      const original = originalChannelAccounts[key as keyof typeof originalChannelAccounts]
+      return JSON.stringify(current.sort()) !== JSON.stringify(original.sort())
+    })
+    setHasChanges(hasChannelChanges)
+  }, [selectedChannelAccounts, originalChannelAccounts])
 
   // Channel account management functions
   const handleChannelAccountToggle = (channelType: 'email' | 'linkedin' | 'sms', checked: boolean) => {
     if (checked) {
-      // Connect all available accounts for this channel
-      const availableAccounts = connectedAccounts?.[channelType] || []
-      if (availableAccounts.length > 0) {
-        setSelectedChannelAccounts(prev => ({
-          ...prev,
-          [channelType]: availableAccounts
-        }))
-        toast.success(`${channelType} accounts connected successfully!`)
-      } else {
-        // If no accounts are available but we want to enable the channel,
-        // we can still enable it with an empty array to show it as connected
-        setSelectedChannelAccounts(prev => ({
-          ...prev,
-          [channelType]: []
-        }))
-        toast.info(`No ${channelType} accounts available, but channel is enabled`)
-      }
+      // Enable the channel (this would typically require connecting accounts first)
+      setSelectedChannelAccounts(prev => ({
+        ...prev,
+        [channelType]: prev[channelType] // Keep existing accounts
+      }))
+      toast.info(`${channelType} channel enabled. Connect accounts in account settings first.`)
     } else {
       // Disconnect all accounts for this channel and remove it from the campaign
       setSelectedChannelAccounts(prev => ({
@@ -105,12 +122,15 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
     }
   }
 
-  const handleRemoveChannelAccount = (channelType: 'email' | 'linkedin' | 'sms', account: string) => {
-    setSelectedChannelAccounts(prev => ({
-      ...prev,
-      [channelType]: prev[channelType].filter(acc => acc !== account)
-    }))
-    toast.success(`${account} removed from ${channelType} channel`)
+  const handleRemoveChannelAccount = async (channelType: 'email' | 'linkedin' | 'sms', account: string) => {
+    // Calculate the updated accounts after removal
+    const updatedAccounts = {
+      ...selectedChannelAccounts,
+      [channelType]: selectedChannelAccounts[channelType].filter(acc => acc !== account)
+    }
+    
+    // Update the state
+    setSelectedChannelAccounts(updatedAccounts)
   }
 
   const handleSave = async () => {
@@ -128,6 +148,10 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
       }
 
       await updateChannels.mutateAsync(channels)
+      
+      // Update original data after successful save
+      setOriginalChannelAccounts(selectedChannelAccounts)
+      setHasChanges(false)
     } catch (error) {
       // Error handling is done in the hook
       console.error('Failed to update channel settings:', error)
@@ -158,16 +182,12 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
             {selectedChannelAccounts[channelType].length > 0 ? (
               <div className="flex items-center space-x-2 text-green-600">
                 <CheckCircle className="h-4 w-4" />
-                <span className="text-sm font-medium">{selectedChannelAccounts[channelType].length} connected</span>
+                <span className="text-sm font-medium">{selectedChannelAccounts[channelType].length} accounts</span>
               </div>
             ) : originallyEnabledChannels[channelType] ? (
               <div className="flex items-center space-x-2 text-green-600">
                 <CheckCircle className="h-4 w-4" />
                 <span className="text-sm font-medium">Enabled</span>
-              </div>
-            ) : connectedAccounts?.[channelType] && connectedAccounts[channelType].length > 0 ? (
-              <div className="flex items-center space-x-2 text-blue-600">
-                <span className="text-sm font-medium">{connectedAccounts[channelType].length} available</span>
               </div>
             ) : (
               <div className="flex items-center space-x-2 text-gray-500">
@@ -177,32 +197,17 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
             <Checkbox 
               checked={Boolean(selectedChannelAccounts[channelType].length > 0 || originallyEnabledChannels[channelType])} 
               onCheckedChange={(checked) => handleChannelAccountToggle(channelType, Boolean(checked))}
-              disabled={isLoadingAccounts}
+              disabled={isLoadingChannels}
             />
           </div>
         </div>
 
-        {/* Show available accounts */}
-        {connectedAccounts?.[channelType] && connectedAccounts[channelType].length > 0 && selectedChannelAccounts[channelType].length === 0 && !originallyEnabledChannels[channelType] && (
-          <div className="mt-3 pt-3 border-t">
-            <div className="space-y-2">
-              <div className="text-sm font-medium text-gray-700">Available accounts:</div>
-              <div className="flex flex-wrap gap-2">
-                {connectedAccounts[channelType].map((account) => (
-                  <Badge key={account} variant="outline" className={`${bgColor.replace('bg-', 'bg-').replace('-100', '-50')} ${textColor} border-${textColor.replace('text-', '')} border-opacity-30`}>
-                    {account}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
         
-        {/* Show connected accounts */}
+        {/* Show campaign-specific connected accounts */}
         {selectedChannelAccounts[channelType].length > 0 && (
           <div className="mt-3 pt-3 border-t">
             <div className="space-y-2">
-              <div className="text-sm font-medium text-green-700">Connected accounts:</div>
+              <div className="text-sm font-medium text-green-700">Campaign accounts:</div>
               <div className="flex flex-wrap gap-2">
                 {selectedChannelAccounts[channelType].map((account) => (
                   <div key={account} className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium shadow-sm transition-all duration-200 hover:shadow-md hover:scale-105 ${bgColor.replace('bg-', 'bg-').replace('-100', '-50')} ${textColor} border-${textColor.replace('text-', '')} border-opacity-30`}>
@@ -243,10 +248,10 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
           <CardDescription>Manage the channels and accounts used for this campaign</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {isLoadingAccounts && (
+          {isLoadingChannels && (
             <div className="flex items-center justify-center py-4">
               <Loader2 className="h-6 w-6 animate-spin mr-2" />
-              <span className="text-sm text-gray-600">Loading connected accounts...</span>
+              <span className="text-sm text-gray-600">Loading campaign channels...</span>
             </div>
           )}
 
@@ -281,44 +286,34 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
           )}
 
           {/* Summary */}
-          {(Object.values(selectedChannelAccounts).some(channels => channels.length > 0) || 
-            Object.values(originallyEnabledChannels).some(enabled => enabled)) && (
+          {Object.values(selectedChannelAccounts).some(channels => channels.length > 0) && (
             <div className="mt-6 p-4 bg-blue-50 rounded-2xl">
               <div className="flex items-center space-x-2 mb-3">
                 <CheckCircle className="h-5 w-5 text-blue-600" />
-                <span className="font-medium text-blue-900">Connected Channels Summary</span>
+                <span className="font-medium text-blue-900">Campaign Channel Summary</span>
               </div>
               <div className="space-y-2">
-                {(selectedChannelAccounts.email.length > 0 || originallyEnabledChannels.email) && (
+                {selectedChannelAccounts.email.length > 0 && (
                   <div className="flex items-center space-x-2">
                     <Mail className="h-4 w-4 text-blue-600" />
                     <span className="text-sm text-blue-800">
-                      Email: {selectedChannelAccounts.email.length > 0 
-                        ? `${selectedChannelAccounts.email.length} account${selectedChannelAccounts.email.length !== 1 ? 's' : ''}`
-                        : 'Enabled (no accounts connected)'
-                      }
+                      Email: {selectedChannelAccounts.email.length} account{selectedChannelAccounts.email.length !== 1 ? 's' : ''}
                     </span>
                   </div>
                 )}
-                {(selectedChannelAccounts.linkedin.length > 0 || originallyEnabledChannels.linkedin) && (
+                {selectedChannelAccounts.linkedin.length > 0 && (
                   <div className="flex items-center space-x-2">
                     <MessageSquare className="h-4 w-4 text-blue-600" />
                     <span className="text-sm text-blue-800">
-                      LinkedIn: {selectedChannelAccounts.linkedin.length > 0 
-                        ? `${selectedChannelAccounts.linkedin.length} account${selectedChannelAccounts.linkedin.length !== 1 ? 's' : ''}`
-                        : 'Enabled (no accounts connected)'
-                      }
+                      LinkedIn: {selectedChannelAccounts.linkedin.length} account{selectedChannelAccounts.linkedin.length !== 1 ? 's' : ''}
                     </span>
                   </div>
                 )}
-                {(selectedChannelAccounts.sms.length > 0 || originallyEnabledChannels.sms) && (
+                {selectedChannelAccounts.sms.length > 0 && (
                   <div className="flex items-center space-x-2">
                     <Smartphone className="h-4 w-4 text-green-600" />
                     <span className="text-sm text-green-800">
-                      SMS: {selectedChannelAccounts.sms.length > 0 
-                        ? `${selectedChannelAccounts.sms.length} number${selectedChannelAccounts.sms.length !== 1 ? 's' : ''}`
-                        : 'Enabled (no accounts connected)'
-                      }
+                      SMS: {selectedChannelAccounts.sms.length} number{selectedChannelAccounts.sms.length !== 1 ? 's' : ''}
                     </span>
                   </div>
                 )}
@@ -329,8 +324,8 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
         <CardFooter className="flex justify-end">
           <Button 
             onClick={handleSave} 
-            disabled={updateChannels.isPending} 
-            className="rounded-xl bg-yellow-500 hover:bg-yellow-600"
+            disabled={updateChannels.isPending || !hasChanges} 
+            className="rounded-xl bg-yellow-500 hover:bg-yellow-600 disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
             {updateChannels.isPending ? (
               <>

@@ -442,7 +442,7 @@ export function CampaignSettingsExample({ campaign }: CampaignSettingsExamplePro
                   <Mail className="h-5 w-5 text-purple-600" />
                 </div>
                 <div className="space-y-0.5">
-                  <div className="text-sm font-medium text-gray-900">AI Responses</div>
+                  <div className="text-sm font-medium text-gray-900">AI Responses (Coming Soon)</div>
                   <p className="text-sm text-gray-500">
                     Enable AI-powered response generation
                   </p>
@@ -451,6 +451,7 @@ export function CampaignSettingsExample({ campaign }: CampaignSettingsExamplePro
               <Checkbox
                 checked={Boolean(advancedSettings.aiResponses)}
                 onCheckedChange={(checked) => setAdvancedSettings(prev => ({ ...prev, aiResponses: Boolean(checked) }))}
+                disabled
               />
             </div>
 

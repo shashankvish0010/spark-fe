@@ -54,7 +54,7 @@ export default function EditCampaignPage({ params }: { params: Promise<{ id: str
       case "channels":
         return <CampaignChannelsSettings campaign={campaign} />
       case "schedule":
-        return <CampaignScheduleSettings campaign={campaign} />
+        return <CampaignScheduleSettings campaignId={campaign.id} />
       case "advanced":
         return <CampaignAdvancedSettings campaign={campaign} />
       default:

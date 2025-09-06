@@ -16,7 +16,7 @@ export default function CampaignsPage() {
   const [activeTab, setActiveTab] = useState("all")
   
   const { data: campaigns = [], isLoading, error, refetch } = useCampaigns()
-  const { resetCampaignCreation } = useCampaignCreationStore()
+  const { startNewCampaign } = useCampaignCreationStore()
 
   const navigationTabs = [
     { value: "all", label: "All Campaigns" },
@@ -67,7 +67,7 @@ export default function CampaignsPage() {
         </TabsList>
       </Tabs>
       <Button onClick={() => {
-          resetCampaignCreation();
+          startNewCampaign();
           // Clear URL parameters
           const url = new URL(window.location.href);
           url.searchParams.delete("sequenceId");

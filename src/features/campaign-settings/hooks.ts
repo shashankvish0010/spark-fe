@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   campaignSettingsCalls,
@@ -6,6 +6,8 @@ import {
   type CampaignChannelsSettings,
   type CampaignTimingSettings,
   type CampaignAdvancedSettings,
+  type CampaignEditStatusResponse,
+  type CampaignEditStatusErrorResponse,
 } from './calls';
 
 // Query keys
@@ -16,6 +18,7 @@ export const campaignSettingsKeys = {
   channels: (campaignId: string) => [...campaignSettingsKeys.byCampaign(campaignId), 'channels'] as const,
   timing: (campaignId: string) => [...campaignSettingsKeys.byCampaign(campaignId), 'timing'] as const,
   advanced: (campaignId: string) => [...campaignSettingsKeys.byCampaign(campaignId), 'advanced'] as const,
+  editStatus: (campaignId: string) => [...campaignSettingsKeys.byCampaign(campaignId), 'edit-status'] as const,
 };
 
 // Update General Settings Hook
@@ -170,4 +173,19 @@ export const useBatchUpdateCampaignSettings = (campaignId: string) => {
     isLoading: updateGeneral.isPending || updateChannels.isPending || updateTiming.isPending || updateAdvanced.isPending,
     isError: updateGeneral.isError || updateChannels.isError || updateTiming.isError || updateAdvanced.isError,
   };
+};
+
+// Check Campaign Edit Status Hook
+export const useCampaignEditStatus = (campaignId: string) => {
+  return useQuery({
+    queryKey: campaignSettingsKeys.editStatus(campaignId),
+    queryFn: () => campaignSettingsCalls.checkEditStatus(campaignId),
+    enabled: !!campaignId,
+    staleTime: 30000, // 30 seconds - edit status can change frequently
+    retry: 1, // Only retry once on failure
+    select: (data: CampaignEditStatusResponse | CampaignEditStatusErrorResponse) => ({
+      canEdit: data.success,
+      message: data.success ? data.message : (data as CampaignEditStatusErrorResponse).error,
+    }),
+  });
 };

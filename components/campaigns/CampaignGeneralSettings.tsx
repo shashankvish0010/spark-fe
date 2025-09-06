@@ -20,17 +20,30 @@ export function CampaignGeneralSettings({ campaign }: CampaignGeneralSettingsPro
     startDate: "",
   })
 
+  // Track original values to detect changes
+  const [originalData, setOriginalData] = useState({
+    name: "",
+    description: "",
+    startDate: "",
+  })
+
+  // Track if any changes have been made
+  const [hasChanges, setHasChanges] = useState(false)
+
   // Use the new hook
   const updateGeneral = useUpdateCampaignGeneral(campaign?.id || '')
 
   // Populate form when campaign data loads
   useEffect(() => {
     if (campaign) {
-      setFormData({
+      const initialData = {
         name: campaign.name || "",
         description: campaign.description || "",
         startDate: campaign.config?.startDate ? new Date(campaign.config.startDate).toISOString().split('T')[0] : "",
-      })
+      }
+      setFormData(initialData)
+      setOriginalData(initialData)
+      setHasChanges(false)
     }
   }, [campaign])
 
@@ -40,6 +53,14 @@ export function CampaignGeneralSettings({ campaign }: CampaignGeneralSettingsPro
       [field]: value
     }))
   }
+
+  // Check for changes whenever formData changes
+  useEffect(() => {
+    const hasFormChanges = Object.keys(formData).some(key => 
+      formData[key as keyof typeof formData] !== originalData[key as keyof typeof originalData]
+    )
+    setHasChanges(hasFormChanges)
+  }, [formData, originalData])
 
   const handleSave = async () => {
     if (!campaign?.id) {
@@ -53,6 +74,10 @@ export function CampaignGeneralSettings({ campaign }: CampaignGeneralSettingsPro
         description: formData.description,
         startDate: formData.startDate,
       })
+      
+      // Update original data after successful save
+      setOriginalData(formData)
+      setHasChanges(false)
     } catch (error) {
       // Error handling is done in the hook
       console.error('Failed to update general settings:', error)
@@ -160,8 +185,8 @@ export function CampaignGeneralSettings({ campaign }: CampaignGeneralSettingsPro
       <CardFooter className="flex justify-end">
         <Button 
           onClick={handleSave} 
-          disabled={updateGeneral.isPending} 
-          className="rounded-xl bg-yellow-500 hover:bg-yellow-600"
+          disabled={updateGeneral.isPending || !hasChanges} 
+          className="rounded-xl bg-yellow-500 hover:bg-yellow-600 disabled:bg-gray-300 disabled:cursor-not-allowed"
         >
           {updateGeneral.isPending ? (
             <>

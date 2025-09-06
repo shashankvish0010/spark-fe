@@ -6,9 +6,10 @@ interface PillProps {
   onRemove?: () => void
   className?: string
   variant?: "default" | "email" | "linkedin" | "sms"
+  disabled?: boolean
 }
 
-export function Pill({ children, onRemove, className, variant = "default" }: PillProps) {
+export function Pill({ children, onRemove, className, variant = "default", disabled = false }: PillProps) {
   const variantStyles = {
     default: "bg-gray-50 text-gray-700 border-gray-200",
     email: "bg-blue-50 text-blue-700 border-blue-200",
@@ -19,13 +20,16 @@ export function Pill({ children, onRemove, className, variant = "default" }: Pil
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium shadow-sm transition-all duration-200 hover:shadow-md hover:scale-105",
+        "inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium shadow-sm transition-all duration-200",
+        disabled 
+          ? "opacity-50 cursor-not-allowed" 
+          : "hover:shadow-md hover:scale-105",
         variantStyles[variant],
         className
       )}
     >
       <span className="truncate max-w-[120px]">{children}</span>
-      {onRemove && (
+      {onRemove && !disabled && (
         <button
           onClick={(e) => {
             e.stopPropagation()
