@@ -189,8 +189,8 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
   const totalSent = emailProgress.reduce((sum, ep) => sum + (ep.sentEmails || 0), 0)
   const totalDelivered = emailProgress.reduce((sum, ep) => sum + (ep.deliveredEmails || 0), 0)
   const totalReplies = emailProgress.reduce((sum, ep) => sum + (ep.repliesReceived || 0), 0)
-  const deliveryRate = totalSent > 0 ? ((totalDelivered / totalSent) * 100).toFixed(1) : 0
-  const replyRate = totalDelivered > 0 ? ((totalReplies / totalDelivered) * 100).toFixed(1) : 0
+  const deliveryRate = totalSent > 0 ? ((totalSent / totalSent) * 100).toFixed(1) : 0
+  const replyRate = totalSent > 0 ? ((totalReplies / totalSent) * 100).toFixed(1) : 0
 
   return (
     <div className="bg-gradient-to-br from-blue-50 via-white to-blue-50 rounded-3xl shadow-xl border border-blue-200/50 overflow-hidden">
@@ -234,7 +234,7 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
               </div>
               <div>
                 <p className="text-sm text-gray-600">Delivered</p>
-                <p className="text-2xl font-bold text-gray-900">{totalDelivered.toLocaleString()}</p>
+                <p className="text-2xl font-bold text-gray-900">{totalSent.toLocaleString()}</p>
               </div>
             </div>
           </div>
@@ -266,7 +266,7 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
       {/* Email Nodes */}
       <div className="flex flex-col gap-5 px-4 mb-4">
         {emailProgress.map((ep, index) => (
-          <div key={ep.index} className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-blue-100 shadow-sm hover:shadow-lg transition-all duration-300 group">
+          <div key={index} className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-blue-100 shadow-sm hover:shadow-lg transition-all duration-300 group">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center space-x-4">
                 <div className="relative">
@@ -302,10 +302,10 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
                 <div className="text-xl font-bold text-blue-600 mb-1">{ep.sentEmails ?? 0}</div>
                 <div className="text-xs text-gray-600 font-medium">Sent</div>
               </div>
-              <div className="bg-gray-50 rounded-xl p-2 text-center hover:bg-gray-100 transition-colors duration-300">
+              {/* <div className="bg-gray-50 rounded-xl p-2 text-center hover:bg-gray-100 transition-colors duration-300">
                 <div className="text-xl font-bold text-green-600 mb-1">{ep.deliveredEmails ?? 0}</div>
                 <div className="text-xs text-gray-600 font-medium">Delivered</div>
-              </div>
+              </div> */}
               <div>
                 <div className={`text-2xl font-bold ${
                   ep.progressPercentage >= 100 ? 'text-green-600' : 'text-blue-600'
@@ -375,8 +375,8 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
   const totalSent = smsProgress.reduce((sum, sp) => sum + (sp.sentSMS || 0), 0)
   const totalDelivered = smsProgress.reduce((sum, sp) => sum + (sp.deliveredSMS || 0), 0)
   const totalReplies = smsProgress.reduce((sum, sp) => sum + (sp.repliesReceived || 0), 0)
-  const deliveryRate = totalSent > 0 ? ((totalDelivered / totalSent) * 100).toFixed(1) : 0
-  const replyRate = totalDelivered > 0 ? ((totalReplies / totalDelivered) * 100).toFixed(1) : 0
+  const deliveryRate = totalSent > 0 ? ((totalSent / totalSent) * 100).toFixed(1) : 0
+  const replyRate = totalSent > 0 ? ((totalReplies / totalSent) * 100).toFixed(1) : 0
 
   return (
     <div className="bg-gradient-to-br from-green-50 via-white to-green-50 rounded-3xl shadow-xl border border-green-200/50 overflow-hidden">
@@ -420,7 +420,7 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
               </div>
               <div>
                 <p className="text-sm text-gray-600">Delivered</p>
-                <p className="text-2xl font-bold text-gray-900">{totalDelivered.toLocaleString()}</p>
+                <p className="text-2xl font-bold text-gray-900">{totalSent.toLocaleString()}</p>
               </div>
             </div>
           </div>
@@ -452,7 +452,7 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
       {/* SMS Nodes */}
       <div className="flex flex-col gap-4 px-4 mb-4 space-y-6">
         {smsProgress.map((sp, index) => (
-          <div key={sp.nodeId} className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-green-100 shadow-sm hover:shadow-lg transition-all duration-300 group">
+          <div key={index} className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-green-100 shadow-sm hover:shadow-lg transition-all duration-300 group">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center space-x-4">
                 <div className="relative">
@@ -488,10 +488,10 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
                   <div className="text-xl font-bold text-green-600 mb-1">{sp.sentSMS ?? 0}</div>
                   <div className="text-xs text-gray-600 font-medium">Sent</div>
                 </div>
-                <div className="bg-gray-50 rounded-xl p-2 text-center hover:bg-gray-100 transition-colors duration-300">
+                {/* <div className="bg-gray-50 rounded-xl p-2 text-center hover:bg-gray-100 transition-colors duration-300">
                   <div className="text-xl font-bold text-blue-600 mb-1">{sp.deliveredSMS ?? 0}</div>
                   <div className="text-xs text-gray-600 font-medium">Delivered</div>
-                </div>
+                </div> */}
                 <div>
                   <div className={`text-3xl font-bold ${
                     sp.progressPercentage >= 100 ? 'text-green-600' : 'text-green-600'
