@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -100,13 +100,19 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
 
   // Channel account management functions
   const handleChannelAccountToggle = (channelType: 'email' | 'linkedin' | 'sms', checked: boolean) => {
+    const currentState = selectedChannelAccounts[channelType].length > 0 || originallyEnabledChannels[channelType]
+    
+    // Only proceed if the state is actually changing
+    if (checked === currentState) {
+      return
+    }
+    
     if (checked) {
-      // Enable the channel (this would typically require connecting accounts first)
-      setSelectedChannelAccounts(prev => ({
-        ...prev,
-        [channelType]: prev[channelType] // Keep existing accounts
-      }))
-      toast.info(`${channelType} channel enabled. Connect accounts in account settings first.`)
+      // Enable the channel - only if there are no accounts currently
+      if (selectedChannelAccounts[channelType].length === 0) {
+        toast.info(`${channelType} channel enabled. Connect accounts in account settings first.`)
+      }
+      // Don't change state if already enabled
     } else {
       // Disconnect all accounts for this channel and remove it from the campaign
       setSelectedChannelAccounts(prev => ({
@@ -165,7 +171,12 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
     description: string,
     bgColor: string,
     textColor: string
-  ) => (
+  ) => {
+    const isChecked = useMemo(() => {
+      return selectedChannelAccounts[channelType].length > 0 || originallyEnabledChannels[channelType]
+    }, [selectedChannelAccounts[channelType].length, originallyEnabledChannels[channelType]])
+
+    return (
     <Card className="border-2">
       <CardContent className="p-4">
         <div className="flex items-center justify-between">
@@ -195,8 +206,8 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
               </div>
             )}
             <Checkbox 
-              checked={Boolean(selectedChannelAccounts[channelType].length > 0 || originallyEnabledChannels[channelType])} 
-              onCheckedChange={(checked) => handleChannelAccountToggle(channelType, Boolean(checked))}
+              checked={isChecked} 
+              onCheckedChange={(checked) => handleChannelAccountToggle(channelType, checked === true)}
               disabled={isLoadingChannels}
             />
           </div>
@@ -238,7 +249,8 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
         )}
       </CardContent>
     </Card>
-  )
+    )
+  }
 
   return (
     <div className="space-y-6">

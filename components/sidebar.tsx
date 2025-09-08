@@ -35,16 +35,16 @@ const routes = [
     path: "/inbox",
     icon: Mail,
   },
-  {
-    name: "Inbound Agent",
-    path: "/inbound-agent",
-    icon: Bot,
-  },
-  {
-    name: "Qualified Leads",
-    path: "/qualified-leads",
-    icon: Users,
-  },
+  // {
+  //   name: "Inbound Agent",
+  //   path: "/inbound-agent",
+  //   icon: Bot,
+  // },
+  // {
+  //   name: "Qualified Leads",
+  //   path: "/qualified-leads",
+  //   icon: Users,
+  // },
   // {
   //   name: "CRM Hub",
   //   path: "/crm",
