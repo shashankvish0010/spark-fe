@@ -10,15 +10,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Loader2 } from "lucide-react"
 
 interface DeleteCampaignDialogProps {
   isOpen: boolean
   onClose: () => void
   onConfirm: () => void
   campaignName: string
+  isLoading: boolean
 }
 
-export function DeleteCampaignDialog({ isOpen, onClose, onConfirm, campaignName }: DeleteCampaignDialogProps) {
+export function DeleteCampaignDialog({ isOpen, onClose, onConfirm, campaignName, isLoading }: DeleteCampaignDialogProps) {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="rounded-2xl">
@@ -34,7 +36,14 @@ export function DeleteCampaignDialog({ isOpen, onClose, onConfirm, campaignName 
             Cancel
           </Button>
           <Button variant="destructive" onClick={onConfirm} className="rounded-xl">
-            Delete Campaign
+            {isLoading ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Deleting...
+              </>
+            ) : (
+              'Delete Campaign'
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -38,6 +38,7 @@ export const convertVisualSequencerToPayload = (sequencer: VisualSequencer): Cam
     // Convert node to campaign step
     const step: CampaignStep = {
       id: node.id,
+      stepId: node.id, // Add stepId field that matches the id
       stepNumber,
       type: node.type,
       category: getCategoryFromType(node.type, node.channel),

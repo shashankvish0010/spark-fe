@@ -1081,7 +1081,9 @@ export const campaignCalls = {
     message: string;
     data: any; // campaign config object
   }> => {
-    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.CONFIG(id), data);
+    const response = await apiClient.post(API_ENDPOINTS.CAMPAIGNS.CONFIG(id), data, {
+      timeout: 60000 // 60 seconds for campaign config operations
+    });
     return response.data;
   },
 

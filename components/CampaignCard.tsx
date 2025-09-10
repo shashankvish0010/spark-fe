@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw } from "lucide-react"
 import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit } from "@/features/campaigns"
+import { DeleteCampaignDialog } from "@/components/campaigns/DeleteCampaignDialog"
 import Link from "next/link"
 import { toast } from "sonner"
 
@@ -22,6 +23,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
   const router = useRouter()
   const updateStatusMutation = useUpdateCampaignStatus()
   const deleteCampaignMutation = useDeleteCampaign()
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   
   // Get personalization job ID for this campaign
   const getPersonalizationJobId = (campaign: Campaign): string | null => {
@@ -172,9 +174,15 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
     }
   }
 
-  const handleDeleteCampaign = async (campaignId: string) => {
+  const handleDeleteCampaign = () => {
+    setIsDeleteDialogOpen(true)
+  }
+
+  const handleConfirmDelete = async () => {
     try {
-      await deleteCampaignMutation.mutateAsync(campaignId)
+      await deleteCampaignMutation.mutateAsync(campaign.id)
+      setIsDeleteDialogOpen(false)
+      router.push("/campaigns")
     } catch (error) {
       console.error('Failed to delete campaign:', error)
     }
@@ -213,7 +221,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
               <DropdownMenuItem onClick={() => handleEditCampaign(campaign.id)}>Edit</DropdownMenuItem>
               {/* <DropdownMenuItem>Duplicate</DropdownMenuItem> */}
               <DropdownMenuItem 
-                onClick={() => handleDeleteCampaign(campaign.id)}
+                onClick={handleDeleteCampaign}
                 className="text-red-600"
               >
                 Delete
@@ -540,6 +548,14 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
           )}
         </div>
       </CardFooter>
+
+      <DeleteCampaignDialog
+        isOpen={isDeleteDialogOpen}
+        onClose={() => setIsDeleteDialogOpen(false)}
+        onConfirm={handleConfirmDelete}
+        isLoading={deleteCampaignMutation.isPending}
+        campaignName={campaign.name}
+      />
     </Card>
   )
 } 

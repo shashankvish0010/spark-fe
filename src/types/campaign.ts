@@ -13,6 +13,7 @@ export interface CampaignSequenceResponse {
 
 export interface CampaignStep {
   id: string
+  stepId: string // Add stepId field that matches the id
   stepNumber: number
   type: 'trigger' | 'action'
   category: 'trigger' | 'outreach'
