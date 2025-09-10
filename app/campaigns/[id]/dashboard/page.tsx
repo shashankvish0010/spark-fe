@@ -50,7 +50,7 @@ const CampaignOverviewCard = ({
   overallProgress: number
   totalLeads: number
   processedLeads: number
-  replyRates: { email: number; sms: number }
+  replyRates: { email: number; sms: number, emailReplies: number, smsReplies: number, totalReplies: number, uniqueRepliers: number, emailReplyRate: number, smsReplyRate: number, overallReplyRate: number }
 }) => {
   const isRunning = status === 'running' || status === 'active'
   const isCompleted = overallProgress >= 100
@@ -140,7 +140,7 @@ const CampaignOverviewCard = ({
             </div>
             <div>
               <p className="text-sm text-gray-600">Email Reply Rate</p>
-              <p className="text-2xl font-bold text-gray-900">{(replyRates?.email).toFixed(2) ?? 0}%</p>
+              <p className="text-2xl font-bold text-gray-900">{(replyRates?.emailReplyRate).toFixed(2) ?? 0}%</p>
             </div>
           </div>
         </div>
@@ -152,7 +152,7 @@ const CampaignOverviewCard = ({
             </div>
             <div>
               <p className="text-sm text-gray-600">SMS Reply Rate</p>
-              <p className="text-2xl font-bold text-gray-900">{(replyRates?.sms).toFixed(2) ?? 0}%</p>
+              <p className="text-2xl font-bold text-gray-900">{(replyRates?.smsReplyRate).toFixed(2) ?? 0}%</p>
             </div>
           </div>
         </div>
@@ -162,7 +162,7 @@ const CampaignOverviewCard = ({
 }
 
 // Email Progress Card Component
-const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
+const EmailProgressCard = ({ emailProgress, replyRates }: { emailProgress: any[], replyRates: { email: number; sms: number, emailReplies: number, smsReplies: number, totalReplies: number, uniqueRepliers: number, emailReplyRate: number, smsReplyRate: number, overallReplyRate: number } }) => {
   if (!emailProgress || emailProgress.length === 0) {
     return (
       <div className="bg-gradient-to-br from-blue-50 via-white to-blue-50 rounded-3xl shadow-xl border border-blue-200/50 overflow-hidden">
@@ -188,9 +188,9 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
 
   const totalSent = emailProgress.reduce((sum, ep) => sum + (ep.sentEmails || 0), 0)
   const totalDelivered = emailProgress.reduce((sum, ep) => sum + (ep.deliveredEmails || 0), 0)
-  const totalReplies = emailProgress.reduce((sum, ep) => sum + (ep.repliesReceived || 0), 0)
+  const totalReplies = replyRates.emailReplies
   const deliveryRate = totalSent > 0 ? ((totalSent / totalSent) * 100).toFixed(1) : 0
-  const replyRate = totalSent > 0 ? ((totalReplies / totalSent) * 100).toFixed(1) : 0
+  const replyRate = replyRates.emailReplyRate
 
   return (
     <div className="bg-gradient-to-br from-blue-50 via-white to-blue-50 rounded-3xl shadow-xl border border-blue-200/50 overflow-hidden">
@@ -245,7 +245,7 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
                </div>
                <div>
                  <p className="text-sm text-gray-600">Replies</p>
-                 <p className="text-2xl font-bold text-gray-900">{totalReplies.toLocaleString()}</p>
+                 <p className="text-2xl font-bold text-gray-900">{totalReplies}</p>
                </div>
              </div>
            </div>
@@ -256,7 +256,7 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
                </div>
                <div>
                  <p className="text-sm text-gray-600">Reply Rate</p>
-                 <p className="text-2xl font-bold text-gray-900">{replyRate}%</p>
+                 <p className="text-2xl font-bold text-gray-900">{replyRate.toFixed(2)}%</p>
                </div>
              </div>
            </div>
@@ -346,7 +346,7 @@ const EmailProgressCard = ({ emailProgress }: { emailProgress: any[] }) => {
 }
 
 // SMS Progress Card Component
-const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
+const SMSProgressCard = ({ smsProgress, replyRates }: { smsProgress: any[], replyRates: { email: number; sms: number, emailReplies: number, smsReplies: number, totalReplies: number, uniqueRepliers: number, emailReplyRate: number, smsReplyRate: number, overallReplyRate: number } }) => {
   if (!smsProgress || smsProgress.length === 0) {
     return (
       <div className="bg-gradient-to-br from-green-50 via-white to-green-50 rounded-3xl shadow-xl border border-green-200/50 overflow-hidden">
@@ -374,9 +374,9 @@ const SMSProgressCard = ({ smsProgress }: { smsProgress: any[] }) => {
 
   const totalSent = smsProgress.reduce((sum, sp) => sum + (sp.sentSMS || 0), 0)
   const totalDelivered = smsProgress.reduce((sum, sp) => sum + (sp.deliveredSMS || 0), 0)
-  const totalReplies = smsProgress.reduce((sum, sp) => sum + (sp.repliesReceived || 0), 0)
+  const totalReplies = replyRates.smsReplies
   const deliveryRate = totalSent > 0 ? ((totalSent / totalSent) * 100).toFixed(1) : 0
-  const replyRate = totalSent > 0 ? ((totalReplies / totalSent) * 100).toFixed(1) : 0
+  const replyRate = replyRates.smsReplyRate
 
   return (
     <div className="bg-gradient-to-br from-green-50 via-white to-green-50 rounded-3xl shadow-xl border border-green-200/50 overflow-hidden">
@@ -659,7 +659,14 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     processedLeads: progress?.processedLeads || analytics.processedLeads || 0,
     replyRates: {
       email: analytics.replyTracking?.emailReplyRate || 0,
-      sms: analytics.replyTracking?.smsReplyRate || 0
+      sms: analytics.replyTracking?.smsReplyRate || 0,
+      emailReplies: analytics.replyTracking.emailReplies,
+      smsReplies: analytics.replyTracking.smsReplies,
+      totalReplies: analytics.replyTracking.totalReplies,
+      uniqueRepliers: analytics.replyTracking.uniqueRepliers,
+      emailReplyRate: analytics.replyTracking.emailReplyRate,
+      smsReplyRate: analytics.replyTracking.smsReplyRate,
+      overallReplyRate: analytics.replyTracking.overallReplyRate
     }
   } : {
     campaignName: campaign.data?.name || 'Campaign',
@@ -668,7 +675,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     overallProgress: 0,
     totalLeads: 0,
     processedLeads: 0,
-    replyRates: { email: 0, sms: 0 }
+    replyRates: { email: 0, sms: 0, emailReplies: 0, smsReplies: 0, totalReplies: 0, uniqueRepliers: 0, emailReplyRate: 0, smsReplyRate: 0, overallReplyRate: 0 }
   }
 
   // Process progress data
@@ -686,7 +693,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     repliesReceived: ep.repliesReceived,
     isFollowUp: ep.isFollowUp,
     lastSentAt: ep.lastSentAt
-  })) : []
+  })) : [] 
 
   const smsProgress = (shouldCallAnalytics && analytics?.smsProgress) ? analytics.smsProgress.map(sp => ({
     nodeId: sp.nodeId,
@@ -717,8 +724,8 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
 
         {/* Progress Details */}
         <div className="flex flex-col gap-8">
-          { emailProgress.length > 0 && <EmailProgressCard emailProgress={emailProgress} /> }
-          { smsProgress.length > 0 && <SMSProgressCard smsProgress={smsProgress} /> }
+          { emailProgress.length > 0 && <EmailProgressCard emailProgress={emailProgress} replyRates={campaignData.replyRates} /> }
+          { smsProgress.length > 0 && <SMSProgressCard smsProgress={smsProgress} replyRates={campaignData.replyRates} /> }
         </div>
 
         {/* Timing Information */}
