@@ -3,31 +3,50 @@ export interface Position {
     y: number
   }
   
-  export interface SequencerNode {
-    id: string
-    type: "trigger" | "action"
-    channel?: "email" | "linkedin" | "sms"
-    position: Position
-    data: {
-      title: string
-      description?: string
-      subject?: string
-      message?: string
-      messageId?: string
-      messageType?: "custom"
-      messageFormat?: "html" | "text"
-      aiPrompt?: string
-      aiResponse?: string
-    }
+// LinkedIn specific action types
+export type LinkedInAction = 
+  | "open_profile"
+  | "connection_request"
+  | "connection_accepted"
+  | "inmail"
+  | "linkedin_message"
+  | "connection_ignored"
+
+// LinkedIn message types
+export type LinkedInMessageType = "InMail" | "Message"
+
+export interface SequencerNode {
+  id: string
+  type: "trigger" | "action" | "linkedin" | "send_inmail"
+  channel?: "email" | "linkedin" | "sms"
+  position: Position
+  data: {
+    title: string
+    description?: string
+    subject?: string
+    message?: string
+    messageId?: string
+    messageType?: "custom" | "InMail" | "ai_generated"
+    messageFormat?: "html" | "text"
+    aiPrompt?: string
+    aiResponse?: string
+    // LinkedIn specific fields
+    linkedinAction?: LinkedInAction
+    hasCondition?: boolean
+    conditionText?: string
+    linkedinMessageType?: LinkedInMessageType
   }
+}
   
-  export interface Connection {
-    id: string
-    source: string
-    target: string
-    delay?: number
-    delayUnit?: "minutes" | "hours" | "days"
-  }
+export interface Connection {
+  id: string
+  source: string
+  target: string
+  delay?: number
+  delayUnit?: "minutes" | "hours" | "days"
+  // For conditional connections
+  condition?: "yes" | "no"
+}
   
   export interface VisualSequencer {
     id: string
@@ -38,7 +57,26 @@ export interface Position {
     isActive: boolean
   }
 
-  export const mockSequencer: VisualSequencer = {
+// LinkedIn action options
+export const LINKEDIN_ACTIONS = [
+  {
+    value: "open_profile" as LinkedInAction,
+    label: "Lead is open profile",
+    description: "Trigger when lead views your profile"
+  },
+  {
+    value: "connection_request" as LinkedInAction,
+    label: "Send Connection Request",
+    description: "Send a connection request to the lead"
+  },
+  {
+    value: "connection_accepted" as LinkedInAction,
+    label: "Connection Accepted",
+    description: "Trigger when connection request is accepted"
+  }
+]
+
+export const mockSequencer: VisualSequencer = {
     id: "seq_1",
     name: "Lead Nurture Sequence",
     description: "Automated lead nurturing workflow",

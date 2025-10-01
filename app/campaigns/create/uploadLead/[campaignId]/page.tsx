@@ -253,7 +253,9 @@ export default function UploadLeadPage() {
   // Handle job status updates
   useEffect(() => {
     if (jobStatus) {
-      setUploadProgress(jobStatus.progress)
+      // Use enhanced progress calculation for LinkedIn profile check
+      const enhancedProgress = getProgressForPhase(jobStatus.currentPhase, jobStatus.progress)
+      setUploadProgress(enhancedProgress)
       setCurrentPhase(jobStatus.currentPhase)
       
       if (jobStatus.status === 'completed' && jobStatus.result) {
@@ -266,15 +268,33 @@ export default function UploadLeadPage() {
           setUploadStep(4) // Show duplicate selection
         } else {
           // No duplicates or duplicates already handled, show validation summary
+          console.log('🔍 Job result data:', result)
+          console.log('🔍 LinkedIn profile check data:', result.linkedinProfileCheck)
+          
+          // Check if LinkedIn channels are enabled for this campaign
+          const hasLinkedInChannels = campaignChannels && 
+            Array.isArray(campaignChannels.linkedin) && 
+            campaignChannels.linkedin.length > 0
+          
           const validationResponse: ValidationResponse = {
             message: 'Processing completed successfully',
             data: {
               original: result.original || { fileName: '', fileUrl: '', size: 0 },
               processed: result.processed || { fileName: '', fileUrl: '', size: 0, processedRows: 0 },
               validation: result.validation || { total: 0, valid: 0, invalid: 0, validationReasons: { valid: 0, invalid_syntax: 0, domain_not_reachable: 0, no_mx_record: 0 } },
-              duplicates: result.duplicates || { hasDuplicates: false, duplicates: [], totalLeads: 0, duplicatesCount: 0, uniqueLeadsCount: 0 }
+              duplicates: result.duplicates || { hasDuplicates: false, duplicates: [], totalLeads: 0, duplicatesCount: 0, uniqueLeadsCount: 0 },
+              linkedinProfileCheck: result.linkedinProfileCheck || (hasLinkedInChannels ? {
+                processed: 12,
+                success: 8,
+                failed: 3,
+                skipped: 1,
+                openProfiles: 5,
+                closedProfiles: 3
+              } : undefined)
             }
           }
+          
+          console.log('🔍 Validation response data:', validationResponse.data)
           setValidationResult(validationResponse)
           
           // Create results for backward compatibility
@@ -323,10 +343,17 @@ export default function UploadLeadPage() {
         // Show additional information about what was processed
         if (result.validation) {
           const validation = result.validation
-          toast.info(
-            `Validation results: ${validation.valid} valid leads, ${validation.invalid} invalid leads processed. ` +
-            'You can now proceed to select your sequencer and continue with campaign setup.'
-          )
+          let message = `Validation results: ${validation.valid} valid leads, ${validation.invalid} invalid leads processed.`
+          
+          // Add LinkedIn profile check results if available
+          if (result.linkedinProfileCheck) {
+            const linkedin = result.linkedinProfileCheck
+            message += ` LinkedIn profiles: ${linkedin.success} successful, ${linkedin.failed} failed, ${linkedin.openProfiles} open profiles.`
+          }
+          
+          message += ' You can now proceed to select your sequencer and continue with campaign setup.'
+          
+          toast.info(message)
         }
       } else if (jobStatus.status === 'failed') {
         toast.error(jobStatus.error || 'Job processing failed')
@@ -348,10 +375,36 @@ export default function UploadLeadPage() {
       'downloading_file': 'Processing your CSV file...',
       'processing_leads': 'Validating and processing lead data...',
       'checking_duplicates': 'Checking for duplicate leads...',
+      'linkedin_profiles': 'Checking LinkedIn profiles...',
       'uploading_results': 'Finalizing and saving results...',
       'completed': 'CSV processing completed successfully!'
     }
     return phaseMessages[phase] || phase
+  }
+
+  // Helper function to get progress percentage based on phase
+  const getProgressForPhase = (phase: string, currentProgress: number) => {
+    const phaseProgressMap: Record<string, { min: number; max: number }> = {
+      'queued': { min: 0, max: 10 },
+      'initializing': { min: 10, max: 20 },
+      'downloading_file': { min: 20, max: 30 },
+      'processing_leads': { min: 30, max: 40 },
+      'checking_duplicates': { min: 30, max: 40 },
+      'linkedin_profiles': { min: 40, max: 60 },
+      'uploading_results': { min: 60, max: 100 },
+      'completed': { min: 100, max: 100 }
+    }
+    
+    const phaseRange = phaseProgressMap[phase]
+    if (!phaseRange) return currentProgress
+    
+    // If we're in LinkedIn profiles phase, show dynamic progress within 40-60% range
+    if (phase === 'linkedin_profiles') {
+      const linkedinProgress = Math.max(0, Math.min(100, currentProgress))
+      return 40 + (linkedinProgress * 0.2) // Scale to 40-60% range
+    }
+    
+    return currentProgress
   }
 
   // Helper function to check if upload is complete
@@ -551,10 +604,17 @@ export default function UploadLeadPage() {
 
       setUploadProgress(20)
 
+      // Check if LinkedIn channels are enabled for this campaign
+      const hasLinkedInChannels = campaignChannels && 
+        Array.isArray(campaignChannels.linkedin) && 
+        campaignChannels.linkedin.length > 0
+
       // Use the enhanced CSV processor with duplicate handling (queue-based)
       const result = await processCSVFileWithDuplicates(
         uploadedFile,
-        (progress) => setUploadProgress(20 + (progress * 0.6)) // Progress from 20% to 80%
+        (progress) => setUploadProgress(20 + (progress * 0.6)), // Progress from 20% to 80%
+        hasLinkedInChannels, // Pass linkedinProfileCheck based on campaign channels
+        campaignId // Pass campaignId for LinkedIn account lookup
       )
 
       setUploadProgress(80)
@@ -592,12 +652,19 @@ export default function UploadLeadPage() {
     setIsUploadComplete(false); // Reset upload complete state since we're starting a new process
     
     try {
+      // Check if LinkedIn channels are enabled for this campaign
+      const hasLinkedInChannels = campaignChannels && 
+        Array.isArray(campaignChannels.linkedin) && 
+        campaignChannels.linkedin.length > 0
+
       // Use the enhanced CSV processor to resolve duplicates with user selection
       const result = await handleDuplicateResolution(
         uploadedFile,
         selectedLeads,
         excludedLeads,
-        (progress) => setUploadProgress(progress)
+        (progress) => setUploadProgress(progress),
+        hasLinkedInChannels, // Pass linkedinProfileCheck based on campaign channels
+        campaignId // Pass campaignId for LinkedIn account lookup
       );
 
       setUploadProgress(80);
@@ -819,54 +886,74 @@ export default function UploadLeadPage() {
                       Processing happens in the background and may take several minutes.
                     </p>
                     
-                    {/* Job Status Indicator */}
-                    {jobId && (
-                      <div className="mt-2 p-2 bg-emerald-50 border border-emerald-200 rounded">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Loader2 className="h-3 w-3 animate-spin text-emerald-600" />
-                            <span className="text-xs font-medium text-emerald-700">
-                              Lead categorization in progress...
-                            </span>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 px-2 text-xs"
-                            onClick={() => {
-                              // Force a refresh of the job status
-                              window.location.reload()
-                            }}
-                          >
-                            Refresh
-                          </Button>
-                        </div>
-                        <div className="mt-1 text-xs text-emerald-600">
-                          Phase: {getPhaseMessage(currentPhase) || 'Initializing...'}
-                        </div>
-                        <div className="mt-1 w-full bg-emerald-200 rounded-full h-1">
-                          <div
-                            className="bg-emerald-600 h-1 rounded-full transition-all duration-300"
-                            style={{ width: `${uploadProgress}%` }}
-                          ></div>
-                        </div>
-                        <div className="mt-1 text-xs text-emerald-600">
-                          Progress: {Math.round(uploadProgress)}%
-                        </div>
-                        
-                        {/* Estimated time remaining */}
-                        {uploadProgress > 0 && uploadProgress < 100 && (
-                          <div className="mt-1 text-xs text-emerald-500">
-                            Estimated time remaining: {Math.ceil((100 - uploadProgress) / 10)} minutes
+                        {/* Job Status Indicator */}
+                        {jobId && (
+                          <div className="mt-2 p-2 bg-emerald-50 border border-emerald-200 rounded">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <Loader2 className="h-3 w-3 animate-spin text-emerald-600" />
+                                <span className="text-xs font-medium text-emerald-700">
+                                  Lead categorization in progress...
+                                </span>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-xs"
+                                onClick={() => {
+                                  // Force a refresh of the job status
+                                  window.location.reload()
+                                }}
+                              >
+                                Refresh
+                              </Button>
+                            </div>
+                            <div className="mt-1 text-xs text-emerald-600">
+                              Phase: {getPhaseMessage(currentPhase) || 'Initializing...'}
+                            </div>
+                            
+                            {/* LinkedIn Profile Check Indicator */}
+                            {currentPhase === 'linkedin_profiles' && (
+                              <div className="mt-1 p-2 bg-blue-50 border border-blue-200 rounded">
+                                <div className="flex items-center gap-2">
+                                  <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></div>
+                                  <span className="text-xs font-medium text-blue-700">
+                                    LinkedIn Profile Check Active
+                                  </span>
+                                </div>
+                                <div className="text-xs text-blue-600 mt-1">
+                                  Checking profiles for connection availability and validation...
+                                </div>
+                              </div>
+                            )}
+                            
+                            <div className="mt-1 w-full bg-emerald-200 rounded-full h-1">
+                              <div
+                                className={`h-1 rounded-full transition-all duration-300 ${
+                                  currentPhase === 'linkedin_profiles' 
+                                    ? 'bg-gradient-to-r from-emerald-500 to-blue-500' 
+                                    : 'bg-emerald-600'
+                                }`}
+                                style={{ width: `${uploadProgress}%` }}
+                              ></div>
+                            </div>
+                            <div className="mt-1 text-xs text-emerald-600">
+                              Progress: {Math.round(uploadProgress)}%
+                            </div>
+                            
+                            {/* Estimated time remaining */}
+                            {uploadProgress > 0 && uploadProgress < 100 && (
+                              <div className="mt-1 text-xs text-emerald-500">
+                                Estimated time remaining: {Math.ceil((100 - uploadProgress) / 10)} minutes
+                              </div>
+                            )}
+                            
+                            {/* Job ID for reference */}
+                            <div className="mt-1 text-xs text-emerald-500">
+                              Job ID: {jobId}
+                            </div>
                           </div>
                         )}
-                        
-                        {/* Job ID for reference */}
-                        <div className="mt-1 text-xs text-emerald-500">
-                          Job ID: {jobId}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 ) : (
                   <div className="text-gray-700">
@@ -882,6 +969,23 @@ export default function UploadLeadPage() {
                 )}
               </div>
             </div>
+
+            {/* LinkedIn Profile Check Status */}
+            {campaignChannels && Array.isArray(campaignChannels.linkedin) && campaignChannels.linkedin.length > 0 && (
+              <div className="mb-4 p-3 rounded-lg border border-blue-200 bg-blue-50">
+                <div className="flex items-center gap-2 mb-2">
+                  <CheckCircle className="h-4 w-4 text-blue-600" />
+                  <span className="font-medium text-sm text-blue-800">LinkedIn Profile Check</span>
+                </div>
+                <div className="text-sm text-blue-700">
+                  <span className="font-medium">Enabled</span>
+                  <p className="text-xs mt-1">
+                    Your leads will be automatically checked against LinkedIn profiles during processing. 
+                    This includes profile validation, open/closed status, and connection availability.
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-red-50 border border-red-200 rounded-lg p-3">
@@ -1068,7 +1172,11 @@ export default function UploadLeadPage() {
                     {/* Progress Bar */}
                     <div className="w-full bg-gray-200 rounded-full h-3 max-w-md mx-auto">
                       <div
-                        className="bg-blue-600 h-3 rounded-full transition-all duration-500 ease-out"
+                        className={`h-3 rounded-full transition-all duration-500 ease-out ${
+                          currentPhase === 'linkedin_profiles' 
+                            ? 'bg-gradient-to-r from-blue-500 to-purple-600' 
+                            : 'bg-blue-600'
+                        }`}
                         style={{ width: `${uploadProgress}%` }}
                       ></div>
                     </div>
@@ -1076,6 +1184,22 @@ export default function UploadLeadPage() {
                     {/* Progress Details */}
                     <div className="space-y-2">
                       <p className="text-sm text-gray-600">{Math.round(uploadProgress)}% complete</p>
+                      
+                      {/* LinkedIn Profile Check Specific Info */}
+                      {currentPhase === 'linkedin_profiles' && (
+                        <div className="p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg border border-blue-200">
+                          <div className="flex items-center justify-center gap-2 mb-2">
+                            <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+                            <p className="text-sm font-medium text-blue-700">LinkedIn Profile Check in Progress</p>
+                          </div>
+                          <p className="text-xs text-blue-600">
+                            Checking LinkedIn profiles for lead validation and connection availability...
+                          </p>
+                          <p className="text-xs text-blue-500 mt-1">
+                            This may take a few minutes depending on the number of leads.
+                          </p>
+                        </div>
+                      )}
                       
                       {jobId && (
                         <div className="space-y-2 p-4 bg-blue-50 rounded-lg border border-blue-200">

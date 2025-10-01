@@ -43,7 +43,7 @@ export default function RootLayout({
                   <div className="flex flex-col flex-1 overflow-hidden">
                     <Header />
                     {(() => {
-                      const isInboxPage = pathname?.startsWith('/inbox');
+                      const isInboxPage = pathname?.startsWith('/inbox') || pathname?.startsWith('/sequencer');
                       return (
                         <main className={cn(
                           'flex-1 bg-gray-50/30',

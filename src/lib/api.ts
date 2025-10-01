@@ -461,6 +461,9 @@ export const API_ENDPOINTS = {
       `/api/v1/outreach/mark-viewed/${campaignId}/${encodeURIComponent(leadEmail)}/${stepId}/${messageId}`,
     THREADS: (limit?: number) => `/api/v1/outreach/threads${limit ? `?limit=${limit}` : ''}`,
   },
+  LINKEDIN: {
+    CONNECT: '/api/v1/linkedin/connect',
+  },
 } as const;
 
 // Utility functions

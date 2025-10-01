@@ -27,6 +27,15 @@ export interface EmailValidationSummary {
   validationReasons: Record<string, number>;
 }
 
+export interface LinkedInProfileCheckSummary {
+  processed: number;
+  success: number;
+  failed: number;
+  skipped: number;
+  openProfiles: number;
+  closedProfiles: number;
+}
+
 export interface ProcessedUploadResponse {
   message: string;
   data: {
@@ -60,6 +69,7 @@ export interface UploadCSVWithValidationParams {
   phoneColumn?: string;
   validatePhones?: boolean;
   defaultCountry?: string;
+  linkedinProfileCheck?: boolean;
 }
 
 // New types for enhanced CSV upload flow
@@ -130,6 +140,7 @@ export interface ValidationResponse {
     validation: ValidationData;
     duplicates: DuplicatesData;
     leadModifications?: LeadModifications;
+    linkedinProfileCheck?: LinkedInProfileCheckSummary;
   };
 }
 
@@ -203,6 +214,7 @@ export interface JobStatus {
     validation: ValidationData;
     duplicates: DuplicatesData;
     leadModifications?: LeadModifications;
+    linkedinProfileCheck?: LinkedInProfileCheckSummary;
   };
   error?: string;
 }
@@ -265,9 +277,16 @@ export const uploadCalls = {
   },
 
   // Enhanced CSV upload with duplicate checking (now returns queue response)
-  uploadCSVWithDuplicates: async (file: File): Promise<QueueUploadResponse> => {
+  uploadCSVWithDuplicates: async (file: File, linkedinProfileCheck?: boolean, campaignId?: string): Promise<QueueUploadResponse> => {
     const formData = new FormData();
     formData.append('file', file);
+    
+    if (linkedinProfileCheck !== undefined) {
+      formData.append('linkedinProfileCheck', linkedinProfileCheck.toString());
+    }
+    if (campaignId) {
+      formData.append('campaignId', campaignId);
+    }
     
     const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
       headers: {
@@ -280,13 +299,20 @@ export const uploadCalls = {
   },
 
   // Resolve duplicates with user selection
-  resolveDuplicates: async (file: File, resolution: DuplicateResolutionRequest): Promise<QueueUploadResponse> => {
+  resolveDuplicates: async (file: File, resolution: DuplicateResolutionRequest, linkedinProfileCheck?: boolean, campaignId?: string): Promise<QueueUploadResponse> => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('selectedLeads', JSON.stringify(resolution.selectedLeads));
     formData.append('excludedLeads', JSON.stringify(resolution.excludedLeads));
     formData.append('duplicateCheck', resolution.duplicateCheck.toString());
     formData.append('handleDuplicateResolution', 'true');
+    
+    if (linkedinProfileCheck !== undefined) {
+      formData.append('linkedinProfileCheck', linkedinProfileCheck.toString());
+    }
+    if (campaignId) {
+      formData.append('campaignId', campaignId);
+    }
     
     const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {
       headers: {
@@ -318,6 +344,9 @@ export const uploadCalls = {
     }
     if (params.defaultCountry) {
       formData.append('defaultCountry', params.defaultCountry);
+    }
+    if (params.linkedinProfileCheck !== undefined) {
+      formData.append('linkedinProfileCheck', params.linkedinProfileCheck.toString());
     }
     
     const response = await uploadClient.post(API_ENDPOINTS.UPLOAD.CSV, formData, {

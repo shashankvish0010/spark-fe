@@ -74,18 +74,88 @@ export const convertVisualSequencerToPayload = (sequencer: VisualSequencer): Cam
           aiPrompt: node.data.aiPrompt
         }
         break
+        
+      case 'send_inmail':
+        step.content = {
+          subject: node.data.subject,
+          message: node.data.message,
+          messageId: node.data.messageId,
+          messageType: 'InMail', // Fixed to InMail for send_inmail nodes
+          messageFormat: node.data.messageFormat || 'html',
+          aiPrompt: node.data.aiPrompt
+        }
+        break
+        
+      // Handle LinkedIn nodes (conditional actions)
+      case 'linkedin':
+        step.linkedinAction = {
+          type: node.data.linkedinAction!,
+          conditionText: node.data.conditionText,
+          hasCondition: node.data.hasCondition,
+          messageType: node.data.linkedinMessageType
+        }
+        
+        // Add content if it's a message-type action
+        if (['linkedin_message'].includes(node.data.linkedinAction!)) {
+          step.content = {
+            subject: node.data.subject,
+            message: node.data.message,
+            messageId: node.data.messageId,
+            messageType: node.data.messageType || 'custom',
+            messageFormat: node.data.messageFormat || 'html',
+            aiPrompt: node.data.aiPrompt
+          }
+        }
+        break
+    }
+    
+    // NEW: Handle conditional connections for LinkedIn nodes
+    if (node.type === 'linkedin' && node.data.hasCondition) {
+      const yesConnection = sequencer.connections.find(c => 
+        c.source === nodeId && c.condition === 'yes'
+      )
+      const noConnection = sequencer.connections.find(c => 
+        c.source === nodeId && c.condition === 'no'
+      )
+      
+      step.conditions = {}
+      
+      if (yesConnection) {
+        step.conditions.yes = {
+          stepId: yesConnection.target,
+          delay: yesConnection.delay || 0,
+          delayUnit: yesConnection.delayUnit || 'minutes'
+        }
+      }
+      
+      if (noConnection) {
+        step.conditions.no = {
+          stepId: noConnection.target,
+          delay: noConnection.delay || 0,
+          delayUnit: noConnection.delayUnit || 'minutes'
+        }
+      }
     }
     
     sortedSteps.push(step)
     
-    // Process connected nodes
+    // Process connected nodes (only non-conditional connections)
     outgoingConnections.forEach(connection => {
-      buildSequence(connection.target, stepNumber + 1)
+      if (!connection.condition) {
+        buildSequence(connection.target, stepNumber + 1)
+      }
     })
   }
   
   // Build the sequence starting from trigger
   buildSequence(triggerNode.id)
+  
+  // Process any remaining unvisited nodes (orphaned nodes)
+  sequencer.nodes.forEach(node => {
+    if (!visitedNodes.has(node.id)) {
+      buildSequence(node.id, sortedSteps.length + 1)
+    }
+  })
   
   const payload = {
     name: sequencer.name,
@@ -115,6 +185,8 @@ export const getCategoryFromType = (type: string, channel?: string): CampaignSte
   switch (type) {
     case 'trigger': return 'trigger'
     case 'action': return 'outreach'
+    case 'linkedin': return 'outreach'
+    case 'send_inmail': return 'outreach'
     default: return 'outreach'
   }
 }
@@ -170,6 +242,8 @@ export const getStepTitle = (step: CampaignStep): string => {
   switch (step.type) {
     case 'trigger': return step.trigger?.event || 'Trigger'
     case 'action': return `Send ${step.channel || 'Message'}`
+    case 'send_inmail': return 'Send InMail'
+    case 'linkedin': return step.linkedinAction?.type || 'LinkedIn Action'
     default: return 'Step'
   }
 }
@@ -178,6 +252,8 @@ export const getStepDescription = (step: CampaignStep): string => {
   switch (step.type) {
     case 'trigger': return 'Campaign starting point'
     case 'action': return step.content?.subject || 'Send message'
+    case 'send_inmail': return step.content?.subject || 'Send InMail message'
+    case 'linkedin': return step.linkedinAction?.conditionText || 'LinkedIn action'
     default: return ''
   }
 }

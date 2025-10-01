@@ -31,7 +31,8 @@ export const useUploadCSV = () => {
 // Enhanced CSV upload with duplicate checking (now queue-based)
 export const useUploadCSVWithDuplicates = () => {
   return useMutation({
-    mutationFn: uploadCalls.uploadCSVWithDuplicates,
+    mutationFn: ({ file, linkedinProfileCheck, campaignId }: { file: File; linkedinProfileCheck?: boolean; campaignId?: string }) => 
+      uploadCalls.uploadCSVWithDuplicates(file, linkedinProfileCheck, campaignId),
     onSuccess: (data: QueueUploadResponse) => {
       toast.success('File uploaded successfully. Processing started in background.');
     },
@@ -44,8 +45,8 @@ export const useUploadCSVWithDuplicates = () => {
 // Resolve duplicates with user selection
 export const useResolveDuplicates = () => {
   return useMutation({
-    mutationFn: ({ file, resolution }: { file: File; resolution: DuplicateResolutionRequest }) => 
-      uploadCalls.resolveDuplicates(file, resolution),
+    mutationFn: ({ file, resolution, linkedinProfileCheck, campaignId }: { file: File; resolution: DuplicateResolutionRequest; linkedinProfileCheck?: boolean; campaignId?: string }) => 
+      uploadCalls.resolveDuplicates(file, resolution, linkedinProfileCheck, campaignId),
     onSuccess: (data: QueueUploadResponse) => {
       toast.success('Duplicate resolution started. Processing in background...');
     },
@@ -107,6 +108,8 @@ export const useEnhancedCSVProcessor = () => {
   const processCSVFileWithDuplicates = async (
     file: File,
     onProgress?: (progress: number) => void,
+    linkedinProfileCheck?: boolean,
+    campaignId?: string,
   ) => {
     // Validate file first
     const validation = validateCSVFile(file);
@@ -118,7 +121,7 @@ export const useEnhancedCSVProcessor = () => {
       onProgress?.(10);
 
       // Upload CSV with duplicate checking (now returns queue response)
-      const result = await uploadCSVWithDuplicates.mutateAsync(file);
+      const result = await uploadCSVWithDuplicates.mutateAsync({ file, linkedinProfileCheck, campaignId });
       onProgress?.(100);
 
       return result;
@@ -132,6 +135,8 @@ export const useEnhancedCSVProcessor = () => {
     selectedLeads: DuplicateLead[],
     excludedLeads: DuplicateLead[],
     onProgress?: (progress: number) => void,
+    linkedinProfileCheck?: boolean,
+    campaignId?: string,
   ) => {
     try {
       onProgress?.(10);
@@ -150,7 +155,7 @@ export const useEnhancedCSVProcessor = () => {
         duplicateCheck: true,
       };
 
-      const result = await resolveDuplicates.mutateAsync({ file, resolution });
+      const result = await resolveDuplicates.mutateAsync({ file, resolution, linkedinProfileCheck, campaignId });
       onProgress?.(50);
 
       // Return the queue response with jobId for polling
@@ -181,7 +186,8 @@ export const useCSVProcessor = () => {
     enableEmailValidation: boolean = true,
     enablePhoneValidation: boolean = false,
     defaultCountry?: string,
-    campaignId?: string
+    campaignId?: string,
+    linkedinProfileCheck?: boolean
   ) => {
     // Validate file first
     const validation = validateCSVFile(file);
@@ -206,7 +212,8 @@ export const useCSVProcessor = () => {
           validateEmails: true,
           phoneColumn: enablePhoneValidation ? phoneColumn : undefined,
           validatePhones: enablePhoneValidation,
-          defaultCountry
+          defaultCountry,
+          linkedinProfileCheck
         });
 
         onProgress?.(80);

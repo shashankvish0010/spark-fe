@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { CheckCircle, AlertTriangle, XCircle, Download, FileText } from "lucide-react"
-import { ValidationResponse } from '@/src/features/uploads/calls'
+import { ValidationResponse, LinkedInProfileCheckSummary } from '@/src/features/uploads/calls'
 
 interface ValidationSummaryProps {
   validationResult: ValidationResponse
@@ -142,6 +142,49 @@ export function ValidationSummary({ validationResult, onDownload }: ValidationSu
               <div className="text-center">
                 <div className="text-lg font-semibold text-amber-600">{duplicates?.duplicatesCount || 0}</div>
                 <div className="text-sm text-gray-600">Duplicates Removed</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* LinkedIn Profile Check Results */}
+      {data.linkedinProfileCheck && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center space-x-2">
+              <CheckCircle className="h-4 w-4 text-blue-500" />
+              <span>LinkedIn Profile Check Results</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-3 gap-4 mb-4">
+              <div className="text-center">
+                <div className="text-lg font-semibold text-blue-600">{data.linkedinProfileCheck.processed}</div>
+                <div className="text-sm text-gray-600">Total Processed</div>
+              </div>
+              <div className="text-center">
+                <div className="text-lg font-semibold text-green-600">{data.linkedinProfileCheck.success}</div>
+                <div className="text-sm text-gray-600">Successful</div>
+              </div>
+              <div className="text-center">
+                <div className="text-lg font-semibold text-red-600">{data.linkedinProfileCheck.failed}</div>
+                <div className="text-sm text-gray-600">Failed</div>
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-3 gap-4">
+              <div className="text-center">
+                <div className="text-lg font-semibold text-amber-600">{data.linkedinProfileCheck.skipped}</div>
+                <div className="text-sm text-gray-600">Skipped</div>
+              </div>
+              <div className="text-center">
+                <div className="text-lg font-semibold text-emerald-600">{data.linkedinProfileCheck.openProfiles}</div>
+                <div className="text-sm text-gray-600">Open Profiles</div>
+              </div>
+              <div className="text-center">
+                <div className="text-lg font-semibold text-gray-600">{data.linkedinProfileCheck.closedProfiles}</div>
+                <div className="text-sm text-gray-600">Closed Profiles</div>
               </div>
             </div>
           </CardContent>

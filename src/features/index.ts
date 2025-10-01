@@ -4,6 +4,7 @@ export * from './campaigns';
 export * from './campaign-settings';
 export * from './dashboard';
 export * from './icp';
+export * from './linkedin';
 export * from './outreach';
 export * from './uploads';
 export * from './user-accounts';

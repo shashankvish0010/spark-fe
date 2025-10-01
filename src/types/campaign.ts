@@ -15,7 +15,7 @@ export interface CampaignStep {
   id: string
   stepId: string // Add stepId field that matches the id
   stepNumber: number
-  type: 'trigger' | 'action'
+  type: 'trigger' | 'action' | 'linkedin' | 'send_inmail'
   category: 'trigger' | 'outreach'
   channel?: 'email' | 'linkedin' | 'sms'
   
@@ -26,14 +26,36 @@ export interface CampaignStep {
     delayUnit: 'minutes' | 'hours' | 'days'
   }
   
+  // NEW: Conditional execution for LinkedIn nodes
+  conditions?: {
+    yes?: {
+      stepId: string
+      delay?: number
+      delayUnit?: 'minutes' | 'hours' | 'days'
+    }
+    no?: {
+      stepId: string
+      delay?: number
+      delayUnit?: 'minutes' | 'hours' | 'days'
+    }
+  }
+  
   // Content configuration
   content?: {
     subject?: string
     message?: string // HTML formatted message content
     messageId?: string // Reference to saved message in database
-    messageType: 'custom' | 'ai_generated'
+    messageType: 'custom' | 'ai_generated' | 'InMail'
     messageFormat?: 'html' | 'text' // Format of the message content
     aiPrompt?: string
+  }
+  
+  // NEW: LinkedIn specific configuration
+  linkedinAction?: {
+    type: 'open_profile' | 'connection_request' | 'inmail' | 'linkedin_message' | 'connection_accepted' | 'connection_ignored'
+    conditionText?: string // e.g., "Connection accepted?"
+    hasCondition?: boolean
+    messageType?: 'InMail' | 'Message'
   }
   
   // Trigger configuration
@@ -115,7 +137,7 @@ export interface Position {
 
 export interface SequencerNode {
   id: string
-  type: "trigger" | "action"
+  type: "trigger" | "action" | "linkedin" | "send_inmail"
   channel?: "email" | "linkedin" | "sms"
   position: Position
   data: {
@@ -124,10 +146,15 @@ export interface SequencerNode {
     subject?: string
     message?: string // HTML formatted message content
     messageId?: string
-    messageType?: "custom" | "ai_generated"
+    messageType?: "custom" | "ai_generated" | "InMail"
     messageFormat?: "html" | "text" // Format of the message content
     aiPrompt?: string
     aiResponse?: string
+    // LinkedIn specific fields
+    linkedinAction?: 'open_profile' | 'connection_request' | 'inmail' | 'linkedin_message' | 'connection_accepted' | 'connection_ignored'
+    hasCondition?: boolean
+    conditionText?: string
+    linkedinMessageType?: 'InMail' | 'Message'
   }
 }
 
@@ -137,6 +164,8 @@ export interface Connection {
   target: string
   delay?: number
   delayUnit?: "minutes" | "hours" | "days"
+  // For conditional connections
+  condition?: "yes" | "no"
 }
 
 export interface VisualSequencer {

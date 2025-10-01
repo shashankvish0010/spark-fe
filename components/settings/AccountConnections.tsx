@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { useUserConnectedAccounts, useDeleteConnectedAccounts } from "@/src/features/campaigns/hooks"
+import { useLinkedInConnect } from "@/src/features/linkedin"
 import { useRouter } from "next/navigation"
 
 import { 
@@ -27,13 +28,13 @@ const mockConnectedAccounts = {
 
 export function AccountConnections() {
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false)
-  const [isLinkedinModalOpen, setIsLinkedinModalOpen] = useState(false)
   const [deletingAccount, setDeletingAccount] = useState<string | null>(null)
   const [accountToDelete, setAccountToDelete] = useState<{type: 'email' | 'sms' | 'linkedin', account: string} | null>(null)
   const router = useRouter()
 
   const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts, error: accountsError } = useUserConnectedAccounts()
   const deleteConnectedAccounts = useDeleteConnectedAccounts()
+  const { triggerConnect, isConnecting } = useLinkedInConnect()
 
   const handleRemoveAccountClick = (type: 'email' | 'sms' | 'linkedin', account: string) => {
     setAccountToDelete({ type, account })
@@ -67,6 +68,10 @@ export function AccountConnections() {
 
   const handleCancelDelete = () => {
     setAccountToDelete(null)
+  }
+
+  const handleLinkedInConnect = () => {
+    triggerConnect()
   }
 
   return (
@@ -184,11 +189,21 @@ export function AccountConnections() {
               LinkedIn Accounts
             </div>
             <Button 
-            onClick={() => setIsLinkedinModalOpen(true)}
+            onClick={handleLinkedInConnect}
             className="w-full sm:w-auto"
+            disabled={isConnecting}
           >
-            <Plus className="h-4 w-4" />
-            Connect Accounts
+            {isConnecting ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Connecting...
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" />
+                Connect Account
+              </>
+            )}
           </Button>
           </CardTitle>
           <CardDescription>
@@ -234,18 +249,6 @@ export function AccountConnections() {
 
 
 
-      {/* LinkedIn Modal (Placeholder) */}
-      <Dialog open={isLinkedinModalOpen} onOpenChange={setIsLinkedinModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>LinkedIn Account Connection</DialogTitle>
-          </DialogHeader>
-          <div className="text-center py-8">
-            <MessageSquare className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600">LinkedIn account connection will be available soon!</p>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={!!accountToDelete} onOpenChange={handleCancelDelete}>
