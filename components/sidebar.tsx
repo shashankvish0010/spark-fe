@@ -26,6 +26,11 @@ const routes = [
     icon: MessageSquare,
   },
   {
+    name: "Your Leads",
+    path: "/lead-enrichment",
+    icon: Users,
+  },
+  {
     name: "Sequencer",
     path: "/sequencer",
     icon: Workflow,
