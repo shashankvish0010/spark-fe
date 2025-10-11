@@ -29,6 +29,7 @@ const getPageTitle = (pathname: string) => {
     "/campaigns/create": "Create Campaign",
     "/upload": "Upload Leads",
     "/campaigns": "Campaigns",
+    "/lead-enrichment": "Your Leads",
     "/sequencer": "Visual Sequencer",
     "/qualified-leads": "Qualified Leads",
     "/crm": "CRM Hub",
