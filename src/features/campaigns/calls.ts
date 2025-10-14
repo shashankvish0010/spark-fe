@@ -217,6 +217,11 @@ export interface DeleteConnectedAccountsConflictResponse {
   };
 }
 
+export interface LeadListHeadersResponse {
+  success: boolean;
+  headers: string[];
+}
+
 // New interface for campaign daily limit
 export interface CampaignDailyLimitResponse {
   success: boolean;
@@ -1286,5 +1291,11 @@ export const campaignCalls = {
       // Handle other errors
       throw error;
     }
+  },
+
+  // Get lead list headers
+  getLeadListHeaders: async (campaignId: string): Promise<LeadListHeadersResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.LEAD_LIST_HEADERS(campaignId));
+    return response.data;
   },
 }; 

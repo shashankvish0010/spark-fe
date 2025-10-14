@@ -1,11 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
-import { linkedinCalls, LinkedInConnectResponse } from './calls'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { linkedinCalls, LinkedInConnectResponse, UnviewedMessagesResponse, UpdateViewedMessageResponse, LinkedInChatsResponse } from './calls'
 import { toast } from 'sonner'
 
 // Query keys for LinkedIn
 export const linkedinKeys = {
   all: ['linkedin'] as const,
   connect: () => [...linkedinKeys.all, 'connect'] as const,
+  unviewedMessages: () => [...linkedinKeys.all, 'unviewed-messages'] as const,
+  chats: () => [...linkedinKeys.all, 'chats'] as const,
 }
 
 // LinkedIn connection query (GET call that initiates redirect)
@@ -51,4 +53,44 @@ export const useLinkedInConnect = () => {
     triggerConnect,
     isConnecting: query.isFetching,
   }
+}
+
+// LinkedIn unviewed messages query
+export const useUnviewedLinkedInMessages = () => {
+  return useQuery({
+    queryKey: linkedinKeys.unviewedMessages(),
+    queryFn: linkedinCalls.getUnviewedMessages,
+    refetchInterval: 30_000, // 30 seconds polling
+    staleTime: 30_000, // 30 seconds
+    refetchOnWindowFocus: true,
+  })
+}
+
+// Mark LinkedIn message as viewed mutation
+export const useMarkLinkedInMessageViewed = () => {
+  const queryClient = useQueryClient()
+  
+  return useMutation({
+    mutationFn: (id: string) => linkedinCalls.updateViewedMessage(id),
+    onSuccess: () => {
+      // Invalidate unviewed messages query to refresh the count
+      queryClient.invalidateQueries({ queryKey: linkedinKeys.unviewedMessages() })
+      queryClient.invalidateQueries({ queryKey: linkedinKeys.all })
+    },
+    onError: (error: any) => {
+      console.error('Failed to mark LinkedIn message as viewed:', error)
+      toast.error('Failed to mark message as viewed')
+    },
+  })
+}
+
+// LinkedIn chats query
+export const useLinkedInChats = () => {
+  return useQuery({
+    queryKey: linkedinKeys.chats(),
+    queryFn: linkedinCalls.getLinkedInChats,
+    refetchInterval: 60_000, // 1 minute polling
+    staleTime: 30_000, // 30 seconds
+    refetchOnWindowFocus: true,
+  })
 }

@@ -46,7 +46,8 @@ import {
   type CampaignAnalyticsNodeProgressResponse,
   type CampaignProgressQueryParams,
   type DeleteConnectedAccountsRequest,
-  type DeleteConnectedAccountsResponse
+  type DeleteConnectedAccountsResponse,
+  type LeadListHeadersResponse
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 import { CampaignChannelsResponse } from '../campaign-settings/calls';
@@ -950,5 +951,16 @@ export const useDeleteConnectedAccounts = () => {
       // and shows it via toast, so we just need to log it here
       console.error('Delete connected accounts error:', error);
     },
+  });
+};
+
+// Get lead list headers query
+export const useLeadListHeaders = (campaignId: string | null) => {
+  return useQuery({
+    queryKey: [...campaignKeys.detail(campaignId || ''), 'lead-list-headers'],
+    queryFn: () => campaignCalls.getLeadListHeaders(campaignId!),
+    enabled: !!campaignId,
+    staleTime: 300000, // 5 minutes - headers don't change frequently
+    select: (data: LeadListHeadersResponse) => data.headers,
   });
 };

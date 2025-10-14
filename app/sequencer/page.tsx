@@ -1,19 +1,20 @@
 "use client"
 
 import type React from "react"
-import { useRef, useEffect, useCallback, useMemo } from "react"
+import { useRef, useEffect, useCallback, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
+import { VariableDropdown } from "@/components/VariableDropdown"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog"
 import { Mail, Save, Play, Trash2, Zap, Loader2, ZoomIn, ZoomOut, ChevronLeft, ChevronRight, RotateCcw, Settings, LinkedinIcon } from "lucide-react"
 import { CampaignPayload } from "@/src/types/campaign"
 import { convertVisualSequencerToPayload } from "@/src/utils/campaign"
-import { useGetCampaignSequence } from "@/src/features/campaigns/hooks"
+import { useGetCampaignSequence, useLeadListHeaders } from "@/src/features/campaigns/hooks"
 import { useSearchParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useConfirmationDialog } from "@/components/ui/confirmation-dialog"
@@ -139,6 +140,19 @@ export default function SequencerPage() {
     isEditingExistingCampaign ? campaignId : null
   )
 
+  // Lead list headers for variable insertion
+  const { data: leadListHeaders, isLoading: isLoadingHeaders } = useLeadListHeaders(campaignId)
+  
+  // Variable dropdown state
+  const [showVariableDropdown, setShowVariableDropdown] = useState(false)
+  const [showSubjectVariableDropdown, setShowSubjectVariableDropdown] = useState(false)
+  const [dropdownPosition, setDropdownPosition] = useState({ x: 0, y: 0 })
+  const [subjectDropdownPosition, setSubjectDropdownPosition] = useState({ x: 0, y: 0 })
+  const [cursorPosition, setCursorPosition] = useState(0)
+  const [subjectCursorPosition, setSubjectCursorPosition] = useState(0)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const subjectInputRef = useRef<HTMLInputElement>(null)
+
   // Initialize sequencer
   useEffect(() => {
     if (!sequencer.nodes.length) {
@@ -176,6 +190,7 @@ export default function SequencerPage() {
       setHasChanges(hasChangesMade)
     }
   }, [sequencer, setHasChanges])
+
 
   // Handle save
   const handleSave = useCallback(async () => {
@@ -262,6 +277,128 @@ export default function SequencerPage() {
     if (!selectedNode || selectedNode.type !== 'action') return
     await sequencerOperations.saveScript(selectedNode)
   }, [selectedNode, sequencerOperations])
+
+  // Handle variable dropdown logic
+  const handleMessageChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value
+    const cursorPos = e.target.selectionStart || 0
+    
+    // Check if user typed $var
+    if (value.includes('$var')) {
+      const lastIndex = value.lastIndexOf('$var')
+      const textAfter = value.substring(lastIndex + 4)
+      
+      // Only show dropdown if $var is at the end or followed by whitespace/newline
+      if (textAfter === '' || /^\s/.test(textAfter)) {
+        // Simple positioning - above the textarea for better visibility
+        if (textareaRef.current) {
+          const rect = textareaRef.current.getBoundingClientRect()
+          setDropdownPosition({
+            x: rect.left,
+            y: rect.top - 8 // Position above the textarea
+          })
+        }
+        setCursorPosition(lastIndex)
+        setShowVariableDropdown(true)
+      } else {
+        setShowVariableDropdown(false)
+      }
+    } else {
+      setShowVariableDropdown(false)
+    }
+    
+    // Update the node data
+    updateNodeData(selectedNode?.id || '', { message: value })
+  }, [selectedNode, updateNodeData])
+
+  const handleVariableSelect = useCallback((header: string) => {
+    if (!selectedNode || !textareaRef.current) return
+    
+    const currentMessage = selectedNode.data.message || ''
+    const beforeVar = currentMessage.substring(0, cursorPosition)
+    const afterVar = currentMessage.substring(cursorPosition + 4) // Remove $var (4 characters)
+    const newMessage = beforeVar + `{{${header}}}` + afterVar
+    
+    // Update the node data
+    updateNodeData(selectedNode.id, { message: newMessage })
+    setShowVariableDropdown(false)
+    
+    // Focus back to textarea and position cursor after the inserted variable
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus()
+        const newCursorPos = beforeVar.length + `{{${header}}}`.length
+        textareaRef.current.setSelectionRange(newCursorPos, newCursorPos)
+      }
+    }, 0)
+  }, [selectedNode, cursorPosition, updateNodeData])
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') {
+      setShowVariableDropdown(false)
+    }
+  }, [])
+
+  // Handle subject variable dropdown logic
+  const handleSubjectChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value
+    const cursorPos = e.target.selectionStart || 0
+    
+    // Check if user typed $var
+    if (value.includes('$var')) {
+      const lastIndex = value.lastIndexOf('$var')
+      const textAfter = value.substring(lastIndex + 4)
+      
+      // Only show dropdown if $var is at the end or followed by whitespace/newline
+      if (textAfter === '' || /^\s/.test(textAfter)) {
+        // Simple positioning - above the subject input for better visibility
+        if (subjectInputRef.current) {
+          const rect = subjectInputRef.current.getBoundingClientRect()
+          setSubjectDropdownPosition({
+            x: rect.left,
+            y: rect.top - 8 // Position above the subject input
+          })
+        }
+        setSubjectCursorPosition(lastIndex)
+        setShowSubjectVariableDropdown(true)
+      } else {
+        setShowSubjectVariableDropdown(false)
+      }
+    } else {
+      setShowSubjectVariableDropdown(false)
+    }
+    
+    // Update the node data
+    updateNodeData(selectedNode?.id || '', { subject: value })
+  }, [selectedNode, updateNodeData])
+
+  const handleSubjectKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setShowSubjectVariableDropdown(false)
+    }
+  }, [])
+
+  const handleSubjectVariableSelect = useCallback((header: string) => {
+    if (!selectedNode || !subjectInputRef.current) return
+    
+    const currentSubject = selectedNode.data.subject || ''
+    const beforeVar = currentSubject.substring(0, subjectCursorPosition)
+    const afterVar = currentSubject.substring(subjectCursorPosition + 4) // Remove $var (4 characters)
+    const newSubject = beforeVar + `{{${header}}}` + afterVar
+    
+    // Update the node data
+    updateNodeData(selectedNode.id, { subject: newSubject })
+    setShowSubjectVariableDropdown(false)
+    
+    // Focus back to subject input and position cursor after the inserted variable
+    setTimeout(() => {
+      if (subjectInputRef.current) {
+        subjectInputRef.current.focus()
+        const newCursorPos = beforeVar.length + `{{${header}}}`.length
+        subjectInputRef.current.setSelectionRange(newCursorPos, newCursorPos)
+      }
+    }, 0)
+  }, [selectedNode, subjectCursorPosition, updateNodeData])
 
   // Get node icon
   const getNodeIcon = useCallback((node: SequencerNode) => {
@@ -868,15 +1005,26 @@ export default function SequencerPage() {
                   </div>
 
                   {(selectedNode.channel === "email" || selectedNode.type === "send_inmail") && (
-                    <div>
+                    <div className="relative">
                       <Label htmlFor="subject">Subject</Label>
                       <Input
+                        ref={subjectInputRef}
                         id="subject"
                         value={selectedNode.data.subject || ""}
-                        placeholder={selectedNode.type === "send_inmail" ? "InMail subject line" : "Email subject line"}
-                        onChange={(e) => {
-                                  updateNodeData(selectedNode.id, { subject: e.target.value });
-                        }}
+                        placeholder={selectedNode.type === "send_inmail" ? "InMail subject line... Type $var to insert variables" : "Email subject line... Type $var to insert variables"}
+                        onChange={handleSubjectChange}
+                        onKeyDown={handleSubjectKeyDown}
+                      />
+                      
+                      {/* Subject Variable Dropdown */}
+                      <VariableDropdown
+                        options={leadListHeaders || []}
+                        isOpen={showSubjectVariableDropdown}
+                        position={subjectDropdownPosition}
+                        onSelect={handleSubjectVariableSelect}
+                        onClose={() => setShowSubjectVariableDropdown(false)}
+                        isLoading={isLoadingHeaders}
+                        emptyMessage={!campaignId ? "Select a campaign to use variables" : "No variables available"}
                       />
                     </div>
                   )}
@@ -912,13 +1060,26 @@ export default function SequencerPage() {
 
                   <div>
                     <Label htmlFor="message">Message</Label>
-                    <div className="mt-1">
+                    <div className="mt-1 relative">
                       <Textarea
+                        ref={textareaRef}
                         id="message"
                         value={selectedNode.data.message || ""}
-                                onChange={(e) => updateNodeData(selectedNode.id, { message: e.target.value })}
+                        onChange={handleMessageChange}
+                        onKeyDown={handleKeyDown}
                         className="min-h-[120px]"
-                        placeholder="Enter your message content..."
+                        placeholder="Enter your message content... Type $var to insert variables"
+                      />
+                      
+                      {/* Variable Dropdown */}
+                      <VariableDropdown
+                        options={leadListHeaders || []}
+                        isOpen={showVariableDropdown}
+                        position={dropdownPosition}
+                        onSelect={handleVariableSelect}
+                        onClose={() => setShowVariableDropdown(false)}
+                        isLoading={isLoadingHeaders}
+                        emptyMessage={!campaignId ? "Select a campaign to use variables" : "No variables available"}
                       />
                     </div>
                     

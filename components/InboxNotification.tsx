@@ -6,16 +6,18 @@ import { Bell } from 'lucide-react';
 import { useCombinedInboxStore } from '@/src/stores/combined-inbox-store';
 import { useUnviewedEmails } from '@/src/features/outreach/hooks';
 import { useUnviewedSMS } from '@/src/features/sms/hooks';
+import { useUnviewedLinkedInMessages } from '@/src/features/linkedin/hooks';
 import { useRouter } from 'next/navigation';
 
 export const InboxNotification: React.FC = () => {
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const { setEmailUnviewedCount, setSMSUnrepliedCount } = useCombinedInboxStore();
+  const { setEmailUnviewedCount, setSMSUnrepliedCount, setLinkedInUnviewedCount } = useCombinedInboxStore();
   const router = useRouter();
-  // Fetch unviewed emails and SMS
+  // Fetch unviewed emails, SMS, and LinkedIn messages
   const { data: unviewedEmails, refetch: refetchEmails } = useUnviewedEmails('all');
   const { data: unviewedSMS, refetch: refetchSMS } = useUnviewedSMS('all');
+  const { data: unviewedLinkedIn, refetch: refetchLinkedIn } = useUnviewedLinkedInMessages();
 
   // Update counts when data changes
   useEffect(() => {
@@ -64,19 +66,39 @@ export const InboxNotification: React.FC = () => {
     }
   }, [unviewedSMS?.data, setSMSUnrepliedCount]);
 
+  // Update LinkedIn count when data changes
+  useEffect(() => {
+    try {
+      if (unviewedLinkedIn?.messages && Array.isArray(unviewedLinkedIn.messages)) {
+        const linkedinCount = unviewedLinkedIn.messages.length;
+        console.log('💼 [InboxNotification] Setting LinkedIn unviewed count:', linkedinCount);
+        setLinkedInUnviewedCount(linkedinCount);
+      } else {
+        console.log('💼 [InboxNotification] No LinkedIn data available, setting count to 0');
+        setLinkedInUnviewedCount(0);
+      }
+    } catch (error) {
+      console.error('💼 [InboxNotification] Error setting LinkedIn count:', error);
+      setLinkedInUnviewedCount(0);
+    }
+  }, [unviewedLinkedIn?.messages, setLinkedInUnviewedCount]);
+
   // Calculate total unread count
   useEffect(() => {
     try {
       const emailCount = unviewedEmails?.data?.length || 0;
       const smsCount = unviewedSMS?.data?.data?.length || 0;
-      const total = emailCount + smsCount;
+      const linkedinCount = unviewedLinkedIn?.messages?.length || 0;
+      const total = emailCount + smsCount + linkedinCount;
       
       console.log('🔔 [InboxNotification] Total unread count calculated:', { 
         emailCount, 
         smsCount, 
+        linkedinCount,
         total,
         emailData: unviewedEmails?.data,
-        smsData: unviewedSMS?.data ? 'defined' : 'undefined'
+        smsData: unviewedSMS?.data ? 'defined' : 'undefined',
+        linkedinData: unviewedLinkedIn?.messages ? 'defined' : 'undefined'
       });
       
       setTotalUnreadCount(total);
@@ -86,13 +108,13 @@ export const InboxNotification: React.FC = () => {
       setTotalUnreadCount(0);
       setIsLoading(false);
     }
-  }, [unviewedEmails?.data?.length, unviewedSMS?.data?.data?.length]);
+  }, [unviewedEmails?.data?.length, unviewedSMS?.data?.data?.length, unviewedLinkedIn?.messages?.length]);
 
   // Poll for updates
   useEffect(() => {
     const pollInbox = async () => {
       try {
-        await Promise.all([refetchEmails(), refetchSMS()]);
+        await Promise.all([refetchEmails(), refetchSMS(), refetchLinkedIn()]);
       } catch (error) {
         console.error('🔔 Error polling inbox:', error);
       }
@@ -100,7 +122,7 @@ export const InboxNotification: React.FC = () => {
 
     const interval = setInterval(pollInbox, 30000); // Poll every 30 seconds
     return () => clearInterval(interval);
-  }, [refetchEmails, refetchSMS]);
+  }, [refetchEmails, refetchSMS, refetchLinkedIn]);
 
   // Always show the notification bell, but only show badge if there are unread messages
   return (

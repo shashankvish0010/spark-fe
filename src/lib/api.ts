@@ -406,6 +406,7 @@ export const API_ENDPOINTS = {
     CHANNELS: (id: string) => `/api/v1/campaigns/${id}/channels`,
     CONFIG: (id: string) => `/api/v1/campaigns/${id}/config`,
     LEAD_LIST: (id: string) => `/api/v1/campaigns/${id}/lead-list`,
+    LEAD_LIST_HEADERS: (id: string) => `/api/v1/campaigns/lead-list/headers/${id}`,
     DAILY_LIMIT: (id: string) => `/api/v1/campaigns/${id}/daily-limit`,
     USER_CONNECTED_ACCOUNTS: '/api/v1/campaigns/user/connected-accounts',
     USER_AVAILABLE_ACCOUNTS: '/api/v1/campaigns/user/available-accounts',
@@ -463,6 +464,9 @@ export const API_ENDPOINTS = {
   },
   LINKEDIN: {
     CONNECT: '/api/v1/linkedin/connect',
+    UNVIEWED_MESSAGES: '/api/v1/linkedin/unviewed-messages',
+    UPDATE_VIEWED_MESSAGES: '/api/v1/linkedin/update-viewed-messages',
+    CHATS: '/api/v1/linkedin/chats',
   },
 } as const;
 
