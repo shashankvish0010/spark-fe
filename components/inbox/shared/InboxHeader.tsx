@@ -13,17 +13,6 @@ export const InboxHeader: React.FC<InboxHeaderProps> = ({
 }) => {
     return (
         <div className="flex items-center justify-between p-4 border-b bg-white">
-            {
-                unreadCount > 0 &&
-                <div className="flex items-center space-x-4">
-                    {unreadCount > 0 && (
-                        <Badge variant="destructive" className="px-2 py-1">
-                            {unreadCount} unread
-                        </Badge>
-                    )}
-                </div>
-            }
-
             <div className="flex items-center space-x-6">
                 {/* Message Type Selector */}
                 <div className="flex items-center space-x-1">

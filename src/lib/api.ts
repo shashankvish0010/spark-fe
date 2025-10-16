@@ -467,6 +467,8 @@ export const API_ENDPOINTS = {
     UNVIEWED_MESSAGES: '/api/v1/linkedin/unviewed-messages',
     UPDATE_VIEWED_MESSAGES: '/api/v1/linkedin/update-viewed-messages',
     CHATS: '/api/v1/linkedin/chats',
+    CHAT_CONVERSATION: (chatId: string) => `/api/v1/linkedin/chat/conversation/${chatId}`,
+    SEND_MESSAGE: '/api/v1/linkedin/chat/send-message',
   },
 } as const;
 

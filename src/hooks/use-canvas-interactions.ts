@@ -115,7 +115,7 @@ export const useCanvasInteractions = () => {
   
   // Canvas mouse down
   const handleCanvasMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button === 1 || (e.button === 0 && e.altKey)) {
+    if (e.button === 1 || (e.button === 0 && (e.altKey || e.shiftKey))) {
       e.preventDefault();
       setPanning(true);
       setLastPanPoint({ x: e.clientX, y: e.clientY });
@@ -157,20 +157,23 @@ export const useCanvasInteractions = () => {
         
         if (isOverCanvas) {
           e.preventDefault();
-          const delta = e.deltaY > 0 ? -0.1 : 0.1;
+          const delta = e.deltaY > 0 ? -0.05 : 0.05;
           setZoom(Math.max(0.25, Math.min(3, zoom + delta)));
         }
       }
+    } else {
+      // Allow natural scrolling - don't prevent default
+      // Browser will handle scrolling the overflow-auto container
     }
   }, [zoom, setZoom]);
   
   // Zoom controls
   const handleZoomIn = useCallback(() => {
-    setZoom(Math.min(zoom + 0.25, 3));
+    setZoom(Math.min(zoom + 0.1, 3));
   }, [zoom, setZoom]);
   
   const handleZoomOut = useCallback(() => {
-    setZoom(Math.max(zoom - 0.25, 0.25));
+    setZoom(Math.max(zoom - 0.1, 0.25));
   }, [zoom, setZoom]);
   
   const handleResetZoom = useCallback(() => {
@@ -183,11 +186,28 @@ export const useCanvasInteractions = () => {
   }, [startConnection]);
   
   const handleConnectionEnd = useCallback((targetNodeId: string) => {
-    const { connectingFromNodeId, connectingCondition } = useSequencerStore.getState();
+    const { connectingFromNodeId, connectingCondition, sequencer } = useSequencerStore.getState();
     
     if (connectingFromNodeId && connectingFromNodeId !== targetNodeId) {
+      // Get source and target nodes for validation
+      const sourceNode = sequencer.nodes.find(n => n.id === connectingFromNodeId);
+      const targetNode = sequencer.nodes.find(n => n.id === targetNodeId);
+      
+      // Check for invalid email-linkedin connection
+      const isEmailNode = (node: any) => node?.type === 'action' && node?.channel === 'email';
+      const isLinkedInNode = (node: any) => node?.type === 'linkedin' || node?.channel === 'linkedin';
+      
+      if ((isEmailNode(sourceNode) && isLinkedInNode(targetNode)) || 
+          (isLinkedInNode(sourceNode) && isEmailNode(targetNode))) {
+        // Import toast dynamically to avoid circular dependencies
+        import('sonner').then(({ toast }) => {
+          toast.warning('⚠️ Direct Email-LinkedIn connection detected. Consider using a LinkedIn conditional node in between for better flow control.');
+        });
+        // Still create the connection as requested
+      }
+      
       // Check if connection already exists
-      const existingConnection = useSequencerStore.getState().sequencer.connections.find(conn => 
+      const existingConnection = sequencer.connections.find(conn => 
         conn.source === connectingFromNodeId && 
         conn.condition === (connectingCondition || undefined)
       );
@@ -202,7 +222,7 @@ export const useCanvasInteractions = () => {
       } else {
         // Create new connection
         addConnection({
-          id: `conn_${useSequencerStore.getState().sequencer.connections.length + 1}`,
+          id: `conn_${sequencer.connections.length + 1}`,
           source: connectingFromNodeId,
           target: targetNodeId,
           delay: 0,

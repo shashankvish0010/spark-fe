@@ -131,37 +131,42 @@ export const useInboxData = ({ campaignId }: UseInboxDataProps): InboxDataRespon
 
     // Transform LinkedIn chats to conversations
     if (linkedinChats && 'chats' in linkedinChats && linkedinChats.chats) {
-      const linkedinConversations: LinkedInConversation[] = linkedinChats.chats.map((chat: any) => ({
-        type: 'linkedin' as const,
-        conversationKey: `linkedin-${chat.chatId}` as any,
-        firstname: chat.firstname,
-        lastname: chat.lastname,
-        chatId: chat.chatId,
-        lastMessageAt: new Date().toISOString(), // Placeholder - would come from API
-        messageCount: 0, // Placeholder - would come from API
-        unreadCount: 0, // Placeholder - would come from API
-        snippet: `LinkedIn conversation with ${chat.firstname} ${chat.lastname}`,
-        participants: {
-          lead: {
-            email: chat.chatId,
-            name: `${chat.firstname} ${chat.lastname}`,
+      const linkedinConversations: LinkedInConversation[] = linkedinChats.chats.map((chat: any) => {
+        // Check if this chat has unviewed messages
+        const hasUnviewed = unviewedLinkedIn && 'messages' in unviewedLinkedIn && unviewedLinkedIn.messages.some((unviewed: any) => unviewed.chat_id === chat.chatId);
+        
+        return {
+          type: 'linkedin' as const,
+          conversationKey: `linkedin-${chat.chatId}` as any,
+          firstname: chat.firstname,
+          lastname: chat.lastname,
+          chatId: chat.chatId,
+          lastMessageAt: new Date().toISOString(), // Placeholder - would come from API
+          messageCount: 0, // Placeholder - would come from API
+          unreadCount: hasUnviewed ? 1 : 0, // Set to 1 if has unviewed messages, 0 otherwise
+          snippet: `LinkedIn conversation with ${chat.firstname} ${chat.lastname}`,
+          participants: {
+            lead: {
+              email: chat.chatId,
+              name: `${chat.firstname} ${chat.lastname}`,
+            },
+            agent: {
+              email: 'agent@company.com',
+              name: 'Agent',
+            },
           },
-          agent: {
-            email: 'agent@company.com',
-            name: 'Agent',
-          },
-        },
-        messages: [], // Placeholder - would come from API
-        isRead: true, // Placeholder - would come from API
-        hasReplies: false, // Placeholder - would come from API
-        lastActivity: new Date().toISOString(), // Placeholder - would come from API
-        isLinkedIn: true,
-      }));
+          messages: [], // Placeholder - would come from API
+          isRead: !hasUnviewed, // Set to false if has unviewed messages
+          hasReplies: false, // Placeholder - would come from API
+          lastActivity: new Date().toISOString(), // Placeholder - would come from API
+          isLinkedIn: true,
+        };
+      });
       allConversations.push(...linkedinConversations);
     }
 
     return allConversations;
-  }, [emailThreads, smsThreads, linkedinChats]);
+  }, [emailThreads, smsThreads, linkedinChats, unviewedLinkedIn]);
 
   // Check if any data is loading
   const isLoading = isLoadingEmails || isLoadingEmailThreads || 

@@ -1,5 +1,6 @@
+import React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { linkedinCalls, LinkedInConnectResponse, UnviewedMessagesResponse, UpdateViewedMessageResponse, LinkedInChatsResponse } from './calls'
+import { linkedinCalls, LinkedInConnectResponse, UnviewedMessagesResponse, UpdateViewedMessageResponse, LinkedInChatsResponse, ChatMessagesResponse, SendLinkedInMessageRequest, SendLinkedInMessageResponse } from './calls'
 import { toast } from 'sonner'
 
 // Query keys for LinkedIn
@@ -8,6 +9,7 @@ export const linkedinKeys = {
   connect: () => [...linkedinKeys.all, 'connect'] as const,
   unviewedMessages: () => [...linkedinKeys.all, 'unviewed-messages'] as const,
   chats: () => [...linkedinKeys.all, 'chats'] as const,
+  chatConversation: (chatId: string) => [...linkedinKeys.all, 'chat-conversation', chatId] as const,
 }
 
 // LinkedIn connection query (GET call that initiates redirect)
@@ -92,5 +94,48 @@ export const useLinkedInChats = () => {
     refetchInterval: 60_000, // 1 minute polling
     staleTime: 30_000, // 30 seconds
     refetchOnWindowFocus: true,
+  })
+}
+
+// LinkedIn chat conversation query
+export const useLinkedInChatConversation = (chatId: string | null) => {
+  const query = useQuery({
+    queryKey: linkedinKeys.chatConversation(chatId || ''),
+    queryFn: () => linkedinCalls.getChatConversation(chatId!),
+    enabled: !!chatId, // Only run when chatId is provided
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false,
+  })
+
+  // Handle errors with useEffect
+  React.useEffect(() => {
+    if (query.error) {
+      console.error('LinkedIn chat conversation error:', query.error)
+      toast.error('Failed to load LinkedIn conversation. Please try again.')
+    }
+  }, [query.error])
+
+  return query
+}
+
+// Send LinkedIn message mutation
+export const useSendLinkedInMessage = () => {
+  const queryClient = useQueryClient()
+  
+  return useMutation({
+    mutationFn: (data: SendLinkedInMessageRequest) => linkedinCalls.sendMessage(data),
+    onSuccess: (data) => {
+      // Invalidate relevant queries to refresh data
+      queryClient.invalidateQueries({ queryKey: linkedinKeys.chats() })
+      queryClient.invalidateQueries({ queryKey: linkedinKeys.all })
+      
+      // Show success message
+      toast.success('Message sent successfully')
+    },
+    onError: (error: any) => {
+      console.error('Failed to send LinkedIn message:', error)
+      const errorMessage = error?.response?.data?.error || error?.message || 'Failed to send message'
+      toast.error(errorMessage)
+    },
   })
 }

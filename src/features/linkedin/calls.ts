@@ -65,6 +65,59 @@ export interface LinkedInChatsResponse {
   message?: string
 }
 
+// LinkedIn chat conversation types
+export interface LinkedinMessageReaction {
+  value: string
+  is_sender: boolean
+  sender_id: string
+}
+
+export interface LinkedinMessage {
+  id: string
+  text: string | null
+  timestamp: string
+  is_sender: number
+  deleted: number
+  hidden: number
+  is_event: number
+  subject: string | null
+  sender_id: string
+  chat_id: string
+  reactions: LinkedinMessageReaction[]
+  [key: string]: any // Allow for additional LinkedIn API fields
+}
+
+export interface LinkedinMessageList {
+  object: string
+  items: LinkedinMessage[]
+  cursor: string | null
+}
+
+export interface ChatMessagesResponse {
+  success: boolean
+  messages?: {
+    success: boolean
+    messages: LinkedinMessageList
+  }
+  error?: string
+}
+
+// LinkedIn send message types
+export interface SendLinkedInMessageRequest {
+  chat_id: string
+  message: string
+}
+
+export interface SendLinkedInMessageResponse {
+  success: boolean
+  message?: string
+  data?: {
+    object: string
+    message_id: string | null
+  }
+  error?: string
+}
+
 // LinkedIn API calls
 export const linkedinCalls = {
   // Initiate LinkedIn connection flow
@@ -88,6 +141,18 @@ export const linkedinCalls = {
   // Get all LinkedIn chats
   getLinkedInChats: async (): Promise<LinkedInChatsResponse> => {
     const response = await apiClient.get(API_ENDPOINTS.LINKEDIN.CHATS)
+    return response.data
+  },
+
+  // Get LinkedIn chat conversation messages
+  getChatConversation: async (chatId: string): Promise<ChatMessagesResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.LINKEDIN.CHAT_CONVERSATION(chatId))
+    return response.data
+  },
+
+  // Send LinkedIn message
+  sendMessage: async (data: SendLinkedInMessageRequest): Promise<SendLinkedInMessageResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.LINKEDIN.SEND_MESSAGE, data)
     return response.data
   },
 }

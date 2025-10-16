@@ -4,7 +4,9 @@ import { ConversationDetailPanel } from './panels/ConversationDetailPanel';
 import { useInboxData } from './hooks/useInboxData';
 import { useConversationFilters } from './hooks/useConversationFilters';
 import { useConversationActions } from './hooks/useConversationActions';
-import type { InboxInterfaceProps, MessageType, FilterType, Conversation } from './types';
+import { useLinkedInChatConversation } from '@/src/features/linkedin/hooks';
+import type { InboxInterfaceProps, MessageType, FilterType, Conversation, LinkedInConversation } from './types';
+import { isLinkedInConversation } from './types';
 import { DEFAULTS } from './constants';
 
 export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) => {
@@ -36,11 +38,25 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
     [conversations, selectedId]
   );
 
+  // LinkedIn conversation messages (fetched on-demand)
+  const selectedLinkedInChatId = useMemo(() => {
+    if (selectedConversation && isLinkedInConversation(selectedConversation)) {
+      return selectedConversation.chatId;
+    }
+    return null;
+  }, [selectedConversation]);
+
+  const { 
+    data: linkedInMessages, 
+    isLoading: isLoadingLinkedInMessages,
+    error: linkedInMessagesError 
+  } = useLinkedInChatConversation(selectedLinkedInChatId);
+
   // 6. Event handlers
   const handleConversationSelect = useCallback(async (conversation: Conversation) => {
     setSelectedId(conversation.conversationKey);
     
-    // Mark as viewed if there are unread messages
+    // Mark as viewed only if there are unread messages
     if (conversation.unreadCount > 0) {
       try {
         await markViewed(conversation);
@@ -118,6 +134,9 @@ export const InboxInterface: React.FC<InboxInterfaceProps> = ({ campaignId }) =>
         onReply={handleReply}
         onRefresh={handleRefresh}
         isLoading={isActionLoading}
+        linkedInMessages={linkedInMessages?.success ? linkedInMessages.messages : undefined}
+        isLoadingLinkedInMessages={isLoadingLinkedInMessages}
+        linkedInMessagesError={linkedInMessagesError}
       />
     </div>
   );

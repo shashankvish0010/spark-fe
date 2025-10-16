@@ -695,16 +695,16 @@ export default function SequencerPage() {
         </div>
 
         {/* Main Canvas */}
-        <div className="flex-1 relative overflow-hidden">
+        <div className="flex-1 relative overflow-auto" style={{ background: '#f8fafc' }}>
           {/* Zoom Controls */}
           <div className="absolute top-4 right-4 z-50 flex flex-col items-end space-y-2">
-            <div className="flex items-center space-x-2 bg-white rounded-lg shadow-lg border p-2">
+            <div className="flex items-center space-x-2 backdrop-blur-sm bg-white/90 rounded-lg shadow-lg border p-2">
               <Button
                 variant="outline"
                 size="sm"
                   onClick={canvasInteractions.handleZoomOut}
                 disabled={zoom <= 0.25}
-                className="h-8 w-8 p-0"
+                className="h-8 w-8 p-0 hover:bg-gray-50"
                 title="Zoom Out"
               >
                 <ZoomOut className="h-4 w-4" />
@@ -717,7 +717,7 @@ export default function SequencerPage() {
                 size="sm"
                   onClick={canvasInteractions.handleZoomIn}
                 disabled={zoom >= 3}
-                className="h-8 w-8 p-0"
+                className="h-8 w-8 p-0 hover:bg-gray-50"
                 title="Zoom In"
               >
                 <ZoomIn className="h-4 w-4" />
@@ -726,7 +726,7 @@ export default function SequencerPage() {
                 variant="outline"
                 size="sm"
                   onClick={canvasInteractions.handleResetZoom}
-                className="h-8 w-8 p-0"
+                className="h-8 w-8 p-0 hover:bg-gray-50"
                 title="Reset Zoom"
               >
                 <RotateCcw className="h-4 w-4" />
@@ -736,7 +736,8 @@ export default function SequencerPage() {
 
           <div
               ref={canvasInteractions.canvasRef}
-            className="w-full h-full bg-gray-25 relative"
+            className="relative bg-slate-50"
+            style={{ width: '8000px', height: '6000px', minWidth: '100%', minHeight: '100%' }}
             onDragOver={(e) => e.preventDefault()}
               onDrop={canvasInteractions.handleCanvasDrop}
               onMouseMove={canvasInteractions.handleCanvasMouseMove}
@@ -753,11 +754,12 @@ export default function SequencerPage() {
               }}
             >
               {/* Grid background */}
-              <div className="absolute inset-0 opacity-30">
+              <div className="absolute inset-0 opacity-40">
                 <svg width="100%" height="100%">
                   <defs>
-                    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e5e7eb" strokeWidth="1" />
+                    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+                      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#e0e0e0" strokeWidth="0.5" />
+                      <circle cx="0" cy="0" r="1" fill="#d0d0d0" />
                     </pattern>
                   </defs>
                   <rect width="100%" height="100%" fill="url(#grid)" />
@@ -809,7 +811,7 @@ export default function SequencerPage() {
                 <div key={node.id}>
                   {/* Main Node */}
                   <div
-                    className={`absolute rounded-lg border-2 cursor-pointer transition-all hover:shadow-lg ${getNodeColor(node)} ${
+                    className={`absolute rounded-lg border-2 cursor-pointer shadow-md hover:shadow-xl transition-all duration-200 ${getNodeColor(node)} ${
                       selectedNode?.id === node.id ? "ring-2 ring-yellow-400 ring-offset-2" : ""
                     } ${
                       node.type === 'linkedin' ? 'w-48 h-24' : 'w-36 h-20'

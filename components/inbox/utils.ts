@@ -381,3 +381,26 @@ export const getRelativeTime = (timestamp: string): string => {
   
   return messageDate.toLocaleDateString();
 };
+
+export const formatLinkedInTimestamp = (timestamp: string): string => {
+  const date = new Date(timestamp);
+  const now = new Date();
+  const diffInHours = (now.getTime() - date.getTime()) / (1000 * 60 * 60);
+  
+  // For recent messages (less than 24 hours), show time only
+  if (diffInHours < 24) {
+    const time = date.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: false
+    });
+    return time;
+  }
+  
+  // For older messages, show date in format "13 Dec 2025"
+  const day = date.getDate();
+  const month = date.toLocaleDateString('en-US', { month: 'short' });
+  const year = date.getFullYear();
+  
+  return `${day} ${month} ${year}`;
+};

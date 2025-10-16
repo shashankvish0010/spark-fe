@@ -80,18 +80,18 @@ export const ConnectionThread: React.FC<ConnectionThreadProps> = ({
       {/* Main connection path */}
       <path
         d={`M ${startX} ${startY} Q ${midX} ${startY} ${midX} ${midY} Q ${midX} ${endY} ${endX} ${endY}`}
-        stroke="#e5e7eb"
-        strokeWidth="2"
+        stroke="#cbd5e1"
+        strokeWidth="3"
         fill="none"
-        className="hover:stroke-yellow-400 cursor-pointer"
+        className="hover:stroke-blue-400 cursor-pointer transition-colors duration-200"
         onClick={() => onConnectionClick(connection)}
       />
       
       {/* Arrow head */}
       <polygon
         points={`${endX - 8},${endY - 4} ${endX},${endY} ${endX - 8},${endY + 4}`}
-        fill="#e5e7eb"
-        className="hover:fill-yellow-400"
+        fill="#cbd5e1"
+        className="hover:fill-blue-400 transition-colors duration-200"
       />
       
       {/* Delay circle and text */}

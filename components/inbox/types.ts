@@ -5,6 +5,12 @@ export type MessageId = string & { readonly __brand: 'MessageId' };
 export type ChatId = string & { readonly __brand: 'ChatId' };
 
 // Base interfaces
+export interface MessageReaction {
+  value: string;
+  is_sender: boolean;
+  sender_id: string;
+}
+
 export interface ThreadMessage {
   id: MessageId;
   direction: 'sent' | 'received';
@@ -15,6 +21,7 @@ export interface ThreadMessage {
   snippet: string;
   isReply: boolean;
   position: number;
+  reactions?: MessageReaction[];
 }
 
 export interface ConversationParticipant {

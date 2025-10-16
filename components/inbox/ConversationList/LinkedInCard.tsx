@@ -8,7 +8,7 @@ import {
   getConversationDisplayName,
   getConversationSubject,
   getConversationSnippet,
-  formatTimestamp,
+  formatLinkedInTimestamp,
   getInitials,
   getAvatarColor
 } from '../utils';
@@ -30,7 +30,7 @@ export const LinkedInCard: React.FC<LinkedInCardProps> = ({
   const displayName = getConversationDisplayName(conversation);
   const subject = getConversationSubject(conversation);
   const snippet = getConversationSnippet(conversation);
-  const timestamp = formatTimestamp(conversation.lastMessageAt);
+  const timestamp = formatLinkedInTimestamp(conversation.lastMessageAt);
   const initials = getInitials(displayName);
   const avatarColor = getAvatarColor(displayName);
 
@@ -41,8 +41,8 @@ export const LinkedInCard: React.FC<LinkedInCardProps> = ({
       } ${hasUnviewed ? 'border-l-4 border-l-blue-500' : ''}`}
       onClick={() => onSelect(conversation)}
     >
-      <CardContent className="p-4">
-        <div className="flex items-start space-x-3">
+      <CardContent className="p-2">
+        <div className="flex items-start gap-2">
           {/* Avatar */}
           <Avatar className="h-10 w-10 flex-shrink-0">
             <AvatarImage src={conversation.participants.lead.email} />
