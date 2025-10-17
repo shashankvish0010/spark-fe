@@ -163,23 +163,12 @@ export default function SequencerPage() {
   // Load existing campaign sequence when in edit mode
   useEffect(() => {
     if (isEditingExistingCampaign && campaignSequenceData && !isLoadingExistingSequence) {
-      setLoadingExistingSequence(true)
+      const sequenceData = campaignSequenceData.sequence || []
+      const sequenceName = campaignSequenceData.name || 'Campaign Sequence'
       
-      try {        
-        const sequenceData = campaignSequenceData.sequence || []
-        const sequenceName = campaignSequenceData.name || 'Campaign Sequence'
-        
-        sequencerOperations.loadExistingSequence(sequenceData, sequenceName)
-        setEditMode(true)
-        
-        toast.success('Existing sequence loaded successfully!')
-      } catch (error) {
-        toast.error('Failed to load existing sequence. Please try again.')
-      } finally {
-        setLoadingExistingSequence(false)
-      }
+      sequencerOperations.loadExistingSequence(sequenceData, sequenceName)
     }
-  }, [isEditingExistingCampaign, campaignSequenceData, isLoadingExistingSequence, sequencerOperations, setSequencer, setEditMode, setLoadingExistingSequence])
+  }, [isEditingExistingCampaign, campaignSequenceData, isLoadingExistingSequence, sequencerOperations])
 
   // Track changes
   useEffect(() => {
