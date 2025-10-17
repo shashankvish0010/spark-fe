@@ -67,65 +67,56 @@ export default function SequencerPage() {
   const campaignId = searchParams.get('campaignId')
   const mode = searchParams.get('mode')
   
-  // Store state
-  const store = useSequencerStore();
+  // Store state - optimized with selective subscriptions
+  const sequencer = useSequencerStore(state => state.sequencer);
+  const selectedNode = useSequencerStore(state => state.selectedNode);
+  const selectedConnection = useSequencerStore(state => state.selectedConnection);
+  const isSidebarCollapsed = useSequencerStore(state => state.isSidebarCollapsed);
+  const isLinkedInModalOpen = useSequencerStore(state => state.isLinkedInModalOpen);
+  const pendingLinkedInNode = useSequencerStore(state => state.pendingLinkedInNode);
+  const isSaveModalOpen = useSequencerStore(state => state.isSaveModalOpen);
+  const sequenceName = useSequencerStore(state => state.sequenceName);
+  const hasChanges = useSequencerStore(state => state.hasChanges);
+  const isSaving = useSequencerStore(state => state.isSaving);
+  const isEditMode = useSequencerStore(state => state.isEditMode);
+  const isLoadingExistingSequence = useSequencerStore(state => state.isLoadingExistingSequence);
+  const zoom = useSequencerStore(state => state.zoom);
+  const pan = useSequencerStore(state => state.pan);
+  const isPanning = useSequencerStore(state => state.isPanning);
+  const lastPanPoint = useSequencerStore(state => state.lastPanPoint);
+  const draggedNodeType = useSequencerStore(state => state.draggedNodeType);
+  const draggingNodeId = useSequencerStore(state => state.draggingNodeId);
+  const connectingFromNodeId = useSequencerStore(state => state.connectingFromNodeId);
+  const connectingCondition = useSequencerStore(state => state.connectingCondition);
+  const mousePosition = useSequencerStore(state => state.mousePosition);
+  const isConnecting = useSequencerStore(state => state.isConnecting);
+  const lastSavedPayload = useSequencerStore(state => state.lastSavedPayload);
+  const originalSavedMessage = useSequencerStore(state => state.originalSavedMessage);
+  const isSavingScript = useSequencerStore(state => state.isSavingScript);
   
-  // Check if store is properly initialized
-  if (!store || typeof store !== 'object') {
-    return <div>Loading...</div>;
-  }
-  
-  const {
-    sequencer,
-    selectedNode,
-    selectedConnection,
-    isSidebarCollapsed,
-    isLinkedInModalOpen,
-    pendingLinkedInNode,
-    isSaveModalOpen,
-    sequenceName,
-    hasChanges,
-    isSaving,
-    isEditMode,
-    isLoadingExistingSequence,
-    zoom,
-    pan,
-    isPanning,
-    lastPanPoint,
-    draggedNodeType,
-    draggingNodeId,
-    connectingFromNodeId,
-    connectingCondition,
-    mousePosition,
-    isConnecting,
-    lastSavedPayload,
-    originalSavedMessage,
-    isSavingScript,
-    
-    // Actions
-    setSequencer,
-    selectNode,
-    selectConnection,
-    setSidebarCollapsed,
-    setLinkedInModalOpen,
-    setPendingLinkedInNode,
-    setSaveModalOpen,
-    setSequenceName,
-    setHasChanges,
-    setSaving,
-    setEditMode,
-    setLoadingExistingSequence,
-    setOriginalSavedMessage,
-    setSavingScript,
-    clearSelection,
-    updateNode,
-    updateNodeData,
-    deleteNode,
-    updateConnection,
-    deleteConnection,
-    normalizeNodeIds,
-    clearSequencerStore,
-  } = useSequencerStore()
+  // Actions - these are stable references from the store
+  const setSequencer = useSequencerStore(state => state.setSequencer);
+  const selectNode = useSequencerStore(state => state.selectNode);
+  const selectConnection = useSequencerStore(state => state.selectConnection);
+  const setSidebarCollapsed = useSequencerStore(state => state.setSidebarCollapsed);
+  const setLinkedInModalOpen = useSequencerStore(state => state.setLinkedInModalOpen);
+  const setPendingLinkedInNode = useSequencerStore(state => state.setPendingLinkedInNode);
+  const setSaveModalOpen = useSequencerStore(state => state.setSaveModalOpen);
+  const setSequenceName = useSequencerStore(state => state.setSequenceName);
+  const setHasChanges = useSequencerStore(state => state.setHasChanges);
+  const setSaving = useSequencerStore(state => state.setSaving);
+  const setEditMode = useSequencerStore(state => state.setEditMode);
+  const setLoadingExistingSequence = useSequencerStore(state => state.setLoadingExistingSequence);
+  const setOriginalSavedMessage = useSequencerStore(state => state.setOriginalSavedMessage);
+  const setSavingScript = useSequencerStore(state => state.setSavingScript);
+  const clearSelection = useSequencerStore(state => state.clearSelection);
+  const updateNode = useSequencerStore(state => state.updateNode);
+  const updateNodeData = useSequencerStore(state => state.updateNodeData);
+  const deleteNode = useSequencerStore(state => state.deleteNode);
+  const updateConnection = useSequencerStore(state => state.updateConnection);
+  const deleteConnection = useSequencerStore(state => state.deleteConnection);
+  const normalizeNodeIds = useSequencerStore(state => state.normalizeNodeIds);
+  const clearSequencerStore = useSequencerStore(state => state.clearSequencerStore);
   
   // Custom hooks
   const sequencerOperations = useSequencerOperations()
@@ -153,33 +144,64 @@ export default function SequencerPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const subjectInputRef = useRef<HTMLInputElement>(null)
 
-  // Initialize sequencer
+  // Loading states
+  const [isInitializing, setIsInitializing] = useState(true)
+
+  // Initialize sequencer and loading state
   useEffect(() => {
     if (!sequencer.nodes.length) {
       setSequencer(mockSequencer)
     }
+    
+    // Delay initial render to prevent flash and allow store to hydrate
+    const timer = setTimeout(() => setIsInitializing(false), 100);
+    return () => clearTimeout(timer);
   }, [sequencer.nodes.length, setSequencer])
+
+  // Prevent multiple sequence loads
+  const hasLoadedSequenceRef = useRef(false);
 
   // Load existing campaign sequence when in edit mode
   useEffect(() => {
-    if (isEditingExistingCampaign && campaignSequenceData && !isLoadingExistingSequence) {
-      const sequenceData = campaignSequenceData.sequence || []
-      const sequenceName = campaignSequenceData.name || 'Campaign Sequence'
+    if (
+      isEditingExistingCampaign && 
+      campaignSequenceData && 
+      !isLoadingExistingSequence &&
+      !hasLoadedSequenceRef.current
+    ) {
+      hasLoadedSequenceRef.current = true;
+      const sequenceData = campaignSequenceData.sequence || [];
+      const sequenceName = campaignSequenceData.name || 'Campaign Sequence';
       
-      sequencerOperations.loadExistingSequence(sequenceData, sequenceName)
+      sequencerOperations.loadExistingSequence(sequenceData, sequenceName);
     }
-  }, [isEditingExistingCampaign, campaignSequenceData, isLoadingExistingSequence, sequencerOperations])
+  }, [isEditingExistingCampaign, campaignSequenceData, isLoadingExistingSequence]);
 
-  // Track changes
+  // Reset ref when leaving edit mode
   useEffect(() => {
-    if (sequencer && useSequencerStore.getState().initialSequencerState) {
-      const currentState = JSON.stringify(sequencer)
-      const initialState = JSON.stringify(useSequencerStore.getState().initialSequencerState)
-      const hasChangesMade = currentState !== initialState
-      setHasChanges(hasChangesMade)
-    }
-  }, [sequencer, setHasChanges])
+    return () => {
+      hasLoadedSequenceRef.current = false;
+    };
+  }, []);
 
+  // Track changes - optimized to prevent infinite loops
+  const sequencerStateHash = useMemo(() => {
+    return JSON.stringify(sequencer);
+  }, [sequencer.nodes, sequencer.connections, sequencer.name]);
+
+  const initialStateHash = useRef<string | null>(null);
+
+  useEffect(() => {
+    const initialState = useSequencerStore.getState().initialSequencerState;
+    if (!initialState) return;
+    
+    if (!initialStateHash.current) {
+      initialStateHash.current = JSON.stringify(initialState);
+    }
+    
+    const hasChangesMade = sequencerStateHash !== initialStateHash.current;
+    setHasChanges(hasChangesMade);
+  }, [sequencerStateHash, setHasChanges]);
 
   // Handle save
   const handleSave = useCallback(async () => {
@@ -416,8 +438,9 @@ export default function SequencerPage() {
     }
   }, [sequencer.connections])
 
-  // Render connection
-  const renderConnection = useCallback((connection: Connection) => {
+  // Render connections - memoized for performance
+  const renderedConnections = useMemo(() => {
+    return sequencer.connections.map((connection) => {
     const sourceNode = sequencer.nodes.find((n) => n.id === connection.source)
     const targetNode = sequencer.nodes.find((n) => n.id === connection.target)
 
@@ -459,7 +482,172 @@ export default function SequencerPage() {
         onDelayClick={selectConnection}
       />
     )
-  }, [sequencer.nodes, selectConnection])
+    })
+  }, [sequencer.connections, sequencer.nodes, selectConnection])
+
+  // Memoize node rendering for performance
+  const renderedNodes = useMemo(() => {
+    return sequencer.nodes.map((node) => (
+      <div key={node.id}>
+        {/* Main Node */}
+        <div
+          className={`absolute rounded-lg border-2 cursor-pointer shadow-md hover:shadow-xl transition-all duration-200 ${getNodeColor(node)} ${
+            selectedNode?.id === node.id ? "ring-2 ring-yellow-400 ring-offset-2" : ""
+          } ${
+            node.type === 'linkedin' ? 'w-48 h-24' : 'w-36 h-20'
+          }`}
+          style={{
+            left: node.position.x,
+            top: node.position.y,
+            cursor: draggingNodeId === node.id ? "grabbing" : "grab",
+          }}
+          onClick={() => selectNode(node)}
+          onMouseDown={(e) => canvasInteractions.handleNodeMouseDown(e, node)}
+          onMouseUp={(e) => {
+            if (connectingFromNodeId && connectingFromNodeId !== node.id) {
+              canvasInteractions.handleConnectionEnd(node.id)
+            }
+          }}
+        >
+          {/* Connection handle */}
+          <div
+            className={`absolute ${node.type === 'linkedin' && node.data.hasCondition ? 'left-0' : 'right-0'} top-1/2 -translate-y-1/2 w-4 h-4 rounded-full cursor-crosshair z-10 ${
+              isConnectionPointConnected(node.id) 
+                ? 'bg-green-500 border-2 border-white' 
+                : 'bg-yellow-400 border-2 border-white'
+            }`}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              canvasInteractions.handleConnectionStart(node.id);
+            }}
+            title={isConnectionPointConnected(node.id) ? "Already connected - click to reconnect" : "Click to connect"}
+          />
+          <div className="p-3 h-full flex flex-col">
+            <div className="flex items-center space-x-2 mb-1">
+              {getNodeIcon(node)}
+              <span className="text-xs font-medium truncate">{node.data.title}</span>
+            </div>
+            
+            {/* LinkedIn specific content */}
+            {node.type === 'linkedin' && (
+              <div className="flex flex-col space-y-1">
+                {node.data.linkedinMessageType && (
+                  <Badge variant="outline" className="text-xs w-fit">
+                    {node.data.linkedinMessageType}
+                  </Badge>
+                )}
+                
+                {node.data.hasCondition && (
+                  <div className="text-xs bg-white bg-opacity-20 rounded px-2 py-1">
+                    {node.data.conditionText}
+                  </div>
+                )}
+                
+                {!node.data.hasCondition && !node.data.linkedinMessageType && (
+                  <div className="text-xs text-blue-600 font-medium">
+                    Single Action
+                  </div>
+                )}
+              </div>
+            )}
+            
+            {/* Regular channel badge for non-LinkedIn nodes */}
+            {node.type !== 'linkedin' && node.channel && (
+              <Badge variant="secondary" className="text-xs mt-auto self-start">
+                {node.channel}
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        {/* LinkedIn conditional threads */}
+        {node.type === 'linkedin' && node.data.hasCondition && (
+          <div className="absolute" style={{ left: node.position.x + 192, top: node.position.y + 17 }}>
+            {/* Yes Thread */}
+            <div className="flex items-center space-x-0 mb-4">
+              <div className={`w-8 h-0.5 ${
+                isConnectionPointConnected(node.id, "yes") ? 'bg-green-500' : 'bg-yellow-400'
+              }`}></div>
+              <div className={`w-16 h-6 border rounded-full flex items-center justify-center ${
+                isConnectionPointConnected(node.id, "yes") 
+                  ? 'bg-green-100 border-green-300' 
+                  : 'bg-yellow-100 border-yellow-300'
+              }`}>
+                <span className={`text-xs font-medium ${
+                  isConnectionPointConnected(node.id, "yes") ? 'text-green-700' : 'text-yellow-700'
+                }`}>Yes</span>
+              </div>
+              <div
+                className={`w-4 h-4 rounded-full border-2 border-white cursor-crosshair z-20 shadow-sm ${
+                  isConnectionPointConnected(node.id, "yes")
+                    ? 'bg-green-600'
+                    : 'bg-yellow-400'
+                }`}
+                title={isConnectionPointConnected(node.id, "yes") ? "Yes - Already connected" : "Yes - Profile viewed"}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  canvasInteractions.handleConnectionStart(node.id, "yes");
+                }}
+              />
+            </div>
+            
+            {/* No Thread */}
+            <div className="flex items-center space-x-0">
+              <div className={`w-8 h-0.5 ${
+                isConnectionPointConnected(node.id, "no") ? 'bg-red-500' : 'bg-yellow-400'
+              }`}></div>
+              <div className={`w-16 h-6 border rounded-full flex items-center justify-center ${
+                isConnectionPointConnected(node.id, "no") 
+                  ? 'bg-red-100 border-red-300' 
+                  : 'bg-yellow-100 border-yellow-300'
+              }`}>
+                <span className={`text-xs font-medium ${
+                  isConnectionPointConnected(node.id, "no") ? 'text-red-700' : 'text-yellow-700'
+                }`}>No</span>
+              </div>
+              <div
+                className={`w-4 h-4 rounded-full border-2 border-white cursor-crosshair z-20 shadow-sm ${
+                  isConnectionPointConnected(node.id, "no")
+                    ? 'bg-red-600'
+                    : 'bg-yellow-400'
+                }`}
+                title={isConnectionPointConnected(node.id, "no") ? "No - Already connected" : "No - Profile not viewed"}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  canvasInteractions.handleConnectionStart(node.id, "no");
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    ));
+  }, [
+    sequencer.nodes,
+    selectedNode,
+    draggingNodeId,
+    getNodeIcon,
+    getNodeColor,
+    selectNode,
+    canvasInteractions.handleNodeMouseDown,
+    canvasInteractions.handleConnectionEnd,
+    connectingFromNodeId,
+    isConnectionPointConnected
+  ]);
+
+  // Loading state - prevent rendering during initialization
+  if (isInitializing || isLoadingSequence) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-blue-600" />
+          <p className="text-gray-600">
+            {isLoadingSequence ? 'Loading sequence...' : 'Initializing sequencer...'}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full w-full flex flex-col">
@@ -757,7 +945,7 @@ export default function SequencerPage() {
 
               {/* Connections */}
               <svg className="absolute inset-0 w-full h-full pointer-events-none">
-                  <g className="pointer-events-auto">{sequencer.connections.map(renderConnection)}</g>
+                  <g className="pointer-events-auto">{renderedConnections}</g>
               </svg>
 
               {/* Temporary connection line */}
@@ -796,141 +984,7 @@ export default function SequencerPage() {
               </svg>
 
               {/* Nodes */}
-                {sequencer.nodes.map((node) => (
-                <div key={node.id}>
-                  {/* Main Node */}
-                  <div
-                    className={`absolute rounded-lg border-2 cursor-pointer shadow-md hover:shadow-xl transition-all duration-200 ${getNodeColor(node)} ${
-                      selectedNode?.id === node.id ? "ring-2 ring-yellow-400 ring-offset-2" : ""
-                    } ${
-                      node.type === 'linkedin' ? 'w-48 h-24' : 'w-36 h-20'
-                    }`}
-                    style={{
-                      left: node.position.x,
-                      top: node.position.y,
-                      cursor: draggingNodeId === node.id ? "grabbing" : "grab",
-                    }}
-                      onClick={() => selectNode(node)}
-                      onMouseDown={(e) => canvasInteractions.handleNodeMouseDown(e, node)}
-                    onMouseUp={(e) => {
-                      if (connectingFromNodeId && connectingFromNodeId !== node.id) {
-                          canvasInteractions.handleConnectionEnd(node.id)
-                        }
-                      }}
-                    >
-                      {/* Connection handle */}
-                    <div
-                      className={`absolute ${node.type === 'linkedin' && node.data.hasCondition ? 'left-0' : 'right-0'} top-1/2 -translate-y-1/2 w-4 h-4 rounded-full cursor-crosshair z-10 ${
-                        isConnectionPointConnected(node.id) 
-                          ? 'bg-green-500 border-2 border-white' 
-                          : 'bg-yellow-400 border-2 border-white'
-                      }`}
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                          canvasInteractions.handleConnectionStart(node.id);
-                      }}
-                      title={isConnectionPointConnected(node.id) ? "Already connected - click to reconnect" : "Click to connect"}
-                    />
-                    <div className="p-3 h-full flex flex-col">
-                      <div className="flex items-center space-x-2 mb-1">
-                        {getNodeIcon(node)}
-                        <span className="text-xs font-medium truncate">{node.data.title}</span>
-                      </div>
-                      
-                      {/* LinkedIn specific content */}
-                      {node.type === 'linkedin' && (
-                        <div className="flex flex-col space-y-1">
-                          {node.data.linkedinMessageType && (
-                            <Badge variant="outline" className="text-xs w-fit">
-                              {node.data.linkedinMessageType}
-                            </Badge>
-                          )}
-                          
-                          {node.data.hasCondition && (
-                            <div className="text-xs bg-white bg-opacity-20 rounded px-2 py-1">
-                              {node.data.conditionText}
-                            </div>
-                          )}
-                          
-                          {!node.data.hasCondition && !node.data.linkedinMessageType && (
-                            <div className="text-xs text-blue-600 font-medium">
-                              Single Action
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      
-                      {/* Regular channel badge for non-LinkedIn nodes */}
-                      {node.type !== 'linkedin' && node.channel && (
-                        <Badge variant="secondary" className="text-xs mt-auto self-start">
-                          {node.channel}
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* LinkedIn conditional threads */}
-                  {node.type === 'linkedin' && node.data.hasCondition && (
-                    <div className="absolute" style={{ left: node.position.x + 192, top: node.position.y + 17 }}>
-                      {/* Yes Thread */}
-                      <div className="flex items-center space-x-0 mb-4">
-                        <div className={`w-8 h-0.5 ${
-                          isConnectionPointConnected(node.id, "yes") ? 'bg-green-500' : 'bg-yellow-400'
-                        }`}></div>
-                        <div className={`w-16 h-6 border rounded-full flex items-center justify-center ${
-                          isConnectionPointConnected(node.id, "yes") 
-                            ? 'bg-green-100 border-green-300' 
-                            : 'bg-yellow-100 border-yellow-300'
-                        }`}>
-                          <span className={`text-xs font-medium ${
-                            isConnectionPointConnected(node.id, "yes") ? 'text-green-700' : 'text-yellow-700'
-                          }`}>Yes</span>
-                        </div>
-                        <div
-                          className={`w-4 h-4 rounded-full border-2 border-white cursor-crosshair z-20 shadow-sm ${
-                            isConnectionPointConnected(node.id, "yes")
-                              ? 'bg-green-600'
-                              : 'bg-yellow-400'
-                          }`}
-                          title={isConnectionPointConnected(node.id, "yes") ? "Yes - Already connected" : "Yes - Profile viewed"}
-                          onMouseDown={(e) => {
-                            e.stopPropagation();
-                              canvasInteractions.handleConnectionStart(node.id, "yes");
-                          }}
-                        />
-                      </div>
-                      
-                      {/* No Thread */}
-                      <div className="flex items-center space-x-0">
-                        <div className={`w-8 h-0.5 ${
-                          isConnectionPointConnected(node.id, "no") ? 'bg-red-500' : 'bg-yellow-400'
-                        }`}></div>
-                        <div className={`w-16 h-6 border rounded-full flex items-center justify-center ${
-                          isConnectionPointConnected(node.id, "no") 
-                            ? 'bg-red-100 border-red-300' 
-                            : 'bg-yellow-100 border-yellow-300'
-                        }`}>
-                          <span className={`text-xs font-medium ${
-                            isConnectionPointConnected(node.id, "no") ? 'text-red-700' : 'text-yellow-700'
-                          }`}>No</span>
-                        </div>
-                        <div
-                          className={`w-4 h-4 rounded-full border-2 border-white cursor-crosshair z-20 shadow-sm ${
-                            isConnectionPointConnected(node.id, "no")
-                              ? 'bg-red-600'
-                              : 'bg-yellow-400'
-                          }`}
-                          title={isConnectionPointConnected(node.id, "no") ? "No - Already connected" : "No - Profile not viewed"}
-                          onMouseDown={(e) => {
-                            e.stopPropagation();
-                              canvasInteractions.handleConnectionStart(node.id, "no");
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+              {renderedNodes}
             </div>
           </div>
         </div>

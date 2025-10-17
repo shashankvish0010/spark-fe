@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useSequencerStore } from '@/src/stores/sequencer-store';
@@ -449,7 +449,7 @@ export const useSequencerOperations = () => {
     };
   }, []);
   
-  return {
+  return useMemo(() => ({
     // Core operations
     saveSequencer,
     createLinkedInNode,
@@ -470,5 +470,19 @@ export const useSequencerOperations = () => {
     // Utility operations
     normalizeNodeIds,
     generateNextNodeId,
-  };
+  }), [
+    saveSequencer,
+    createLinkedInNode,
+    saveScript,
+    loadExistingSequence,
+    addNode,
+    updateNode,
+    updateNodeData,
+    deleteNode,
+    addConnection,
+    updateConnection,
+    deleteConnection,
+    normalizeNodeIds,
+    generateNextNodeId,
+  ]);
 };
