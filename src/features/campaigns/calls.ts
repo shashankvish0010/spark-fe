@@ -272,10 +272,23 @@ export interface ChannelStep {
   engagement: ChannelEngagement;
 }
 
+// Add new types for LinkedIn conditional flows
+export interface LinkedInConditionalStep extends ChannelStep {
+  type?: string; // 'linkedin_message', 'connection_request', etc.
+}
+
+export interface LinkedInConditionalFlows {
+  [conditionType: string]: { // e.g., 'connection_accepted', 'open_profile'
+    yes: LinkedInConditionalStep[];
+    no: LinkedInConditionalStep[];
+  };
+}
+
 export interface ChannelData {
   enabled: boolean;
   totalLeads: number;
   steps: ChannelStep[];
+  conditionalFlows?: LinkedInConditionalFlows; // Add this for LinkedIn
 }
 
 export interface ChannelTotals {
@@ -1240,26 +1253,10 @@ export const campaignCalls = {
     return response.data;
   },
 
-  // Get campaign channels progress
-  getCampaignChannelsProgress: async (campaignId: string): Promise<CampaignChannelsProgressResponse> => {
-    try {
-      const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.CHANNELS_PROGRESS(campaignId));
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching campaign channels progress:', error);
-      throw error;
-    }
-  },
-
   // Get campaign analytics
-  getCampaignAnalytics: async (campaignId: string): Promise<CampaignAnalyticsResponse> => {
-    try {
-      const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.ANALYTICS(campaignId));
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching campaign analytics:', error);
-      throw error;
-    }
+  getCampaignChannelsProgress: async (campaignId: string): Promise<CampaignChannelsProgressResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.CHANNELS_PROGRESS(campaignId));
+    return response.data;
   },
 
   // Get campaign progress (polling)

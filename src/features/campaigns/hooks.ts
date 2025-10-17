@@ -721,12 +721,11 @@ export const useCampaignDailyLimit = (campaignId: string) => {
     select: (data: CampaignDailyLimitResponse) => data.data,
   });
 };
-
 // Get campaign channels progress with intelligent polling
 export const useCampaignChannelsProgress = (campaignId: string | null, enabled: boolean = true) => {
   const [shouldPoll, setShouldPoll] = useState(true);
   
-  // Get campaign status to determine if we should poll
+  // Get campaign status to determine polling
   const { data: campaignData } = useQuery({
     queryKey: [...campaignKeys.detail(campaignId || ''), 'status'],
     queryFn: () => campaignCalls.getCampaignById(campaignId!),
@@ -734,32 +733,14 @@ export const useCampaignChannelsProgress = (campaignId: string | null, enabled: 
     staleTime: 30000, // 30 seconds
   });
   
-  // Determine polling interval based on campaign status and API response
   const getPollingInterval = (campaignStatus: string | undefined, isActive: boolean, canPoll: boolean) => {
-    // Don't poll if campaign is not running
-    if (campaignStatus !== 'running') {
-      return false;
-    }
-    
-    // Don't poll if API says we can't poll
-    if (!canPoll) {
-      return false;
-    }
-    
-    // Only poll if campaign is active and running
-    if (isActive && campaignStatus === 'running') {
-      return 8000; // 8 seconds for active running campaigns
-    }
-    
-    return false; // Don't poll for non-running campaigns
+    if (campaignStatus !== 'running' || !canPoll) return false;
+    return isActive ? 8000 : false;
   };
 
   const query = useQuery({
     queryKey: [...campaignKeys.detail(campaignId || ''), 'channels-progress'],
-    queryFn: () => {
-      console.log(`useCampaignChannelsProgress - Making API call for campaign: ${campaignId}`);
-      return campaignCalls.getCampaignChannelsProgress(campaignId!);
-    },
+    queryFn: () => campaignCalls.getCampaignChannelsProgress(campaignId!),
     enabled: !!campaignId && enabled && shouldPoll,
     refetchInterval: (query) => {
       const raw = query.state.data as CampaignChannelsProgressResponse | undefined;
@@ -792,17 +773,6 @@ export const useCampaignChannelsProgress = (campaignId: string | null, enabled: 
   }, [campaignData?.data?.status, query.data?.isActive, query.data?.canPoll]);
 
   return query;
-};
-
-// Get campaign analytics query
-export const useCampaignAnalytics = (campaignId: string | null, enabled: boolean = true) => {
-  return useQuery({
-    queryKey: [...campaignKeys.detail(campaignId || ''), 'analytics'],
-    queryFn: () => campaignCalls.getCampaignAnalytics(campaignId!),
-    enabled: !!campaignId && enabled,
-    staleTime: 30000, // 30 seconds - analytics can change frequently
-    select: (data: CampaignAnalyticsResponse) => data.data,
-  });
 };
 
 // Get campaign analytics progress query with intelligent polling

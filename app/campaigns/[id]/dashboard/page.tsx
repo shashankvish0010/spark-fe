@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   Mail,
   Smartphone,
+  MessageSquare,
   Users,
   Settings,
   Download,
@@ -32,7 +33,7 @@ import {
   Info,
   Sparkles
 } from "lucide-react"
-import { CampaignStatus, useCampaign, useCampaignAnalytics, useCampaignAnalyticsProgress } from "@/features/campaigns"
+import { CampaignStatus, useCampaign, useCampaignChannelsProgress, useCampaignAnalyticsProgress } from "@/features/campaigns"
 
 // Campaign Overview Card Component
 const CampaignOverviewCard = ({ 
@@ -591,6 +592,246 @@ const TimingCard = ({ timing }: { timing: any }) => {
   )
 }
 
+// LinkedIn Progress Card Component
+const LinkedInProgressCard = ({ 
+  linkedinData,
+  replyRates 
+}: {
+  linkedinData: {
+    steps: any[];
+    conditionalFlows?: any;
+    totalLeads: number;
+    enabled: boolean;
+  };
+  replyRates: any;
+}) => {
+  const hasConditionalFlows = linkedinData.conditionalFlows && Object.keys(linkedinData.conditionalFlows).length > 0;
+  
+  if (hasConditionalFlows) {
+    // Render conditional flow visualization (flowchart style)
+    return <LinkedInConditionalFlowCard linkedinData={linkedinData} replyRates={replyRates} />;
+  }
+  
+  // Render linear steps (similar to email/sms)
+  return <LinkedInLinearStepsCard linkedinData={linkedinData} replyRates={replyRates} />;
+};
+
+// LinkedIn Linear Steps Card (for simple sequences)
+const LinkedInLinearStepsCard = ({ 
+  linkedinData, 
+  replyRates 
+}: {
+  linkedinData: any;
+  replyRates: any;
+}) => {
+  return (
+    <Card className="bg-white border-gray-200">
+      <CardHeader>
+        <CardTitle className="flex items-center space-x-3">
+          <MessageSquare className="h-6 w-6 text-blue-600" />
+          <span>LinkedIn Progress</span>
+          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+            {linkedinData.steps.length} Steps
+          </Badge>
+        </CardTitle>
+        <CardDescription>
+          LinkedIn outreach progress and engagement metrics
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-4">
+          {linkedinData.steps.map((step: any, index: number) => (
+            <div key={step.stepId || index} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+              <div className="flex-1">
+                <div className="flex items-center space-x-3 mb-2">
+                  <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                    <span className="text-sm font-medium text-blue-600">{index + 1}</span>
+                  </div>
+                  <div>
+                    <h4 className="font-medium text-gray-900">{step.stepName || `Step ${index + 1}`}</h4>
+                    <p className="text-sm text-gray-500">LinkedIn Message</p>
+                  </div>
+                </div>
+                <div className="ml-11">
+                  <ModernProgressBar
+                    value={step.percentage || 0}
+                    max={100}
+                    variant="primary"
+                    size="sm"
+                    showPercentage={true}
+                  />
+                  <div className="flex items-center justify-between mt-2 text-xs text-gray-600">
+                    <span>{step.outreachCount || 0} of {step.totalLeads || 0} leads</span>
+                    <span>{step.engagement?.replyCount || 0} replies</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+          
+          {/* LinkedIn Summary Stats */}
+          <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+              <div>
+                <p className="text-2xl font-bold text-blue-600">{linkedinData.totalLeads}</p>
+                <p className="text-sm text-gray-600">Total Leads</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-green-600">
+                  {linkedinData.steps.reduce((sum: number, step: any) => sum + (step.outreachCount || 0), 0)}
+                </p>
+                <p className="text-sm text-gray-600">Messages Sent</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-purple-600">
+                  {linkedinData.steps.reduce((sum: number, step: any) => sum + (step.engagement?.replyCount || 0), 0)}
+                </p>
+                <p className="text-sm text-gray-600">Replies</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-orange-600">{replyRates.linkedin.toFixed(1)}%</p>
+                <p className="text-sm text-gray-600">Reply Rate</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+// LinkedIn Conditional Flow Card (for sequences with conditionals)
+const LinkedInConditionalFlowCard = ({ 
+  linkedinData, 
+  replyRates 
+}: {
+  linkedinData: any;
+  replyRates: any;
+}) => {
+  return (
+    <Card className="bg-white border-gray-200">
+      <CardHeader>
+        <CardTitle className="flex items-center space-x-3">
+          <MessageSquare className="h-6 w-6 text-blue-600" />
+          <span>LinkedIn Progress</span>
+          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+            Conditional Flow
+          </Badge>
+        </CardTitle>
+        <CardDescription>
+          LinkedIn outreach with conditional branching based on responses
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-6">
+          {Object.entries(linkedinData.conditionalFlows || {}).map(([conditionType, flows]: [string, any]) => (
+            <div key={conditionType} className="space-y-4">
+              <div className="text-center">
+                <h3 className="text-lg font-semibold text-gray-900 capitalize">
+                  {conditionType.replace('_', ' ')} Flow
+                </h3>
+                <p className="text-sm text-gray-500">Conditional branching based on {conditionType.replace('_', ' ')}</p>
+              </div>
+              
+              <div className="grid md:grid-cols-2 gap-6">
+                {/* Yes Path */}
+                <div className="space-y-3">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                    <h4 className="font-medium text-green-700">Yes Path</h4>
+                  </div>
+                  {flows.yes.map((step: any, index: number) => (
+                    <div key={step.stepId || index} className="p-3 bg-green-50 rounded-lg border border-green-200">
+                      <div className="flex items-center space-x-2 mb-2">
+                        <span className="text-sm font-medium text-green-700">{step.stepName || `Step ${index + 1}`}</span>
+                        <Badge variant="outline" className="text-xs bg-green-100 text-green-700">
+                          {step.type || 'message'}
+                        </Badge>
+                      </div>
+                      <ModernProgressBar
+                        value={step.percentage || 0}
+                        max={100}
+                        variant="success"
+                        size="sm"
+                        showPercentage={true}
+                      />
+                      <div className="flex items-center justify-between mt-2 text-xs text-green-600">
+                        <span>{step.outreachCount || 0} sent</span>
+                        <span>{step.engagement?.replyCount || 0} replies</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                
+                {/* No Path */}
+                <div className="space-y-3">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-3 h-3 bg-orange-500 rounded-full"></div>
+                    <h4 className="font-medium text-orange-700">No Path</h4>
+                  </div>
+                  {flows.no.map((step: any, index: number) => (
+                    <div key={step.stepId || index} className="p-3 bg-orange-50 rounded-lg border border-orange-200">
+                      <div className="flex items-center space-x-2 mb-2">
+                        <span className="text-sm font-medium text-orange-700">{step.stepName || `Step ${index + 1}`}</span>
+                        <Badge variant="outline" className="text-xs bg-orange-100 text-orange-700">
+                          {step.type || 'message'}
+                        </Badge>
+                      </div>
+                      <ModernProgressBar
+                        value={step.percentage || 0}
+                        max={100}
+                        variant="warning"
+                        size="sm"
+                        showPercentage={true}
+                      />
+                      <div className="flex items-center justify-between mt-2 text-xs text-orange-600">
+                        <span>{step.outreachCount || 0} sent</span>
+                        <span>{step.engagement?.replyCount || 0} replies</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+          
+          {/* LinkedIn Summary Stats */}
+          <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+              <div>
+                <p className="text-2xl font-bold text-blue-600">{linkedinData.totalLeads}</p>
+                <p className="text-sm text-gray-600">Total Leads</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-green-600">
+                  {Object.values(linkedinData.conditionalFlows || {}).reduce((total: number, flows: any) => 
+                    total + (flows.yes?.reduce((sum: number, step: any) => sum + (step.outreachCount || 0), 0) || 0) +
+                    (flows.no?.reduce((sum: number, step: any) => sum + (step.outreachCount || 0), 0) || 0), 0
+                  )}
+                </p>
+                <p className="text-sm text-gray-600">Messages Sent</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-purple-600">
+                  {Object.values(linkedinData.conditionalFlows || {}).reduce((total: number, flows: any) => 
+                    total + (flows.yes?.reduce((sum: number, step: any) => sum + (step.engagement?.replyCount || 0), 0) || 0) +
+                    (flows.no?.reduce((sum: number, step: any) => sum + (step.engagement?.replyCount || 0), 0) || 0), 0
+                  )}
+                </p>
+                <p className="text-sm text-gray-600">Replies</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-orange-600">{replyRates.linkedin.toFixed(1)}%</p>
+                <p className="text-sm text-gray-600">Reply Rate</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
 export default function CampaignDashboardPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
   const resolvedParams = React.use(params)
@@ -600,10 +841,10 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   const shouldCallAnalytics = campaign.data?.status === CampaignStatus.COMPLETED || campaign.data?.status === CampaignStatus.RUNNING
   
   const { 
-    data: analytics, 
-    isLoading: analyticsLoading, 
-    error: analyticsError 
-  } = useCampaignAnalytics(resolvedParams.id, shouldCallAnalytics)
+    data: channelsProgress, 
+    isLoading: progressLoading, 
+    error: progressError 
+  } = useCampaignChannelsProgress(resolvedParams.id, shouldCallAnalytics)
 
   // Real-time progress updates (polling)
   const { 
@@ -615,7 +856,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   }
 
   // Loading state - only show if we're actually calling analytics
-  if (shouldCallAnalytics && analyticsLoading) {
+  if (shouldCallAnalytics && progressLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
         <div className="max-w-7xl mx-auto flex items-center justify-center h-96">
@@ -629,7 +870,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   }
 
   // Error state - only show if we're actually calling analytics
-  if (shouldCallAnalytics && analyticsError) {
+  if (shouldCallAnalytics && progressError) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
         <div className="max-w-7xl mx-auto">
@@ -637,7 +878,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
             <XCircle className="h-12 w-12 text-red-600 mx-auto mb-4" />
             <h2 className="text-2xl font-bold text-red-900 mb-2">Error Loading Analytics</h2>
             <p className="text-red-700 mb-4">
-              {analyticsError.message || 'Failed to load campaign analytics'}
+              {progressError.message || 'Failed to load campaign analytics'}
             </p>
             <Button onClick={() => window.location.reload()} variant="outline">
               <RefreshCw className="h-4 w-4 mr-2" />
@@ -650,23 +891,24 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   }
 
   // Use real data or fallback to empty state
-  const campaignData = (shouldCallAnalytics && analytics) ? {
-    campaignName: analytics.campaignName,
-    status: analytics.status,
-    currentPhase: analytics.currentPhase,
-    overallProgress: progress?.overallProgress || analytics.overallProgress || 0,
-    totalLeads: analytics.totalLeads || 0,
-    processedLeads: progress?.processedLeads || analytics.processedLeads || 0,
+  const campaignData = (shouldCallAnalytics && channelsProgress) ? {
+    campaignName: channelsProgress.campaignName,
+    status: channelsProgress.overallMetrics.status,
+    currentPhase: channelsProgress.overallMetrics.currentPhase,
+    overallProgress: progress?.overallProgress || channelsProgress.overallMetrics.progressPercentage || 0,
+    totalLeads: channelsProgress.overallMetrics.totalLeads || 0,
+    processedLeads: progress?.processedLeads || channelsProgress.overallMetrics.totalOutreach || 0,
     replyRates: {
-      email: analytics.replyTracking?.emailReplyRate || 0,
-      sms: analytics.replyTracking?.smsReplyRate || 0,
-      emailReplies: analytics.replyTracking.emailReplies,
-      smsReplies: analytics.replyTracking.smsReplies,
-      totalReplies: analytics.replyTracking.totalReplies,
-      uniqueRepliers: analytics.replyTracking.uniqueRepliers,
-      emailReplyRate: analytics.replyTracking.emailReplyRate,
-      smsReplyRate: analytics.replyTracking.smsReplyRate,
-      overallReplyRate: analytics.replyTracking.overallReplyRate
+      email: channelsProgress.channelTotals.email.averageReplyRate || 0,
+      sms: channelsProgress.channelTotals.sms.averageReplyRate || 0,
+      linkedin: channelsProgress.channelTotals.linkedin.averageReplyRate || 0,
+      emailReplies: channelsProgress.channelTotals.email.totalReplies || 0,
+      smsReplies: channelsProgress.channelTotals.sms.totalReplies || 0,
+      totalReplies: channelsProgress.overallMetrics.totalReplies || 0,
+      uniqueRepliers: channelsProgress.overallMetrics.totalReplies || 0, // Using total replies as fallback
+      emailReplyRate: channelsProgress.channelTotals.email.averageReplyRate || 0,
+      smsReplyRate: channelsProgress.channelTotals.sms.averageReplyRate || 0,
+      overallReplyRate: channelsProgress.overallMetrics.overallReplyRate || 0
     }
   } : {
     campaignName: campaign.data?.name || 'Campaign',
@@ -675,45 +917,59 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     overallProgress: 0,
     totalLeads: 0,
     processedLeads: 0,
-    replyRates: { email: 0, sms: 0, emailReplies: 0, smsReplies: 0, totalReplies: 0, uniqueRepliers: 0, emailReplyRate: 0, smsReplyRate: 0, overallReplyRate: 0 }
+    replyRates: { email: 0, sms: 0, linkedin: 0, emailReplies: 0, smsReplies: 0, totalReplies: 0, uniqueRepliers: 0, emailReplyRate: 0, smsReplyRate: 0, overallReplyRate: 0 }
   }
 
   // Process progress data
-  const emailProgress = (shouldCallAnalytics && analytics?.emailProgress) ? analytics.emailProgress.map(ep => ({
-    nodeId: ep.nodeId,
-    nodeName: ep.nodeName,
+  const emailProgress = (shouldCallAnalytics && channelsProgress?.channels?.email?.steps) ? channelsProgress.channels.email.steps.map(ep => ({
+    nodeId: ep.stepId,
+    nodeName: ep.stepName,
     totalLeads: ep.totalLeads,
-    reachedLeads: ep.reachedLeads,
-    progressPercentage: ep.progressPercentage,
-    sentEmails: ep.sentEmails,
-    failedEmails: ep.failedEmails,
-    deliveredEmails: ep.deliveredEmails,
-    openedEmails: ep.openedEmails,
-    clickedEmails: ep.clickedEmails,
-    repliesReceived: ep.repliesReceived,
+    reachedLeads: ep.outreachCount,
+    progressPercentage: ep.percentage,
+    sentEmails: ep.outreachCount,
+    failedEmails: ep.queueStatus.failed,
+    deliveredEmails: ep.engagement.delivered || 0,
+    openedEmails: 0, // Not available in channels progress
+    clickedEmails: 0, // Not available in channels progress
+    repliesReceived: ep.engagement.replyCount,
     isFollowUp: ep.isFollowUp,
     lastSentAt: ep.lastSentAt
   })) : [] 
 
-  const smsProgress = (shouldCallAnalytics && analytics?.smsProgress) ? analytics.smsProgress.map(sp => ({
-    nodeId: sp.nodeId,
-    nodeName: sp.nodeName,
+  const smsProgress = (shouldCallAnalytics && channelsProgress?.channels?.sms?.steps) ? channelsProgress.channels.sms.steps.map(sp => ({
+    nodeId: sp.stepId,
+    nodeName: sp.stepName,
     totalLeads: sp.totalLeads,
-    reachedLeads: sp.reachedLeads,
-    progressPercentage: sp.progressPercentage,
-    sentSMS: sp.sentSMS,
-    failedSMS: sp.failedSMS,
-    deliveredSMS: sp.deliveredSMS,
-    repliesReceived: sp.repliesReceived,
+    reachedLeads: sp.outreachCount,
+    progressPercentage: sp.percentage,
+    sentSMS: sp.outreachCount,
+    failedSMS: sp.queueStatus.failed,
+    deliveredSMS: sp.engagement.delivered || 0,
+    repliesReceived: sp.engagement.replyCount,
     isFollowUp: sp.isFollowUp,
     lastSentAt: sp.lastSentAt
   })) : []
 
-  const timing = (shouldCallAnalytics && analytics?.timing) ? {
-    startedAt: analytics.timing.startedAt,
-    completedAt: analytics.timing.completedAt,
-    lastUpdated: analytics.timing.lastUpdated,
-    nextExecutionTime: analytics.timing.nextExecutionTime
+  // Filter LinkedIn steps to show only outreach actions (messages)
+  const filterLinkedInSteps = (steps: any[]) => {
+    return steps.filter(step => 
+      step.stepName && !['connection_request', 'open_profile', 'connection_accepted'].includes(step.type || '')
+    );
+  };
+
+  const linkedinData = (shouldCallAnalytics && channelsProgress?.channels?.linkedin) ? {
+    steps: filterLinkedInSteps(channelsProgress.channels.linkedin.steps || []),
+    conditionalFlows: channelsProgress.channels.linkedin.conditionalFlows,
+    totalLeads: channelsProgress.channels.linkedin.totalLeads,
+    enabled: channelsProgress.channels.linkedin.enabled
+  } : null;
+
+  const timing = (shouldCallAnalytics && channelsProgress) ? {
+    startedAt: new Date(channelsProgress.lastUpdated),
+    completedAt: null, // Not available in channels progress
+    lastUpdated: new Date(channelsProgress.lastUpdated),
+    nextExecutionTime: new Date(channelsProgress.nextExecutionTime)
   } : null
 
   return (
@@ -726,6 +982,9 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
         <div className="flex flex-col gap-8">
           { emailProgress.length > 0 && <EmailProgressCard emailProgress={emailProgress} replyRates={campaignData.replyRates} /> }
           { smsProgress.length > 0 && <SMSProgressCard smsProgress={smsProgress} replyRates={campaignData.replyRates} /> }
+          { linkedinData && linkedinData.enabled && (linkedinData.steps.length > 0 || linkedinData.conditionalFlows) && 
+            <LinkedInProgressCard linkedinData={linkedinData} replyRates={campaignData.replyRates} />
+          }
         </div>
 
         {/* Timing Information */}

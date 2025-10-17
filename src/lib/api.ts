@@ -421,8 +421,9 @@ export const API_ENDPOINTS = {
     RUNNING: '/api/v1/scheduler/campaigns/running',
     // Campaign progress endpoint
     PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}`,
+    CHANNELS_PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}/channels`,
     // Campaign channels progress endpoint
-    CHANNELS_PROGRESS: (id: string) => `/api/v1/campaigns/${id}/channels-progress`,
+    // CHANNELS_PROGRESS: (id: string) => `/api/v1/campaigns/${id}/channels-progress`,
     // Campaign analytics endpoints
     ANALYTICS: (id: string) => `/api/v1/analytics/campaign/${id}`,
     ANALYTICS_PROGRESS: (id: string) => `/api/v1/analytics/campaign/${id}/progress`,

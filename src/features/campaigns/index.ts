@@ -59,7 +59,7 @@ export { campaignKeys } from './hooks';
 export { usePersonalizationProgress } from './hooks';
 
 // Re-export analytics hooks
-export { useCampaignAnalytics, useCampaignAnalyticsProgress } from './hooks';
+export { useCampaignChannelsProgress, useCampaignAnalyticsProgress } from './hooks';
 
 // Re-export new API hooks
 export { useUpdateSequence, useGetCampaignSequence, useUpdateUserScript } from './hooks'; 
