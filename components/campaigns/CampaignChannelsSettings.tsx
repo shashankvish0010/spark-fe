@@ -98,6 +98,14 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
     setHasChanges(hasChannelChanges)
   }, [selectedChannelAccounts, originalChannelAccounts])
 
+  // Check if any channel is enabled but has no accounts connected
+  const hasEnabledChannelWithoutAccounts = useMemo(() => {
+    return Object.keys(originallyEnabledChannels).some(key => {
+      const channelType = key as keyof typeof originallyEnabledChannels
+      return originallyEnabledChannels[channelType] && selectedChannelAccounts[channelType].length === 0
+    })
+  }, [originallyEnabledChannels, selectedChannelAccounts])
+
   // Channel account management functions
   const handleChannelAccountToggle = (channelType: 'email' | 'linkedin' | 'sms', checked: boolean) => {
     const currentState = selectedChannelAccounts[channelType].length > 0 || originallyEnabledChannels[channelType]
@@ -333,10 +341,18 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
             </div>
           )}
         </CardContent>
-        <CardFooter className="flex justify-end">
+        <CardFooter className="flex flex-col items-end space-y-2">
+          {hasEnabledChannelWithoutAccounts && (
+            <div className="text-sm text-amber-600 bg-amber-50 px-3 py-2 rounded-lg border border-amber-200">
+              <div className="flex items-center space-x-2">
+                <X className="h-4 w-4" />
+                <span>Cannot save: Some channels are enabled but have no accounts connected. Please connect accounts or disable the channels.</span>
+              </div>
+            </div>
+          )}
           <Button 
             onClick={handleSave} 
-            disabled={updateChannels.isPending || !hasChanges} 
+            disabled={updateChannels.isPending || !hasChanges || hasEnabledChannelWithoutAccounts} 
             className="rounded-xl bg-yellow-500 hover:bg-yellow-600 disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
             {updateChannels.isPending ? (
