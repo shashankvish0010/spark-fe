@@ -184,6 +184,40 @@ export default function SequencerPage() {
     };
   }, []);
 
+  // Cleanup mismatched sequences on mount
+  useEffect(() => {
+    if (typeof window !== 'undefined' && campaignId) {
+      // Check if there's a stored sequence that belongs to a different campaign
+      const storedSequencer = localStorage.getItem('sequencer-store');
+      if (storedSequencer) {
+        try {
+          const parsed = JSON.parse(storedSequencer);
+          const storedState = parsed.state || parsed;
+          
+          // If there's a stored sequence with nodes/connections but no campaignId match,
+          // or if it's associated with a different campaign, clear it
+          if (storedState.sequencer && 
+              (storedState.sequencer.nodes.length > 0 || storedState.sequencer.connections.length > 0)) {
+            
+            // Check if this sequence was created for a different campaign
+            // We can detect this by checking if we're in edit mode but the sequence doesn't match
+            // or if we're creating a new campaign but there's an existing sequence
+            const isMismatchedSequence = !isEditingExistingCampaign && 
+              (storedState.sequencer.nodes.length > 0 || storedState.sequencer.connections.length > 0);
+            
+            if (isMismatchedSequence) {
+              console.log('🧹 Clearing mismatched sequencer data for new campaign');
+              clearSequencerStore();
+            }
+          }
+        } catch (error) {
+          console.warn('Failed to parse stored sequencer data, clearing it:', error);
+          clearSequencerStore();
+        }
+      }
+    }
+  }, [campaignId, isEditingExistingCampaign, clearSequencerStore]);
+
   // Track changes - optimized to prevent infinite loops
   const sequencerStateHash = useMemo(() => {
     return JSON.stringify(sequencer);

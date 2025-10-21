@@ -354,6 +354,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
         // Clear other related stores from localStorage
         localStorage.removeItem('csv-requirements-store');
         localStorage.removeItem('clustering-store');
+        localStorage.removeItem('sequencer-store');
         
         // Force clear related stores by directly accessing their localStorage keys
         // This ensures the stores are cleared without causing re-render loops
@@ -362,7 +363,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           const keysToRemove = [];
           for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key && (key.includes('csv-requirements') || key.includes('clustering') || key.includes('campaign'))) {
+            if (key && (key.includes('csv-requirements') || key.includes('clustering') || key.includes('campaign') || key.includes('sequencer'))) {
               keysToRemove.push(key);
             }
           }
