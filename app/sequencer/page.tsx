@@ -10,8 +10,10 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { VariableDropdown } from "@/components/VariableDropdown"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
 import {  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog"
-import { Mail, Save, Play, Trash2, Zap, Loader2, ZoomIn, ZoomOut, ChevronLeft, ChevronRight, RotateCcw, Settings, LinkedinIcon } from "lucide-react"
+import { Mail, Save, Play, Trash2, Zap, Loader2, ZoomIn, ZoomOut, ChevronLeft, ChevronRight, RotateCcw, Settings, AlertCircle, AlertTriangle, CheckCircle, MessageSquare, Clock, Hash, Smartphone, Send } from "lucide-react"
+import { LinkedInLogo } from "@/components/logos"
 import { CampaignPayload } from "@/src/types/campaign"
 import { convertVisualSequencerToPayload } from "@/src/utils/campaign"
 import { useGetCampaignSequence, useLeadListHeaders } from "@/src/features/campaigns/hooks"
@@ -47,7 +49,7 @@ const nodeTypes = [
     type: "send_inmail",
     title: "Send InMail",
     description: "Send LinkedIn InMail message",
-    icon: <LinkedinIcon className="h-6 w-6" />,
+    icon: <LinkedInLogo variant="icon" size={24} />,
     color: "bg-purple-50 border-purple-200 text-purple-700",
     isClickable: false,
   },
@@ -55,7 +57,7 @@ const nodeTypes = [
     type: "linkedin",
     title: "LinkedIn",
     description: "LinkedIn outreach actions",
-    icon: <LinkedinIcon className="h-6 w-6" />,
+    icon: <LinkedInLogo variant="icon" size={24} />,
     color: "bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100",
     isClickable: true,
   },
@@ -322,6 +324,66 @@ export default function SequencerPage() {
     if (!selectedNode || selectedNode.type !== 'action') return
     await sequencerOperations.saveScript(selectedNode)
   }, [selectedNode, sequencerOperations])
+
+  // Character counting utility for LinkedIn messages (excluding variables)
+  const getActualCharacterCount = useCallback((text: string): number => {
+    if (!text) return 0
+    // Remove all {{variable}} patterns and count remaining characters
+    return text.replace(/\{\{[^}]+\}\}/g, '').length
+  }, [])
+
+  // Check if current node is a LinkedIn message type
+  const isLinkedInMessage = useCallback(() => {
+    if (!selectedNode) return false
+    return (
+      selectedNode.channel === "linkedin" || 
+      selectedNode.type === "send_inmail" ||
+      selectedNode.data.messageType === "InMail"
+    )
+  }, [selectedNode])
+
+  // Get node type styling and icon
+  const getNodeTypeInfo = useCallback((node: SequencerNode) => {
+    const typeConfig = {
+      trigger: { 
+        icon: Zap, 
+        label: "Trigger", 
+        color: "bg-yellow-100 text-yellow-800 border-yellow-200",
+        description: "Sequence starting point"
+      },
+      action: { 
+        icon: Send, 
+        label: "Action", 
+        color: "bg-blue-100 text-blue-800 border-blue-200",
+        description: "Send message action"
+      },
+      linkedin: { 
+        icon: LinkedInLogo, 
+        iconProps: { variant: "icon" as const, size: 16 }, 
+        label: "LinkedIn", 
+        color: "bg-purple-100 text-purple-800 border-purple-200",
+        description: "LinkedIn outreach action"
+      },
+      send_inmail: { 
+        icon: LinkedInLogo, 
+        iconProps: { variant: "icon" as const, size: 16 }, 
+        label: "InMail", 
+        color: "bg-purple-100 text-purple-800 border-purple-200",
+        description: "LinkedIn InMail message"
+      }
+    }
+    return typeConfig[node.type] || typeConfig.action
+  }, [])
+
+  // Get channel styling
+  const getChannelInfo = useCallback((channel?: string) => {
+    const channelConfig = {
+      email: { icon: Mail, label: "Email", color: "bg-blue-100 text-blue-800" },
+      linkedin: { icon: LinkedInLogo, iconProps: { variant: "icon" as const, size: 12 }, label: "LinkedIn", color: "bg-purple-100 text-purple-800" },
+      sms: { icon: Smartphone, label: "SMS", color: "bg-green-100 text-green-800" }
+    }
+    return channelConfig[channel as keyof typeof channelConfig] || { icon: Mail, label: "Email", color: "bg-gray-100 text-gray-800" }
+  }, [])
 
   // Handle variable dropdown logic
   const handleMessageChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -1026,7 +1088,7 @@ export default function SequencerPage() {
         {/* Right Sidebar - Properties */}
         <div className={`${isSidebarCollapsed ? 'w-12' : 'w-80'} bg-white border-l transition-all duration-300 ease-in-out overflow-hidden`}>
           <div className="p-4 h-full overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-2">
               {!isSidebarCollapsed && <h3 className="font-semibold">Properties</h3>}
               <Button
                 variant="ghost"
@@ -1045,261 +1107,455 @@ export default function SequencerPage() {
 
             {isSidebarCollapsed ? null : (
               <div className="space-y-4">
-          {selectedNode && (
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="node-title">Title</Label>
-                <Input
-                  id="node-title"
-                  value={selectedNode.data.title}
-                  onChange={(e) => {
-                            updateNodeData(selectedNode.id, { title: e.target.value });
-                  }}
-                />
-              </div>
+                {selectedNode && (
+                  <>
+                    {/* Header Section */}
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        {(() => {
+                          const nodeInfo = getNodeTypeInfo(selectedNode)
+                          const IconComponent = nodeInfo.icon
+                          const iconProps = (nodeInfo as any).iconProps
+                          return (
+                            <div className={`flex items-center gap-1.5 p-1.5 rounded-md border text-sm ${nodeInfo.color}`}>
+                              {iconProps ? <IconComponent {...iconProps} /> : <IconComponent className="h-3 w-3" />}
+                              <span className="text-md font-medium">{nodeInfo.label}</span>
+                            </div>
+                          )
+                        })()}
+                        
+                        {selectedNode.channel && (() => {
+                          const channelInfo = getChannelInfo(selectedNode.channel)
+                          const ChannelIcon = channelInfo.icon
+                          const iconProps = (channelInfo as any).iconProps
+                          return (
+                            <div className={`flex items-center gap-1.5 p-1.5 rounded-md border text-sm ${channelInfo.color}`}>
+                              {iconProps ? <ChannelIcon {...iconProps} /> : <ChannelIcon className="h-3 w-3" />}
+                              <span className="text-md font-medium">{channelInfo.label}</span>
+                            </div>
+                          )
+                        })()}
+                      </div>
+                      
+                      <div>
+                        <Label htmlFor="node-title" className="text-sm font-medium text-gray-700">
+                          Node Title
+                        </Label>
+                        <Input
+                          id="node-title"
+                          value={selectedNode.data.title}
+                          onChange={(e) => updateNodeData(selectedNode.id, { title: e.target.value })}
+                          className="mt-1"
+                          placeholder="Enter node title..."
+                        />
+                      </div>
+                    </div>
 
-              {(selectedNode.type === "action" || selectedNode.type === "send_inmail") && (
-                <>
-                  <div>
-                    <Label htmlFor="channel">Channel</Label>
-                    <Select 
-                      value={selectedNode.channel || ""} 
-                      onValueChange={(value) => {
-                                updateNode(selectedNode.id, { channel: value as any });
-                              }}
+                    <Separator />
+
+                    {/* Channel Settings Section */}
+                    {(selectedNode.type === "action" || selectedNode.type === "send_inmail") && (
+                      <Card className="border-gray-200">
+                        <CardHeader className="mb-1">
+                          <CardTitle className="text-sm font-medium text-gray-800 flex items-center gap-2">
+                            <Settings className="h-4 w-4" />
+                            Channel Settings
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          <div>
+                            <Label htmlFor="channel" className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
+                              <Hash className="h-3.5 w-3.5" />
+                              Channel
+                            </Label>
+                            <Select 
+                              value={selectedNode.channel || ""} 
+                              onValueChange={(value) => updateNode(selectedNode.id, { channel: value as any })}
                               disabled={selectedNode.type === "send_inmail"}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select channel" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="email">Email</SelectItem>
-                        <SelectItem value="linkedin">LinkedIn</SelectItem>
-                        <SelectItem value="sms">SMS</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {selectedNode.type === "send_inmail" && (
-                      <p className="text-xs text-gray-500 mt-1">Channel is fixed to LinkedIn for InMail messages</p>
+                            >
+                              <SelectTrigger className="mt-1">
+                                <SelectValue placeholder="Select channel" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="email">Email</SelectItem>
+                                <SelectItem value="linkedin">LinkedIn</SelectItem>
+                                <SelectItem value="sms">SMS</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            {selectedNode.type === "send_inmail" && (
+                              <p className="text-xs text-gray-500 mt-1">Channel is fixed to LinkedIn for InMail messages</p>
+                            )}
+                          </div>
+
+                          <div>
+                            <Label htmlFor="message-type" className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              Message Type
+                            </Label>
+                            <Select 
+                              value={selectedNode.data.messageType || (selectedNode.type === "send_inmail" ? "InMail" : "custom")} 
+                              onValueChange={(value) => updateNodeData(selectedNode.id, { messageType: value as "custom" | "InMail" })}
+                              disabled={selectedNode.type === "send_inmail"}
+                            >
+                              <SelectTrigger className="mt-1">
+                                <SelectValue placeholder="Select message type" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="custom">Custom Message</SelectItem>
+                                {selectedNode.channel === "linkedin" && selectedNode.type !== "send_inmail" && (
+                                  <SelectItem value="InMail">InMail</SelectItem>
+                                )}
+                              </SelectContent>
+                            </Select>
+                            <p className="text-xs text-gray-500 mt-1">
+                              {selectedNode.type === "send_inmail"
+                                ? "Message type is fixed to InMail"
+                                : selectedNode.channel === "linkedin" 
+                                  ? "Choose between Custom Message or InMail for LinkedIn"
+                                  : "Only custom messages are supported"
+                              }
+                            </p>
+                          </div>
+                        </CardContent>
+                      </Card>
                     )}
-                  </div>
 
-                  {(selectedNode.channel === "email" || selectedNode.type === "send_inmail") && (
-                    <div className="relative">
-                      <Label htmlFor="subject">Subject</Label>
-                      <Input
-                        ref={subjectInputRef}
-                        id="subject"
-                        value={selectedNode.data.subject || ""}
-                        placeholder={selectedNode.type === "send_inmail" ? "InMail subject line... Type $var to insert variables" : "Email subject line... Type $var to insert variables"}
-                        onChange={handleSubjectChange}
-                        onKeyDown={handleSubjectKeyDown}
-                      />
-                      
-                      {/* Subject Variable Dropdown */}
-                      <VariableDropdown
-                        options={leadListHeaders || []}
-                        isOpen={showSubjectVariableDropdown}
-                        position={subjectDropdownPosition}
-                        onSelect={handleSubjectVariableSelect}
-                        onClose={() => setShowSubjectVariableDropdown(false)}
-                        isLoading={isLoadingHeaders}
-                        emptyMessage={!campaignId ? "Select a campaign to use variables" : "No variables available"}
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <Label htmlFor="message-type">Message Type</Label>
-                    <Select 
-                      value={selectedNode.data.messageType || (selectedNode.type === "send_inmail" ? "InMail" : "custom")} 
-                      onValueChange={(value) => {
-                                updateNodeData(selectedNode.id, { messageType: value as "custom" | "InMail" });
-                      }}
-                              disabled={selectedNode.type === "send_inmail"}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select message type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="custom">Custom Message</SelectItem>
-                        {selectedNode.channel === "linkedin" && selectedNode.type !== "send_inmail" && (
-                          <SelectItem value="InMail">InMail</SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-gray-500 mt-1">
-                      {selectedNode.type === "send_inmail"
-                        ? "Message type is fixed to InMail"
-                        : selectedNode.channel === "linkedin" 
-                          ? "Choose between Custom Message or InMail for LinkedIn"
-                          : "Only custom messages are supported"
-                      }
-                    </p>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="message">Message</Label>
-                    <div className="mt-1 relative">
-                      <Textarea
-                        ref={textareaRef}
-                        id="message"
-                        value={selectedNode.data.message || ""}
-                        onChange={handleMessageChange}
-                        onKeyDown={handleKeyDown}
-                        className="min-h-[120px]"
-                        placeholder="Enter your message content... Type $var to insert variables"
-                      />
-                      
-                      {/* Variable Dropdown */}
-                      <VariableDropdown
-                        options={leadListHeaders || []}
-                        isOpen={showVariableDropdown}
-                        position={dropdownPosition}
-                        onSelect={handleVariableSelect}
-                        onClose={() => setShowVariableDropdown(false)}
-                        isLoading={isLoadingHeaders}
-                        emptyMessage={!campaignId ? "Select a campaign to use variables" : "No variables available"}
-                      />
-                    </div>
-                    
-                    {selectedNode.data.message && (!selectedNode.data.messageId || selectedNode.data.message !== originalSavedMessage) && (
-                      <div className="mt-3 flex justify-end">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={handleSaveScript}
-                          disabled={isSavingScript}
-                          className="px-4 w-full py-2"
-                        >
-                          {isSavingScript ? (
-                            <>
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              {selectedNode.data.messageId ? 'Updating Script...' : 'Saving Script...'}
-                            </>
-                          ) : (
-                            <>
-                              <Save className="h-4 w-4 mr-2" />
-                              {selectedNode.data.messageId ? 'Update Script' : 'Save Script'}
-                            </>
+                    {/* Message Content Section */}
+                    {(selectedNode.type === "action" || selectedNode.type === "send_inmail") && (
+                      <Card className="border-gray-200">
+                        <CardHeader className="mb-1">
+                          <CardTitle className="text-sm font-medium text-gray-800 flex items-center gap-2">
+                            <Mail className="h-4 w-4" />
+                            Message Content
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          {(selectedNode.channel === "email" || selectedNode.type === "send_inmail") && (
+                            <div className="relative">
+                              <Label htmlFor="subject" className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
+                                <Hash className="h-3.5 w-3.5" />
+                                Subject Line
+                              </Label>
+                              <Input
+                                ref={subjectInputRef}
+                                id="subject"
+                                value={selectedNode.data.subject || ""}
+                                placeholder={selectedNode.type === "send_inmail" ? "InMail subject line... Type $var to insert variables" : "Email subject line... Type $var to insert variables"}
+                                onChange={handleSubjectChange}
+                                onKeyDown={handleSubjectKeyDown}
+                                className="mt-1"
+                              />
+                              
+                              <VariableDropdown
+                                options={leadListHeaders || []}
+                                isOpen={showSubjectVariableDropdown}
+                                position={subjectDropdownPosition}
+                                onSelect={handleSubjectVariableSelect}
+                                onClose={() => setShowSubjectVariableDropdown(false)}
+                                isLoading={isLoadingHeaders}
+                                emptyMessage={!campaignId ? "Select a campaign to use variables" : "No variables available"}
+                              />
+                            </div>
                           )}
-                        </Button>
-                      </div>
-                    )}
-                    
-                    {selectedNode.data.messageId && selectedNode.data.message === originalSavedMessage && (
-                      <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
-                        <p className="text-xs text-center text-green-700">
-                          <strong>Script saved!</strong>
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
 
-              <div className="pt-4 border-t">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => {
+                          <div>
+                            <Label htmlFor="message" className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              Message
+                            </Label>
+                            <div className="mt-1 relative">
+                              <Textarea
+                                ref={textareaRef}
+                                id="message"
+                                value={selectedNode.data.message || ""}
+                                onChange={handleMessageChange}
+                                onKeyDown={handleKeyDown}
+                                className="min-h-[120px]"
+                                placeholder="Enter your message content... Type $var to insert variables"
+                              />
+                              
+                              <VariableDropdown
+                                options={leadListHeaders || []}
+                                isOpen={showVariableDropdown}
+                                position={dropdownPosition}
+                                onSelect={handleVariableSelect}
+                                onClose={() => setShowVariableDropdown(false)}
+                                isLoading={isLoadingHeaders}
+                                emptyMessage={!campaignId ? "Select a campaign to use variables" : "No variables available"}
+                              />
+                            </div>
+                            
+                            {/* Character count for LinkedIn messages */}
+                            {isLinkedInMessage() && (
+                              <div className="mt-2">
+                                {(() => {
+                                  const message = selectedNode?.data.message || ""
+                                  const actualCount = getActualCharacterCount(message)
+                                  const isOverLimit = actualCount > 300
+                                  const isApproaching = actualCount > 250 && !isOverLimit
+                                  
+                                  return (
+                                    <div className={`rounded-md border p-2.5 ${
+                                      isOverLimit 
+                                        ? 'bg-red-50 border-red-200' 
+                                        : isApproaching 
+                                          ? 'bg-orange-50 border-orange-200' 
+                                          : 'bg-green-50 border-green-200'
+                                    }`}>
+                                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+                                        <div className="flex items-center gap-1.5">
+                                          {isOverLimit ? (
+                                            <AlertCircle className="h-3.5 w-3.5 text-red-600" />
+                                          ) : isApproaching ? (
+                                            <AlertTriangle className="h-3.5 w-3.5 text-orange-600" />
+                                          ) : (
+                                            <CheckCircle className="h-3.5 w-3.5 text-green-600" />
+                                          )}
+                                          <span className={`font-medium text-sm ${
+                                            isOverLimit ? 'text-red-700' : isApproaching ? 'text-orange-700' : 'text-green-700'
+                                          }`}>
+                                            {actualCount} / 300 characters
+                                          </span>
+                                        </div>
+                                        
+                                        <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+                                          {isOverLimit && (
+                                            <span className="text-xs text-red-600 font-medium">
+                                              Exceeds LinkedIn limit
+                                            </span>
+                                          )}
+                                          {isApproaching && (
+                                            <span className="text-xs text-orange-600 font-medium">
+                                              Approaching limit
+                                            </span>
+                                          )}
+                                          {!isOverLimit && !isApproaching && (
+                                            <span className="text-xs text-green-600 font-medium">
+                                              Within limit
+                                            </span>
+                                          )}
+                                        </div>
+                                        <span className="text-xs text-gray-500">
+                                          Variables don't count
+                                        </span>
+                                      </div>
+                                      
+                                      <div className="mt-1.5">
+                                        <div className="w-full bg-gray-200 rounded-full h-1">
+                                          <div 
+                                            className={`h-1 rounded-full transition-all duration-300 ${
+                                              isOverLimit 
+                                                ? 'bg-red-500' 
+                                                : isApproaching 
+                                                  ? 'bg-orange-500' 
+                                                  : 'bg-green-500'
+                                            }`}
+                                            style={{ width: `${Math.min((actualCount / 300) * 100, 100)}%` }}
+                                          ></div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )
+                                })()}
+                              </div>
+                            )}
+                            
+                            {selectedNode.data.message && (!selectedNode.data.messageId || selectedNode.data.message !== originalSavedMessage) && (
+                              <div className="mt-2">
+                                {(() => {
+                                  const message = selectedNode?.data.message || ""
+                                  const actualCount = getActualCharacterCount(message)
+                                  const isLinkedInOverLimit = isLinkedInMessage() && actualCount > 300
+                                  
+                                  return (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={handleSaveScript}
+                                      disabled={isSavingScript || isLinkedInOverLimit}
+                                      className={`w-full ${
+                                        isLinkedInOverLimit ? 'opacity-50 cursor-not-allowed' : ''
+                                      }`}
+                                      title={isLinkedInOverLimit ? 'Cannot save: LinkedIn message exceeds 300 character limit' : ''}
+                                    >
+                                      {isSavingScript ? (
+                                        <>
+                                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                          {selectedNode.data.messageId ? 'Updating Script...' : 'Saving Script...'}
+                                        </>
+                                      ) : isLinkedInOverLimit ? (
+                                        <>
+                                          <AlertCircle className="h-4 w-4 mr-2" />
+                                          Character limit exceeded
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Save className="h-4 w-4 mr-2" />
+                                          {selectedNode.data.messageId ? 'Update Script' : 'Save Script'}
+                                        </>
+                                      )}
+                                    </Button>
+                                  )
+                                })()}
+                              </div>
+                            )}
+                            
+                            {selectedNode.data.messageId && selectedNode.data.message === originalSavedMessage && (
+                              <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
+                                <p className="text-xs text-center text-green-700">
+                                  <strong>Script saved!</strong>
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    <Separator />
+
+                    {/* Danger Zone */}
+                    <Card className="border-red-200 bg-red-50">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-medium text-red-800 flex items-center gap-2">
+                          <AlertTriangle className="h-4 w-4" />
+                          Danger Zone
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => {
                             deleteNode(selectedNode.id);
                             selectNode(null);
-                  }}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete Node
-                </Button>
-              </div>
-            </div>
-          )}
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete Node
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  </>
+                )}
 
-          {selectedConnection && (
-            <div className="space-y-4">
-              <h4 className="font-medium">Connection Settings</h4>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="delay">Delay</Label>
-                  <Input 
-                    id="delay" 
-                    type="number" 
-                    value={selectedConnection.delay || 0} 
-                    min="0"
-                    onChange={(e) => {
-                      const delay = parseInt(e.target.value) || 0;
+                {selectedConnection && (
+                  <Card className="border-blue-200">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium text-blue-800 flex items-center gap-2">
+                        <Clock className="h-4 w-4" />
+                        Connection Settings
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <Label htmlFor="delay" className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5" />
+                            Delay
+                          </Label>
+                          <Input 
+                            id="delay" 
+                            type="number" 
+                            value={selectedConnection.delay || 0} 
+                            min="0"
+                            onChange={(e) => {
+                              const delay = parseInt(e.target.value) || 0;
                               updateConnection(selectedConnection.id, { delay });
-                    }}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="delay-unit">Unit</Label>
-                  <Select 
-                    value={selectedConnection.delayUnit || "minutes"}
-                    onValueChange={(value) => {
+                            }}
+                            className="mt-1"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="delay-unit" className="text-sm font-medium text-gray-700">
+                            Unit
+                          </Label>
+                          <Select 
+                            value={selectedConnection.delayUnit || "minutes"}
+                            onValueChange={(value) => {
                               updateConnection(selectedConnection.id, { delayUnit: value as "minutes" | "hours" | "days" });
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="minutes">Minutes</SelectItem>
-                      <SelectItem value="hours">Hours</SelectItem>
-                      <SelectItem value="days">Days</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+                            }}
+                          >
+                            <SelectTrigger className="mt-1">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="minutes">Minutes</SelectItem>
+                              <SelectItem value="hours">Hours</SelectItem>
+                              <SelectItem value="days">Days</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
 
-              <div className="pt-4 border-t">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => {
-                            deleteConnection(selectedConnection.id);
-                            selectConnection(null);
-                  }}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete Connection
-                </Button>
-              </div>
-            </div>
-          )}
+                      <Separator />
 
-          {!selectedNode && !selectedConnection && (
-            <div className="space-y-6">
-              <div className="text-center text-gray-500 py-8">
-                <Settings className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p>Select a node or connection to edit its properties</p>
-              </div>
-              
-              {lastSavedPayload && (
-                <Card className="border-blue-200 bg-blue-50">
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-sm font-medium text-blue-800 flex items-center gap-2">
-                      <Settings className="h-4 w-4" />
-                      Generated Campaign Payload
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="bg-white rounded-md p-3 max-h-96 overflow-auto">
-                      <pre className="text-xs text-gray-700 whitespace-pre-wrap">
-                        {JSON.stringify(lastSavedPayload, null, 2)}
-                      </pre>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => {
+                          deleteConnection(selectedConnection.id);
+                          selectConnection(null);
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete Connection
+                      </Button>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {!selectedNode && !selectedConnection && (
+                  <div className="space-y-4">
+                    <div className="text-center py-6">
+                      <div className="w-12 h-12 mx-auto mb-3 bg-gray-100 rounded-full flex items-center justify-center">
+                        <Settings className="h-6 w-6 text-gray-400" />
+                      </div>
+                      <h3 className="text-base font-medium text-gray-900 mb-1">No Selection</h3>
+                      <p className="text-sm text-gray-500 mb-3">Select a node or connection to edit its properties</p>
+                      
+                      <div className="space-y-1.5 text-xs text-gray-600">
+                        <div className="flex items-center gap-2 justify-center">
+                          <span className="w-1.5 h-1.5 bg-blue-500 rounded-full"></span>
+                          <span>Drag nodes from the left panel to create your sequence</span>
+                        </div>
+                        <div className="flex items-center gap-2 justify-center">
+                          <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                          <span>Connect nodes to define the flow</span>
+                        </div>
+                        <div className="flex items-center gap-2 justify-center">
+                          <span className="w-1.5 h-1.5 bg-purple-500 rounded-full"></span>
+                          <span>Click on nodes to configure their settings</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-3 text-xs text-blue-700">
-                      <p><strong>Steps:</strong> {lastSavedPayload.steps.length}</p>
-                      <p><strong>Status:</strong> {lastSavedPayload.status}</p>
-                      <p><strong>Trigger:</strong> {lastSavedPayload.config.startTrigger}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-          )}
+                    
+                    {lastSavedPayload && (
+                      <Card className="border-blue-200 bg-blue-50">
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm font-medium text-blue-800 flex items-center gap-2">
+                            <Settings className="h-4 w-4" />
+                            Generated Campaign Payload
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="bg-white rounded-md p-2.5 max-h-80 overflow-auto">
+                            <pre className="text-xs text-gray-700 whitespace-pre-wrap">
+                              {JSON.stringify(lastSavedPayload, null, 2)}
+                            </pre>
+                          </div>
+                          <div className="mt-2 text-xs text-blue-700">
+                            <p><strong>Steps:</strong> {lastSavedPayload.steps.length}</p>
+                            <p><strong>Status:</strong> {lastSavedPayload.status}</p>
+                            <p><strong>Trigger:</strong> {lastSavedPayload.config.startTrigger}</p>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

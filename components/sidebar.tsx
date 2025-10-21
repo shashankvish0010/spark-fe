@@ -30,11 +30,11 @@ const routes = [
     path: "/lead-enrichment",
     icon: Users,
   },
-  {
-    name: "Sequencer",
-    path: "/sequencer",
-    icon: Workflow,
-  },
+  // {
+  //   name: "Sequencer",
+  //   path: "/sequencer",
+  //   icon: Workflow,
+  // },
   {
     name: "Inbox",
     path: "/inbox",
