@@ -124,12 +124,12 @@ export function LinkedInAccountCard({
                   onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
                   aria-label={`Visit ${fullName}'s LinkedIn profile`}
                 >
+                  <ExternalLink className="h-3 w-3 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer" 
+                    onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
+                    aria-label={`Visit ${fullName}'s LinkedIn profile`}
+                  />
                   LinkedIn Profile
                 </Badge>
-                <ExternalLink className="h-3 w-3 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer" 
-                  onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
-                  aria-label={`Visit ${fullName}'s LinkedIn profile`}
-                />
               </div>
             </div>
 
