@@ -725,6 +725,13 @@ export const useCampaignDailyLimit = (campaignId: string) => {
 export const useCampaignChannelsProgress = (campaignId: string | null, enabled: boolean = true) => {
   const [shouldPoll, setShouldPoll] = useState(true);
   
+  // Debug initial state
+  console.log('useCampaignChannelsProgress - Initial state:', {
+    campaignId,
+    enabled,
+    shouldPoll
+  });
+  
   // Get campaign status to determine polling
   const { data: campaignData } = useQuery({
     queryKey: [...campaignKeys.detail(campaignId || ''), 'status'],
@@ -733,20 +740,43 @@ export const useCampaignChannelsProgress = (campaignId: string | null, enabled: 
     staleTime: 30000, // 30 seconds
   });
   
+  // Debug campaign data in hook
+  console.log('useCampaignChannelsProgress - Campaign data:', {
+    campaignId,
+    enabled,
+    campaignData,
+    campaignStatus: campaignData?.data?.status
+  });
+  
   const getPollingInterval = (campaignStatus: string | undefined, isActive: boolean, canPoll: boolean) => {
+    // Only check campaign status and canPoll, not isActive
     if (campaignStatus !== 'running' || !canPoll) return false;
-    return isActive ? 8000 : false;
+    // Always poll when campaign is running and can poll, regardless of isActive
+    return 8000;
   };
 
   const query = useQuery({
     queryKey: [...campaignKeys.detail(campaignId || ''), 'channels-progress'],
-    queryFn: () => campaignCalls.getCampaignChannelsProgress(campaignId!),
+    queryFn: () => {
+      console.log('useCampaignChannelsProgress - Making API call to channels progress endpoint');
+      return campaignCalls.getCampaignChannelsProgress(campaignId!);
+    },
     enabled: !!campaignId && enabled && shouldPoll,
     refetchInterval: (query) => {
       const raw = query.state.data as CampaignChannelsProgressResponse | undefined;
       const campaignStatus = campaignData?.data?.status;
       const isActive = raw?.data?.isActive ?? false;
       const canPoll = raw?.data?.canPoll ?? true;
+      
+      // Debug the raw data structure
+      console.log('useCampaignChannelsProgress - Raw data:', {
+        raw,
+        data: raw?.data,
+        isActive,
+        canPoll,
+        campaignStatus
+      });
+      
       const interval = getPollingInterval(campaignStatus, isActive, canPoll);
       
       console.log(`useCampaignChannelsProgress - Refetch interval: ${interval}ms for status: ${campaignStatus}, active: ${isActive}, canPoll: ${canPoll}`);
@@ -760,17 +790,20 @@ export const useCampaignChannelsProgress = (campaignId: string | null, enabled: 
   // Stop polling when campaign is not running or cannot poll
   useEffect(() => {
     const campaignStatus = campaignData?.data?.status;
-    const isActive = query.data?.isActive;
     const canPoll = query.data?.canPoll;
     
-    if (campaignStatus !== 'running' || isActive === false || canPoll === false) {
-      console.log('useCampaignChannelsProgress - Stopping polling, campaign not running or inactive');
+    // Only stop polling when we have confirmed the campaign is NOT running
+    if (campaignStatus && campaignStatus !== 'running') {
+      // Campaign exists but is not running
+      console.log('useCampaignChannelsProgress - Stopping polling, campaign not running');
       setShouldPoll(false);
-    } else if (campaignStatus === 'running' && isActive && canPoll) {
-      // Re-enable polling if campaign becomes running again
+    } else if (campaignStatus === 'running') {
+      // Campaign is running, enable polling
+      console.log('useCampaignChannelsProgress - Enabling polling, campaign is running');
       setShouldPoll(true);
     }
-  }, [campaignData?.data?.status, query.data?.isActive, query.data?.canPoll]);
+    // If campaignStatus is undefined, do nothing (let it stay enabled)
+  }, [campaignData?.data?.status, query.data?.canPoll]);
 
   return query;
 };

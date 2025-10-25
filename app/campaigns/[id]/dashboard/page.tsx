@@ -838,13 +838,38 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   const campaign = useCampaign(resolvedParams.id)
 
   // Only call analytics hooks when campaign is running or completed
-  const shouldCallAnalytics = campaign.data?.status === CampaignStatus.COMPLETED || campaign.data?.status === CampaignStatus.RUNNING
+  const campaignStatus = campaign.data?.status as string
+  const shouldCallAnalytics = !campaign.isLoading && 
+                             campaign.data && 
+                             (campaignStatus === CampaignStatus.COMPLETED || 
+                              campaignStatus === CampaignStatus.RUNNING ||
+                              campaignStatus === 'active' ||
+                              campaignStatus === 'in_progress')
+  
+  // Debug logging
+  console.log('Dashboard Debug:', {
+    campaignStatus: campaign.data?.status,
+    shouldCallAnalytics,
+    campaignData: campaign.data,
+    campaignLoading: campaign.isLoading,
+    campaignError: campaign.error,
+    campaignId: resolvedParams.id
+  })
   
   const { 
     data: channelsProgress, 
     isLoading: progressLoading, 
     error: progressError 
   } = useCampaignChannelsProgress(resolvedParams.id, shouldCallAnalytics)
+  
+  // Debug channels progress hook
+  console.log('Channels Progress Hook Debug:', {
+    campaignId: resolvedParams.id,
+    enabled: shouldCallAnalytics,
+    isLoading: progressLoading,
+    error: progressError,
+    data: channelsProgress
+  })
 
   // Real-time progress updates (polling)
   const { 
