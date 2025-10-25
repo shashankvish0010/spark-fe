@@ -6,11 +6,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { LinkedInDisconnectModal } from "./LinkedInDisconnectModal"
-import { 
-  ExternalLink, 
-  Loader2, 
-  Trash2, 
-  User, 
+import {
+  ExternalLink,
+  Loader2,
+  Trash2,
+  User,
   Crown,
   Users,
   CheckCircle,
@@ -40,7 +40,7 @@ export function LinkedInAccountCard({
   simpleRemove = false
 }: LinkedInAccountCardProps) {
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState(false)
-  const fullName = account.firstName && account.lastName 
+  const fullName = account.firstName && account.lastName
     ? `${account.firstName} ${account.lastName}`
     : account.firstName || account.lastName || 'LinkedIn User'
 
@@ -48,8 +48,8 @@ export function LinkedInAccountCard({
     ? `${account.firstName[0]}${account.lastName[0]}`
     : account.firstName?.[0] || account.lastName?.[0] || 'LU'
 
-  const profileUrl = account.profileUrl.startsWith('http') 
-    ? account.profileUrl 
+  const profileUrl = account.profileUrl.startsWith('http')
+    ? account.profileUrl
     : `https://${account.profileUrl}`
 
   const handleDisconnect = (accountId: string, email?: string) => {
@@ -74,8 +74,8 @@ export function LinkedInAccountCard({
           <div className="flex-shrink-0">
             {/* Profile Picture */}
             <Avatar className="h-12 w-12 ring-2 ring-gray-100 group-hover:ring-gray-200 transition-all duration-200">
-              <AvatarImage 
-                src={account.profilePictureUrl} 
+              <AvatarImage
+                src={account.profilePictureUrl}
                 alt={`${fullName} LinkedIn profile`}
                 className="object-cover"
               />
@@ -84,7 +84,7 @@ export function LinkedInAccountCard({
               </AvatarFallback>
             </Avatar>
           </div>
-          
+
           {/* Account Details */}
           <div className="flex-1 min-w-0 space-y-2">
             <div className="space-y-1">
@@ -98,13 +98,12 @@ export function LinkedInAccountCard({
                     Premium
                   </Badge>
                 )}
-                <Badge 
+                <Badge
                   variant={account.isActive ? "default" : "secondary"}
-                  className={`text-xs px-2 py-0.5 ${
-                    account.isActive 
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200" 
+                  className={`text-xs px-2 py-0.5 ${account.isActive
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                       : "bg-gray-50 text-gray-600 border-gray-200"
-                  }`}
+                    }`}
                 >
                   {account.isActive ? (
                     <>
@@ -118,17 +117,14 @@ export function LinkedInAccountCard({
                     </>
                   )}
                 </Badge>
-                <Badge 
-                  variant="outline" 
+                <Badge
+                  variant="outline"
                   className="text-xs px-2 py-1 bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
                   onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
                   aria-label={`Visit ${fullName}'s LinkedIn profile`}
                 >
-                  <ExternalLink className="h-3 w-3 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer" 
-                    onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
-                    aria-label={`Visit ${fullName}'s LinkedIn profile`}
-                  />
-                  LinkedIn Profile
+                  <ExternalLink className="h-3 w-3 mr-1" />
+                  Visit
                 </Badge>
               </div>
             </div>
@@ -188,7 +184,7 @@ export function LinkedInAccountCard({
                         <Trash2 className="h-4 w-4" />
                       )}
                     </button>
-                    
+
                     <LinkedInDisconnectModal
                       isOpen={isDisconnectModalOpen}
                       onClose={() => setIsDisconnectModalOpen(false)}
