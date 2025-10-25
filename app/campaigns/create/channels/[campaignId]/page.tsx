@@ -495,9 +495,9 @@ export default function ChannelsPage() {
             
             {selectedChannels.linkedin.length > 0 && (
               <div className="mt-3 pt-3 border-t">
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <div className="text-sm font-medium text-green-700">Connected accounts:</div>
-                  <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {selectedChannels.linkedin.map((account) => {
                       // Account is already the full LinkedInAccount object
                       if (!account) return null
