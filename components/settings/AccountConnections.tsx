@@ -6,9 +6,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { useUserConnectedAccounts, useDeleteConnectedAccounts } from "@/src/features/campaigns/hooks"
-import { useLinkedInConnect } from "@/src/features/linkedin"
+import { useLinkedInConnect, useDisconnectLinkedIn, useCheckLinkedInRegistry } from "@/src/features/linkedin"
+import { useConnectedAccountsByUserId } from "@/src/features/user-accounts"
+import { LinkedInAccountCard } from "./LinkedInAccountCard"
+import { LinkedInEmailVerificationModal } from "./LinkedInEmailVerificationModal"
 import { useRouter } from "next/navigation"
-
+import { useEffect } from "react"
 import { 
   Mail, 
   MessageSquare, 
@@ -19,6 +22,9 @@ import {
 import { toast } from "sonner"
 import { Pill } from "@/components/ui/pill"
 import EmailAccounts from "../modals/emailAccounts"
+import { LinkedInAccount } from "@/src/features/campaigns/calls"
+import { FaLinkedinIn } from "react-icons/fa"
+import { LinkedInLogo } from "../logos/LinkedInLogo"
 
 // Mock data for connected accounts
 const mockConnectedAccounts = {
@@ -28,13 +34,33 @@ const mockConnectedAccounts = {
 
 export function AccountConnections() {
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false)
+  const [isEmailVerificationOpen, setIsEmailVerificationOpen] = useState(false)
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null)
   const [deletingAccount, setDeletingAccount] = useState<string | null>(null)
   const [accountToDelete, setAccountToDelete] = useState<{type: 'email' | 'sms' | 'linkedin', account: string} | null>(null)
   const router = useRouter()
 
+  // Get user ID from localStorage or context (you may need to adjust this based on your auth setup)
+  const [userId, setUserId] = useState<string | null>(null)
+  
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const user = localStorage.getItem('user')
+      if (user) {
+        try {
+          const userData = JSON.parse(user)
+          setUserId(userData.id || userData.userId)
+        } catch (error) {
+          console.error('Error parsing user data:', error)
+        }
+      }
+    }
+  }, [])
+
   const { data: connectedAccounts, isLoading: isLoadingAccounts, refetch: refetchConnectedAccounts, error: accountsError } = useUserConnectedAccounts()
   const deleteConnectedAccounts = useDeleteConnectedAccounts()
   const { triggerConnect, isConnecting } = useLinkedInConnect()
+  const disconnectLinkedIn = useDisconnectLinkedIn()
 
   const handleRemoveAccountClick = (type: 'email' | 'sms' | 'linkedin', account: string) => {
     setAccountToDelete({ type, account })
@@ -71,7 +97,24 @@ export function AccountConnections() {
   }
 
   const handleLinkedInConnect = () => {
+    setIsEmailVerificationOpen(true)
+  }
+
+  const handleEmailVerificationSuccess = (email: string) => {
+    setVerifiedEmail(email)
+    setIsEmailVerificationOpen(false)
+    // Proceed with LinkedIn connection after email verification
     triggerConnect()
+  }
+
+  const handleLinkedInDisconnect = async (accountId: string, email: string) => {
+    try {
+      await disconnectLinkedIn.mutateAsync({ accountId, email })
+      refetchConnectedAccounts()
+    } catch (error) {
+      // Error handling is done in the hook
+      console.error('Failed to disconnect LinkedIn account:', error)
+    }
   }
 
   return (
@@ -185,7 +228,7 @@ export function AccountConnections() {
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-blue-700" />
+              <LinkedInLogo variant="icon" className="h-5 w-5 text-blue-700" />
               LinkedIn Accounts
             </div>
             <Button 
@@ -219,17 +262,15 @@ export function AccountConnections() {
           ) : connectedAccounts && connectedAccounts?.data?.connectedAccounts.linkedin.length > 0 ? (
             <div className="space-y-3">
               <div className="text-sm font-medium text-gray-700">Connected Accounts:</div>
-              <div className="flex flex-wrap gap-2">
-                {connectedAccounts?.data?.connectedAccounts.linkedin.map((account) => (
-                  <Pill
-                    key={account}
-                    variant="linkedin"
-                    onRemove={() => handleRemoveAccountClick('linkedin', account)}
-                    disabled={deletingAccount === account || deleteConnectedAccounts.isPending}
-                  >
-                    {account}
-                    {deletingAccount === account && <Loader2 className="h-3 w-3 ml-1 animate-spin" />}
-                  </Pill>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {connectedAccounts?.data?.connectedAccounts.linkedin.map((account: LinkedInAccount) => (
+                  <LinkedInAccountCard
+                    key={account.id}
+                    account={account}
+                    onDisconnect={(accountId, email?: string) => handleLinkedInDisconnect(accountId, email || '')}
+                    isDisconnecting={disconnectLinkedIn.isPending}
+                    showDisconnectButton={true}
+                  />
                 ))}
               </div>
             </div>
@@ -245,6 +286,13 @@ export function AccountConnections() {
       <EmailAccounts
         isEmailModalOpen={isEmailModalOpen}
         setIsEmailModalOpen={setIsEmailModalOpen}
+      />
+
+      {/* LinkedIn Email Verification Modal */}
+      <LinkedInEmailVerificationModal
+        isOpen={isEmailVerificationOpen}
+        onClose={() => setIsEmailVerificationOpen(false)}
+        onSuccess={handleEmailVerificationSuccess}
       />
 
 

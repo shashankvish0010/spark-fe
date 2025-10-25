@@ -118,6 +118,28 @@ export interface SendLinkedInMessageResponse {
   error?: string
 }
 
+// LinkedIn check registry types
+export interface CheckRegistryRequest {
+  email: string
+}
+
+export interface CheckRegistryResponse {
+  success: boolean
+  message: string
+}
+
+// LinkedIn disconnect types
+export interface DisconnectLinkedInRequest {
+  accountId: string
+  email: string
+}
+
+export interface DisconnectLinkedInResponse {
+  success: boolean
+  message: string
+  error?: string
+}
+
 // LinkedIn API calls
 export const linkedinCalls = {
   // Initiate LinkedIn connection flow
@@ -153,6 +175,18 @@ export const linkedinCalls = {
   // Send LinkedIn message
   sendMessage: async (data: SendLinkedInMessageRequest): Promise<SendLinkedInMessageResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.LINKEDIN.SEND_MESSAGE, data)
+    return response.data
+  },
+
+  // Check LinkedIn registry
+  checkRegistry: async (data: CheckRegistryRequest): Promise<CheckRegistryResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.LINKEDIN.CHECK_REGISTRY, data)
+    return response.data
+  },
+
+  // Disconnect LinkedIn account
+  disconnectLinkedIn: async (data: DisconnectLinkedInRequest): Promise<DisconnectLinkedInResponse> => {
+    const response = await apiClient.delete(API_ENDPOINTS.LINKEDIN.DISCONNECT, { data })
     return response.data
   },
 }

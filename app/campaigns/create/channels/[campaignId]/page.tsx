@@ -16,6 +16,8 @@ import Link from "next/link"
 import { Pill } from "@/components/ui/pill"
 import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
 import { useCampaignNavigation } from "@/hooks/use-campaign-navigation"
+import { LinkedInAccount } from "@/src/features/campaigns/calls"
+import { LinkedInAccountCard } from "@/components/settings/LinkedInAccountCard"
 
 export default function ChannelsPage() {
   const router = useRouter()
@@ -38,7 +40,7 @@ export default function ChannelsPage() {
   
   const [selectedChannels, setSelectedChannels] = useState<{
     email: string[]
-    linkedin: string[]
+    linkedin: LinkedInAccount[]
     sms: string[]
   }>({
     email: [],
@@ -122,6 +124,18 @@ export default function ChannelsPage() {
     }))
   }
 
+  const handleRemoveLinkedInAccount = (accountId: string) => {
+    console.log('🗑️ Removing LinkedIn account:', accountId)
+    console.log('📋 Current selectedChannels.linkedin:', selectedChannels.linkedin)
+    setSelectedChannels(prev => ({
+      ...prev,
+      linkedin: prev.linkedin.filter(acc => {
+        console.log('🔍 Comparing:', acc.id, 'with', accountId, 'match:', acc.id !== accountId)
+        return acc.id !== accountId
+      })
+    }))
+  }
+
   const handleNextStep = async () => {
     // If step is already completed and no changes, just navigate
     if (isStepCompleted('channels') && !hasChannelChanges()) {
@@ -156,7 +170,7 @@ export default function ChannelsPage() {
         data: {
           emails: selectedChannels.email,
           sms: selectedChannels.sms,
-          linkedinAccounts: selectedChannels.linkedin,
+          linkedinAccounts: selectedChannels.linkedin.map(acc => acc.id),
         }
       })
 
@@ -463,11 +477,16 @@ export default function ChannelsPage() {
               <div className="mt-3 pt-3 border-t">
                 <div className="space-y-2">
                   <div className="text-sm font-medium text-gray-700">Available accounts:</div>
-                  <div className="flex flex-wrap gap-2">
-                    {connectedAccounts.connectedAccounts.linkedin.map((account: string) => (
-                      <Badge key={account} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                        {account}
-                      </Badge>
+                  <div className="space-y-2">
+                    {connectedAccounts.connectedAccounts.linkedin.map((account) => (
+                      <LinkedInAccountCard
+                        key={account.id}
+                        account={account}
+                        onDisconnect={() => {}} // No disconnect in campaign creation
+                        showDisconnectButton={false}
+                        onRemove={handleRemoveLinkedInAccount}
+                        showRemoveButton={false}
+                      />
                     ))}
                   </div>
                 </div>
@@ -478,16 +497,27 @@ export default function ChannelsPage() {
               <div className="mt-3 pt-3 border-t">
                 <div className="space-y-2">
                   <div className="text-sm font-medium text-green-700">Connected accounts:</div>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedChannels.linkedin.map((account) => (
-                      <Pill
-                        key={account}
-                        variant="linkedin"
-                        onRemove={() => handleRemoveChannelAccount('linkedin', account)}
-                      >
-                        {account}
-                      </Pill>
-                    ))}
+                  <div className="space-y-2">
+                    {selectedChannels.linkedin.map((account) => {
+                      // Account is already the full LinkedInAccount object
+                      if (!account) return null
+                      
+                      return (
+                        <LinkedInAccountCard
+                          key={account.id}
+                          account={account}
+                          onDisconnect={() => {
+                            console.log('🔗 LinkedInAccountCard onDisconnect called with account:', account)
+                            console.log('🔗 Account ID:', account.id, 'Account ID (alt):', account.accountId)
+                            handleRemoveLinkedInAccount(account.id)
+                          }}
+                          showDisconnectButton={false}
+                          onRemove={handleRemoveLinkedInAccount}
+                          showRemoveButton={false}
+                          simpleRemove={true}
+                        />
+                      )
+                    })}
                   </div>
                 </div>
               </div>

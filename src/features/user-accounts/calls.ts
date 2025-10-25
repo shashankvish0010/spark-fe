@@ -1,4 +1,5 @@
 import { apiClient, API_ENDPOINTS } from '@/lib/api';
+import { ConnectedAccountsByUserIdResponse } from '../campaigns/calls';
 
 // Types and Interfaces
 export interface ConnectedAccounts {
@@ -33,6 +34,12 @@ export const userAccountsCalls = {
   // Get user connected accounts
   getConnectedAccounts: async (): Promise<GetConnectedAccountsResponse> => {
     const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.USER_CONNECTED_ACCOUNTS);
+    return response.data;
+  },
+
+  // Get user connected accounts by user ID with full details
+  getConnectedAccountsByUserId: async (userId: string): Promise<ConnectedAccountsByUserIdResponse> => {
+    const response = await apiClient.get(`${API_ENDPOINTS.CAMPAIGNS.USER_CONNECTED_ACCOUNTS}/${userId}`);
     return response.data;
   },
 

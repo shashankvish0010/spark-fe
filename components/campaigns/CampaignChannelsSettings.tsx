@@ -9,6 +9,7 @@ import { Save, Loader2, Mail, MessageSquare, Smartphone, CheckCircle, X } from "
 import { useUpdateCampaignChannels } from "@/src/features/campaign-settings"
 import { toast } from "sonner"
 import { useCampaignChannels } from "@/src/features/campaigns"
+import { LinkedInAccountCard } from "@/components/settings/LinkedInAccountCard"
 
 interface CampaignChannelsSettingsProps {
   campaign: any
@@ -147,6 +148,15 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
     setSelectedChannelAccounts(updatedAccounts)
   }
 
+  const handleRemoveLinkedInAccount = (accountId: string) => {
+    // For LinkedIn, we need to find the account by accountId and remove it
+    const updatedLinkedInAccounts = selectedChannelAccounts.linkedin.filter(acc => acc !== accountId)
+    setSelectedChannelAccounts(prev => ({
+      ...prev,
+      linkedin: updatedLinkedInAccounts
+    }))
+  }
+
   const handleSave = async () => {
     if (!campaign?.id) {
       console.error('Campaign ID is required')
@@ -227,21 +237,52 @@ export function CampaignChannelsSettings({ campaign }: CampaignChannelsSettingsP
           <div className="mt-3 pt-3 border-t">
             <div className="space-y-2">
               <div className="text-sm font-medium text-green-700">Campaign accounts:</div>
-              <div className="flex flex-wrap gap-2">
-                {selectedChannelAccounts[channelType].map((account) => (
-                  <div key={account} className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium shadow-sm transition-all duration-200 hover:shadow-md hover:scale-105 ${bgColor.replace('bg-', 'bg-').replace('-100', '-50')} ${textColor} border-${textColor.replace('text-', '')} border-opacity-30`}>
-                    <span className="truncate max-w-[120px]">{account}</span>
-                    <button
-                      onClick={() => handleRemoveChannelAccount(channelType, account)}
-                      className="flex-shrink-0 ml-1 p-0.5 rounded-full hover:bg-red-100 hover:text-red-700 transition-colors focus:outline-none focus:ring-1 focus:ring-red-300"
-                      type="button"
-                      aria-label="Remove"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              {channelType === 'linkedin' ? (
+                <div className="space-y-2">
+                  {selectedChannelAccounts[channelType].map((accountId) => {
+                    // For LinkedIn, we need to find the full account object
+                    // This is a simplified approach - in a real app you'd want to store full objects
+                    const mockAccount = {
+                      id: accountId,
+                      userId: '',
+                      profileUrl: accountId,
+                      accountId: accountId,
+                      firstName: 'LinkedIn',
+                      lastName: 'User',
+                      isActive: true,
+                      premium: false,
+                      createdAt: new Date(),
+                      updatedAt: new Date()
+                    }
+                    return (
+                      <LinkedInAccountCard
+                        key={accountId}
+                        account={mockAccount}
+                        onDisconnect={() => {}} // No disconnect in campaign context
+                        showDisconnectButton={false}
+                        onRemove={handleRemoveLinkedInAccount}
+                        showRemoveButton={true}
+                      />
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {selectedChannelAccounts[channelType].map((account) => (
+                    <div key={account} className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium shadow-sm transition-all duration-200 hover:shadow-md hover:scale-105 ${bgColor.replace('bg-', 'bg-').replace('-100', '-50')} ${textColor} border-${textColor.replace('text-', '')} border-opacity-30`}>
+                      <span className="truncate max-w-[120px]">{account}</span>
+                      <button
+                        onClick={() => handleRemoveChannelAccount(channelType, account)}
+                        className="flex-shrink-0 ml-1 p-0.5 rounded-full hover:bg-red-100 hover:text-red-700 transition-colors focus:outline-none focus:ring-1 focus:ring-red-300"
+                        type="button"
+                        aria-label="Remove"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

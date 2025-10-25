@@ -1,12 +1,13 @@
 import React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { linkedinCalls, LinkedInConnectResponse, UnviewedMessagesResponse, UpdateViewedMessageResponse, LinkedInChatsResponse, ChatMessagesResponse, SendLinkedInMessageRequest, SendLinkedInMessageResponse } from './calls'
+import { linkedinCalls, LinkedInConnectResponse, UnviewedMessagesResponse, UpdateViewedMessageResponse, LinkedInChatsResponse, ChatMessagesResponse, SendLinkedInMessageRequest, SendLinkedInMessageResponse, DisconnectLinkedInRequest, DisconnectLinkedInResponse, CheckRegistryRequest, CheckRegistryResponse } from './calls'
 import { toast } from 'sonner'
 
 // Query keys for LinkedIn
 export const linkedinKeys = {
   all: ['linkedin'] as const,
   connect: () => [...linkedinKeys.all, 'connect'] as const,
+  checkRegistry: (email: string) => [...linkedinKeys.all, 'check-registry', email] as const,
   unviewedMessages: () => [...linkedinKeys.all, 'unviewed-messages'] as const,
   chats: () => [...linkedinKeys.all, 'chats'] as const,
   chatConversation: (chatId: string) => [...linkedinKeys.all, 'chat-conversation', chatId] as const,
@@ -135,6 +136,40 @@ export const useSendLinkedInMessage = () => {
     onError: (error: any) => {
       console.error('Failed to send LinkedIn message:', error)
       const errorMessage = error?.response?.data?.error || error?.message || 'Failed to send message'
+      toast.error(errorMessage)
+    },
+  })
+}
+
+// Check LinkedIn registry mutation
+export const useCheckLinkedInRegistry = () => {
+  return useMutation({
+    mutationFn: (email: string) => linkedinCalls.checkRegistry({ email }),
+    onError: (error: any) => {
+      console.error('Failed to check LinkedIn registry:', error)
+      const errorMessage = error?.response?.data?.message || 'Failed to verify email'
+      toast.error(errorMessage)
+    }
+  })
+}
+
+// Disconnect LinkedIn account mutation
+export const useDisconnectLinkedIn = () => {
+  const queryClient = useQueryClient()
+  
+  return useMutation({
+    mutationFn: (data: DisconnectLinkedInRequest) => linkedinCalls.disconnectLinkedIn(data),
+    onSuccess: (data: DisconnectLinkedInResponse) => {
+      // Invalidate connected accounts queries to refresh data
+      queryClient.invalidateQueries({ queryKey: ['campaigns', 'connected-accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['campaigns', 'available-accounts'] })
+      
+      // Show success message
+      toast.success(data.message || 'LinkedIn account disconnected successfully')
+    },
+    onError: (error: any) => {
+      console.error('Failed to disconnect LinkedIn account:', error)
+      const errorMessage = error?.response?.data?.error || error?.message || 'Failed to disconnect LinkedIn account'
       toast.error(errorMessage)
     },
   })

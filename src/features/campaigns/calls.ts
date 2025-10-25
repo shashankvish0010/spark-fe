@@ -169,13 +169,59 @@ export interface CampaignMetrics {
   callsBooked?: number;
 }
 
+// LinkedIn Account interface
+export interface LinkedInAccount {
+  id: string;
+  userId: string;
+  profileUrl: string;
+  accountId: string;
+  firstName?: string;
+  lastName?: string;
+  isActive: boolean;
+  connectionLimit?: number;
+  profilePictureUrl?: string;
+  premium: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// Email Account interface
+export interface EmailAccount {
+  id: string;
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  imapUsername: string;
+  imapPassword: string;
+  imapHost: string;
+  imapPort: number;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// SMS Account interface
+export interface SMSAccount {
+  id: string;
+  userId: string;
+  phoneNumber: string;
+  provider: string;
+  accountName?: string;
+  isActive: boolean;
+  dailyLimit?: number;
+  campaignId?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // New interface for available accounts
 export interface AvailableAccountsResponse {
   data: {
     connectedAccounts: {
       email: string[];
       sms: string[];
-      linkedin: string[];
+      linkedin: LinkedInAccount[];
     };
     totalAccounts: {
       email: number;
@@ -188,6 +234,14 @@ export interface AvailableAccountsResponse {
       linkedin: number;
     };
   };
+}
+
+// New interface for connected accounts with full details
+export interface ConnectedAccountsByUserIdResponse {
+  emailAccounts: EmailAccount[];
+  smsAccounts: SMSAccount[];
+  linkedinAccounts: LinkedInAccount[];
+  totalAccounts: number;
 }
 
 // Delete connected accounts interfaces

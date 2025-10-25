@@ -465,11 +465,22 @@ export const API_ENDPOINTS = {
   },
   LINKEDIN: {
     CONNECT: '/api/v1/linkedin/connect',
+    CHECK_REGISTRY: '/api/v1/linkedin/check-registry',
     UNVIEWED_MESSAGES: '/api/v1/linkedin/unviewed-messages',
     UPDATE_VIEWED_MESSAGES: '/api/v1/linkedin/update-viewed-messages',
     CHATS: '/api/v1/linkedin/chats',
     CHAT_CONVERSATION: (chatId: string) => `/api/v1/linkedin/chat/conversation/${chatId}`,
     SEND_MESSAGE: '/api/v1/linkedin/chat/send-message',
+    DISCONNECT: '/api/v1/linkedin/disconnect',
+  },
+  PROMPTS: {
+    BASE: '/api/v1/prompts/prompts',
+    BY_ID: (id: string) => `/api/v1/prompts/prompts/${id}`,
+    SYNC_OFFER: '/api/v1/prompts/offer-prompts/sync',
+  },
+  BRIEFS: {
+    BASE: '/api/v1/prompts/briefs',
+    BY_ID: (id: string) => `/api/v1/prompts/briefs/${id}`,
   },
 } as const;
 

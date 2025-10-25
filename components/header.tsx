@@ -7,7 +7,25 @@ import { Menu, X, LogOut } from "lucide-react"
 import { InboxNotification } from "@/components/InboxNotification"
 
 const getPageTitle = (pathname: string) => {
-  // Check for dynamic routes first
+  // Check for specific brief pack routes first
+  if (pathname.match(/^\/campaigns\/brief\/[^\/]+\/icp$/)) {
+    return "ICP Form"
+  }
+
+  if (pathname.match(/^\/campaigns\/brief\/[^\/]+\/prompts$/)) {
+    return "AI Prompts Configuration"
+  }
+
+  if (pathname.match(/^\/campaigns\/brief\/[^\/]+\/simulator$/)) {
+    return "Real-Life Simulator"
+  }
+
+  // Check for exact brief page
+  if (pathname === "/campaigns/brief") {
+    return "Campaign Brief Packs"
+  }
+
+  // Check for dynamic routes
   if (pathname.match(/^\/campaigns\/[^\/]+\/edit$/)) {
     return "Edit Campaign"
   }
