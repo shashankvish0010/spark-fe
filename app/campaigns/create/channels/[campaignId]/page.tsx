@@ -170,7 +170,7 @@ export default function ChannelsPage() {
         data: {
           emails: selectedChannels.email,
           sms: selectedChannels.sms,
-          linkedinAccounts: selectedChannels.linkedin.map(acc => acc.id),
+          linkedinAccounts: selectedChannels.linkedin.map(acc => acc.accountId),
         }
       })
 
