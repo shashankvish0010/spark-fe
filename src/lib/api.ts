@@ -96,6 +96,29 @@ const createApiClient = (): AxiosInstance => {
       return response;
     },
     (error: AxiosError<ApiError>) => {
+      /**
+       * Error Handling Architecture
+       * 
+       * We follow a three-tier error handling strategy:
+       * 
+       * 1. API Interceptor Layer (this file):
+       *    - Handles infrastructure errors (5xx, network, timeout)
+       *    - Shows toasts for truly unexpected errors
+       *    - Structures 4xx errors for business logic to handle
+       *    - Does NOT show toasts for 4xx errors (client/validation errors)
+       * 
+       * 2. Business Logic Layer (hooks, components):
+       *    - Handles all 4xx errors with context
+       *    - Provides user-friendly error messages
+       *    - Decides when to show toasts based on business rules
+       * 
+       * 3. Component Layer:
+       *    - Handles UI-specific error states
+       *    - Can override or supplement hook-level error handling
+       * 
+       * This prevents duplicate error toasts and allows for context-aware messaging.
+       */
+      
       // Handle different error scenarios
       if (error.response) {
         const { status, data } = error.response;
@@ -123,7 +146,7 @@ const createApiClient = (): AxiosInstance => {
           return Promise.reject(new Error('Authentication required'));
         }
 
-        // Handle server errors
+        // Handle server errors (5xx) - these are truly unexpected and should be surfaced
         if (status >= 500) {
           const message = data?.message || 'Server error. Please try again later.';
           
@@ -138,22 +161,34 @@ const createApiClient = (): AxiosInstance => {
             fullError: error
           });
           
-          // Only show toast on client side
+          // Only show toast on client side for unexpected server errors
           if (typeof window !== 'undefined') {
             toast.error(message);
           }
-          return Promise.reject(new Error(message));
+          
+          // Create structured error for potential retry logic
+          const serverError = new Error(message) as Error & { status?: number; response?: any };
+          serverError.status = status;
+          serverError.response = data;
+          
+          return Promise.reject(serverError);
         }
 
-        // Handle client errors (but not login errors which we want to handle specifically)
-        if (status >= 400) {
-          const message = data?.message || 'Request failed';
-          // Don't show toast for login errors - let the login form handle it
-          // Only show toast on client side
-          if (!isLoginRequest && typeof window !== 'undefined') {
-            toast.error(message);
-          }
-          return Promise.reject(new Error(message));
+        // Handle client errors (4xx) - let business logic handle these with context
+        if (status >= 400 && status < 500) {
+          // Extract error message from various response formats
+          // Use type assertion for flexibility with different API response shapes
+          const responseData = data as any;
+          const errorMessage = responseData?.error || responseData?.message || `Request failed (${status})`;
+          
+          // Create a structured error object for better handling
+          const apiError = new Error(errorMessage) as Error & { status?: number; response?: any };
+          apiError.status = status;
+          apiError.response = data;
+          
+          // Don't show toast here - let the calling component/hook handle error messaging
+          // This prevents duplicate toasts and allows context-aware error messages
+          return Promise.reject(apiError);
         }
       }
 
@@ -485,6 +520,43 @@ export const API_ENDPOINTS = {
 } as const;
 
 // Utility functions
+
+/**
+ * Extracts error message from various error object shapes
+ * This provides consistent error message extraction across the application
+ * 
+ * Priority order:
+ * 1. error.message (from API interceptor)
+ * 2. error.response.error (direct error field)
+ * 3. error.response.message (direct message field)
+ * 4. error.response.data.error (nested error field)
+ * 5. error.response.data.message (nested message field)
+ * 6. fallback message
+ */
+export const extractErrorMessage = (
+  error: any, 
+  fallbackMessage: string = 'An unexpected error occurred'
+): string => {
+  // Try error.message first (after API interceptor processing)
+  if (error?.message) {
+    return error.message;
+  }
+  
+  // Try direct response fields
+  if (error?.response) {
+    if (error.response.error) return error.response.error;
+    if (error.response.message) return error.response.message;
+    
+    // Try nested data fields
+    if (error.response.data) {
+      if (error.response.data.error) return error.response.data.error;
+      if (error.response.data.message) return error.response.data.message;
+    }
+  }
+  
+  return fallbackMessage;
+};
+
 export const handleApiError = (error: unknown): string => {
   if (error instanceof Error) {
     return error.message;

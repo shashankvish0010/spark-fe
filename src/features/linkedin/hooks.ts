@@ -159,6 +159,7 @@ export const useDisconnectLinkedIn = () => {
   
   return useMutation({
     mutationFn: (data: DisconnectLinkedInRequest) => linkedinCalls.disconnectLinkedIn(data),
+    retry: false, // Don't retry on failure
     onSuccess: (data: DisconnectLinkedInResponse) => {
       // Invalidate connected accounts queries to refresh data
       queryClient.invalidateQueries({ queryKey: ['campaigns', 'connected-accounts'] })
@@ -169,7 +170,16 @@ export const useDisconnectLinkedIn = () => {
     },
     onError: (error: any) => {
       console.error('Failed to disconnect LinkedIn account:', error)
-      const errorMessage = error?.response?.data?.error || error?.message || 'Failed to disconnect LinkedIn account'
+      
+      // Extract error message from various sources with priority order
+      const errorMessage = 
+        error?.message ||                              // From API interceptor
+        error?.response?.error ||                      // Direct error field
+        error?.response?.message ||                    // Message field
+        error?.response?.data?.error ||               // Nested error
+        error?.response?.data?.message ||             // Nested message
+        'Failed to disconnect LinkedIn account'       // Fallback
+      
       toast.error(errorMessage)
     },
   })
