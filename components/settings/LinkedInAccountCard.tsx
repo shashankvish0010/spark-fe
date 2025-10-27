@@ -117,15 +117,19 @@ export function LinkedInAccountCard({
                     </>
                   )}
                 </Badge>
-                <Badge
-                  variant="outline"
-                  className="text-xs px-2 py-1 bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
-                  onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
-                  aria-label={`Visit ${fullName}'s LinkedIn profile`}
-                >
-                  <ExternalLink className="h-3 w-3 mr-1" />
-                  Visit
-                </Badge>
+                {
+                  account.profileUrl && (
+                    <Badge
+                      variant="outline"
+                      className="text-xs px-2 py-1 bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
+                      onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
+                      aria-label={`Visit ${fullName}'s LinkedIn profile`}
+                    >
+                      <ExternalLink className="h-3 w-3 mr-1" />
+                      Visit
+                    </Badge>
+                  )
+                }
               </div>
             </div>
 
