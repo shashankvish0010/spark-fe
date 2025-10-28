@@ -52,7 +52,7 @@ const channelTemplates = {
     icon: MessageSquare,
     color: "blue",
     placeholder: "Create a LinkedIn connection request for a {{title}} at {{company}}...",
-    maxLength: 300,
+    maxLength: 8000,
     tone: ["Professional", "Casual", "Personal", "Direct"],
     variables: ["{{firstName}}", "{{company}}", "{{title}}", "{{recent_activity}}"],
     channelType: "linkedin" as const,

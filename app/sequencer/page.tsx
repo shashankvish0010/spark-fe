@@ -1291,8 +1291,8 @@ export default function SequencerPage() {
                                 {(() => {
                                   const message = selectedNode?.data.message || ""
                                   const actualCount = getActualCharacterCount(message)
-                                  const isOverLimit = actualCount > 300
-                                  const isApproaching = actualCount > 250 && !isOverLimit
+                                  const isOverLimit = actualCount > 8000
+                                  const isApproaching = actualCount > 7500 && !isOverLimit
                                   
                                   return (
                                     <div className={`rounded-md border p-2.5 ${
@@ -1314,7 +1314,7 @@ export default function SequencerPage() {
                                           <span className={`font-medium text-sm ${
                                             isOverLimit ? 'text-red-700' : isApproaching ? 'text-orange-700' : 'text-green-700'
                                           }`}>
-                                            {actualCount} / 300 characters
+                                            {actualCount} / 8000 characters
                                           </span>
                                         </div>
                                         
@@ -1350,7 +1350,7 @@ export default function SequencerPage() {
                                                   ? 'bg-orange-500' 
                                                   : 'bg-green-500'
                                             }`}
-                                            style={{ width: `${Math.min((actualCount / 300) * 100, 100)}%` }}
+                                            style={{ width: `${Math.min((actualCount / 8000) * 100, 100)}%` }}
                                           ></div>
                                         </div>
                                       </div>
@@ -1365,7 +1365,7 @@ export default function SequencerPage() {
                                 {(() => {
                                   const message = selectedNode?.data.message || ""
                                   const actualCount = getActualCharacterCount(message)
-                                  const isLinkedInOverLimit = isLinkedInMessage() && actualCount > 300
+                                  const isLinkedInOverLimit = isLinkedInMessage() && actualCount > 8000
                                   
                                   return (
                                     <Button
@@ -1376,7 +1376,7 @@ export default function SequencerPage() {
                                       className={`w-full ${
                                         isLinkedInOverLimit ? 'opacity-50 cursor-not-allowed' : ''
                                       }`}
-                                      title={isLinkedInOverLimit ? 'Cannot save: LinkedIn message exceeds 300 character limit' : ''}
+                                      title={isLinkedInOverLimit ? 'Cannot save: LinkedIn message exceeds 8000 character limit' : ''}
                                     >
                                       {isSavingScript ? (
                                         <>
