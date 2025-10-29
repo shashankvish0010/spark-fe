@@ -3,7 +3,7 @@ import type {
   GetBriefsParams, 
   BriefPacksResponse, 
   BriefPackResponse 
-} from '@/types/brief-pack';
+} from '@/src/types/offer';
 
 // Types and Interfaces
 export type PromptType = 'General' | 'Reply' | 'Message';
@@ -90,12 +90,33 @@ export interface SyncOfferPromptsResponse {
   data: SyncOfferPromptsData;
 }
 
-// Brief Pack Types
+// Chat Types
+export interface StartChatBody {
+  channelType: 'LinkedIn' | 'Email';
+}
+
+export interface ContinueChatBody extends StartChatBody {
+  userResponse: string;
+}
+
+export interface ChatEntry {
+  role: 'system' | 'user';
+  message: string;
+}
+
+export interface ChatResponse {
+  message: string;
+  data: {
+    chatHistory: ChatEntry[];
+  };
+}
+
+// Brief Pack Types (using Offer types with aliases)
 export type { 
   GetBriefsParams, 
   BriefPacksResponse, 
   BriefPackResponse 
-} from '@/types/brief-pack';
+} from '@/src/types/offer';
 
 // API Calls
 export const promptCalls = {
@@ -132,6 +153,17 @@ export const promptCalls = {
   // Sync Offer Prompts
   syncOfferPrompts: async (data: SyncOfferPromptsRequest): Promise<SyncOfferPromptsResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.PROMPTS.SYNC_OFFER, data);
+    return response.data;
+  },
+
+  // Start or Continue Chat for ICP Prompts
+  startOrContinueChat: async (
+    recordId: string,
+    body: StartChatBody | ContinueChatBody
+  ): Promise<ChatResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.PROMPTS.CHAT_START(recordId), body, {
+      timeout: 60000, // 60 second timeout for AI processing
+    });
     return response.data;
   },
 };

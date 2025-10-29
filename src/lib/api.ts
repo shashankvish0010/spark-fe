@@ -512,6 +512,7 @@ export const API_ENDPOINTS = {
     BASE: '/api/v1/prompts/prompts',
     BY_ID: (id: string) => `/api/v1/prompts/prompts/${id}`,
     SYNC_OFFER: '/api/v1/prompts/offer-prompts/sync',
+    CHAT_START: (recordId: string) => `/api/v1/prompts/chat/start/${recordId}`,
   },
   BRIEFS: {
     BASE: '/api/v1/prompts/briefs',

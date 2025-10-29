@@ -42,7 +42,7 @@ export default function PromptEditor({
   isLoading = false,
   isSaved = false,
   error,
-  maxLength = 2000,
+  maxLength = 8000,
   variables = [],
   className
 }: PromptEditorProps) {
@@ -121,7 +121,7 @@ export default function PromptEditor({
         )}
 
         {/* Textarea */}
-        <div className="space-y-2">
+        <div className="space-y-1">
           <Label htmlFor="prompt-textarea" className="text-sm font-medium">
             Prompt Content
           </Label>
@@ -131,7 +131,7 @@ export default function PromptEditor({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             className={cn(
-              "min-h-[200px] resize-none",
+              "min-h-[400px] resize-none text-sm leading-relaxed",
               isOverLimit && "border-red-300 focus:border-red-500",
               isNearLimit && !isOverLimit && "border-yellow-300 focus:border-yellow-500"
             )}
@@ -169,7 +169,7 @@ export default function PromptEditor({
           <Button
             onClick={handleSave}
             disabled={isLoading || !value.trim() || isOverLimit}
-            className="min-w-[120px] bg-yellow-500 hover:bg-yellow-600 text-white"
+            className="min-w-[120px] bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm disabled:opacity-50"
           >
             {isLoading ? (
               <>

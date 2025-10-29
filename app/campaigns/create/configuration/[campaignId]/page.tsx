@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
@@ -123,7 +124,7 @@ export default function ConfigurationPage() {
   
   const campaignId = params.campaignId as string
   const { navigateToPreviousStep } = useCampaignNavigation()
-  const { setCurrentStep } = useCampaignCreationStore()
+  const { setCurrentStep, steps } = useCampaignCreationStore()
   
   const [formData, setFormData] = useState({
     dailyLimit: 50,
@@ -140,6 +141,11 @@ export default function ConfigurationPage() {
     advancedSettings: {
       aiResponses: false,
       trackEngagement: false,
+    },
+    prompts: {
+      generalPrompt: "",
+      replyPrompt: "",
+      messagePrompt: ""
     }
   })
   
@@ -186,6 +192,114 @@ export default function ConfigurationPage() {
       setIcpFormCompleted(false)
     }
   }, [icpSubmissions])
+
+  // Load prompts from ICP step data (store first, then API fallback)
+  useEffect(() => {
+    // Wait for component to mount and store to hydrate
+    if (!isMounted) {
+      console.log('⏳ Waiting for component to mount...')
+      return
+    }
+
+    // Only load prompts if they're currently empty (don't overwrite user edits)
+    const currentPromptsEmpty = 
+      !formData.prompts.generalPrompt && 
+      !formData.prompts.replyPrompt && 
+      !formData.prompts.messagePrompt
+
+    if (!currentPromptsEmpty) {
+      console.log('✅ Prompts already populated, skipping load')
+      return // Don't overwrite if user has already edited prompts
+    }
+
+    console.log('🔍 Checking for prompts...', {
+      hasStoreData: !!steps.icp?.formData,
+      storeDataKeys: steps.icp?.formData ? Object.keys(steps.icp.formData) : [],
+      storePrompts: steps.icp?.formData ? {
+        hasGeneral: !!steps.icp.formData.generalPrompt,
+        hasReply: !!steps.icp.formData.replyPrompt,
+        hasMessage: !!steps.icp.formData.messagePrompt,
+        generalPromptLength: steps.icp.formData.generalPrompt?.length || 0,
+        replyPromptLength: steps.icp.formData.replyPrompt?.length || 0,
+        messagePromptLength: steps.icp.formData.messagePrompt?.length || 0,
+        // Also check formResponse nested structure
+        hasFormResponse: !!steps.icp.formData.formResponse,
+        formResponseHasPrompts: steps.icp.formData.formResponse ? {
+          hasGeneral: !!steps.icp.formData.formResponse.generalPrompt,
+          hasReply: !!steps.icp.formData.formResponse.replyPrompt,
+          hasMessage: !!steps.icp.formData.formResponse.messagePrompt
+        } : null
+      } : null,
+      hasApiData: !!(icpSubmissions && icpSubmissions.length > 0),
+      apiSubmissionsLength: icpSubmissions?.length || 0,
+      apiPrompts: icpSubmissions && icpSubmissions.length > 0 ? {
+        hasGeneral: !!icpSubmissions[0].generalPrompt,
+        hasReply: !!icpSubmissions[0].replyPrompt,
+        hasMessage: !!icpSubmissions[0].messagePrompt,
+        generalPromptLength: icpSubmissions[0].generalPrompt?.length || 0,
+        replyPromptLength: icpSubmissions[0].replyPrompt?.length || 0,
+        messagePromptLength: icpSubmissions[0].messagePrompt?.length || 0
+      } : null
+    })
+
+    // Priority 1: Check Zustand store first (fastest)
+    const icpStepData = steps.icp?.formData
+    
+    // Check both top-level and nested formResponse for prompts
+    const storeGeneralPrompt = icpStepData?.generalPrompt || icpStepData?.formResponse?.generalPrompt
+    const storeReplyPrompt = icpStepData?.replyPrompt || icpStepData?.formResponse?.replyPrompt
+    const storeMessagePrompt = icpStepData?.messagePrompt || icpStepData?.formResponse?.messagePrompt
+    
+    const storeHasPrompts = storeGeneralPrompt || storeReplyPrompt || storeMessagePrompt
+    
+    if (storeHasPrompts) {
+      console.log('📝 Loading prompts from Zustand store:', {
+        source: icpStepData?.generalPrompt ? 'top-level' : 'formResponse',
+        generalPrompt: storeGeneralPrompt ? `${storeGeneralPrompt.substring(0, 50)}...` : 'empty',
+        replyPrompt: storeReplyPrompt ? `${storeReplyPrompt.substring(0, 50)}...` : 'empty',
+        messagePrompt: storeMessagePrompt ? `${storeMessagePrompt.substring(0, 50)}...` : 'empty'
+      })
+      setFormData(prev => ({
+        ...prev,
+        prompts: {
+          generalPrompt: storeGeneralPrompt || "",
+          replyPrompt: storeReplyPrompt || "",
+          messagePrompt: storeMessagePrompt || ""
+        }
+      }))
+      return
+    }
+
+    // Priority 2: Fallback to API data if store doesn't have prompts
+    if (icpSubmissions && icpSubmissions.length > 0) {
+      const latestSubmission = icpSubmissions[0] // Get the most recent submission
+      const apiHasPrompts = latestSubmission.generalPrompt || latestSubmission.replyPrompt || latestSubmission.messagePrompt
+      
+      if (apiHasPrompts) {
+        console.log('📝 Loading prompts from API (fallback):', {
+          generalPrompt: latestSubmission.generalPrompt ? `${latestSubmission.generalPrompt.substring(0, 50)}...` : 'empty',
+          replyPrompt: latestSubmission.replyPrompt ? `${latestSubmission.replyPrompt.substring(0, 50)}...` : 'empty',
+          messagePrompt: latestSubmission.messagePrompt ? `${latestSubmission.messagePrompt.substring(0, 50)}...` : 'empty'
+        })
+        setFormData(prev => ({
+          ...prev,
+          prompts: {
+            generalPrompt: latestSubmission.generalPrompt || "",
+            replyPrompt: latestSubmission.replyPrompt || "",
+            messagePrompt: latestSubmission.messagePrompt || ""
+          }
+        }))
+        return
+      }
+    }
+
+    console.log('⚠️ No prompts found in store or API data', {
+      storeData: steps.icp?.formData,
+      storeDataStringified: JSON.stringify(steps.icp?.formData, null, 2),
+      apiSubmissions: icpSubmissions,
+      apiSubmissionsStringified: icpSubmissions ? JSON.stringify(icpSubmissions[0], null, 2) : null
+    })
+  }, [steps.icp, icpSubmissions, isMounted])
   
   useEffect(() => {
     setIsMounted(true)
@@ -618,6 +732,73 @@ export default function ConfigurationPage() {
                 </div>
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5" />
+              AI Prompts
+            </CardTitle>
+            <CardDescription>
+              Configure AI prompts for your campaign. These are automatically populated from your ICP form submission.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="general-prompt">General Instructions</Label>
+              <Textarea
+                id="general-prompt"
+                placeholder="General instructions for AI behavior and response handling..."
+                value={formData.prompts.generalPrompt}
+                onChange={(e) => setFormData(prev => ({
+                  ...prev,
+                  prompts: { ...prev.prompts, generalPrompt: e.target.value }
+                }))}
+                rows={4}
+                className="resize-none"
+              />
+              <p className="text-xs text-gray-500">
+                Define general agentic behavior and instructions for the AI system
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="reply-prompt">Reply Messages</Label>
+              <Textarea
+                id="reply-prompt"
+                placeholder="Configure how the AI should respond to incoming messages and replies..."
+                value={formData.prompts.replyPrompt}
+                onChange={(e) => setFormData(prev => ({
+                  ...prev,
+                  prompts: { ...prev.prompts, replyPrompt: e.target.value }
+                }))}
+                rows={4}
+                className="resize-none"
+              />
+              <p className="text-xs text-gray-500">
+                Configure how the AI should respond to incoming messages and replies
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="message-prompt">First Messages</Label>
+              <Textarea
+                id="message-prompt"
+                placeholder="Set guidelines for generating initial outreach messages and personalization..."
+                value={formData.prompts.messagePrompt}
+                onChange={(e) => setFormData(prev => ({
+                  ...prev,
+                  prompts: { ...prev.prompts, messagePrompt: e.target.value }
+                }))}
+                rows={4}
+                className="resize-none"
+              />
+              <p className="text-xs text-gray-500">
+                Set guidelines for generating initial outreach messages and personalization
+              </p>
+            </div>
           </CardContent>
         </Card>
 

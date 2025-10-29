@@ -166,8 +166,9 @@ export function CustomForm({
           responses,
           isEdit: true,
           submissionId: submissionId,
-          csvFieldRecommendations: updateResponse.data.csvFieldRecommendations,
-          csvFieldsSummary: updateResponse.data.csvFieldsSummary
+          generalPrompt: updateResponse.data.generalPrompt,
+          replyPrompt: updateResponse.data.replyPrompt,
+          messagePrompt: updateResponse.data.messagePrompt
         })
       } else {
         // Create new submission
@@ -186,8 +187,9 @@ export function CustomForm({
           responses,
           isEdit: false,
           submissionId: submitResponse.data.id,
-          csvFieldRecommendations: submitResponse.data.csvFieldRecommendations,
-          csvFieldsSummary: submitResponse.data.csvFieldsSummary
+          generalPrompt: submitResponse.data.generalPrompt,
+          replyPrompt: submitResponse.data.replyPrompt,
+          messagePrompt: submitResponse.data.messagePrompt
         })
       }
 

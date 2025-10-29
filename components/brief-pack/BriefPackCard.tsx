@@ -164,7 +164,7 @@ export default function BriefPackCard({
               <Button
                 onClick={() => onApply(briefPack.id)}
                 size="sm"
-                className="flex-1 bg-yellow-500 hover:bg-yellow-600 text-white"
+                className="flex-1 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm"
               >
                 <Play className="h-3 w-3 mr-1" />
                 Apply

@@ -7,8 +7,7 @@ import {
   type SubmitIcpFormRequest,
   type UpdateIcpSubmissionRequest,
   type IcpQuestion,
-  type IcpSubmission,
-  type CsvRecommendations
+  type IcpSubmission
 } from './calls';
 
 // Query keys
@@ -147,8 +146,8 @@ export const useSubmitIcpForm = () => {
         queryKey: icpKeys.submissionsByCampaign(variables.campaignId) 
       });
       
-      // Add the new submission to cache
-      queryClient.setQueryData(icpKeys.submission(data.data.id), data);
+      // Note: submitForm response doesn't include full submission data,
+      // so we invalidate instead of caching. Full data will be refetched if needed.
       
       toast.success('ICP form submitted successfully!');
     },

@@ -7,6 +7,7 @@ export type {
   IcpQuestionType,
   IcpQuestion,
   IcpQuestionResponse,
+  IcpFormResponse,
   IcpSubmission,
   CreateIcpQuestionRequest,
   UpdateIcpQuestionRequest,
@@ -17,6 +18,10 @@ export type {
   IcpQuestionResponse as IcpQuestionResponseType,
   IcpSubmissionsResponse,
   IcpSubmissionResponse,
+  SubmitIcpFormResponse,
+  SubmitIcpFormResponseData,
+  UpdateIcpFormSubmissionResponse,
+  UpdateIcpFormSubmissionResponseData,
   CsvRecommendations,
   CsvRecommendationsResponse,
 } from './calls';

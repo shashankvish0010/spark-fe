@@ -194,33 +194,13 @@ export default function ICPPage() {
         submitted: true,
         timestamp: existingSubmission.createdAt,
         responses: existingSubmission.responses,
-        isEdit: true
+        isEdit: true,
+        generalPrompt: existingSubmission.generalPrompt,
+        replyPrompt: existingSubmission.replyPrompt,
+        messagePrompt: existingSubmission.messagePrompt
       })
-      
-      // Set CSV recommendations if available
-      if (existingSubmission.csvFieldRecommendations) {
-        setCsvRecommendations(existingSubmission.csvFieldRecommendations)
-        
-        // Store in Zustand store
-        const csvRequirements: CsvRequirements = {
-          campaignId,
-          requiredFields: convertToCsvFields(existingSubmission.csvFieldRecommendations.csvFields.required, true),
-          recommendedFields: convertToCsvFields(existingSubmission.csvFieldRecommendations.csvFields.recommended, false),
-          apolloFilters: existingSubmission.csvFieldRecommendations.apolloFilters,
-          clayEnrichment: existingSubmission.csvFieldRecommendations.clayEnrichment,
-          leadScoringCriteria: existingSubmission.csvFieldRecommendations.leadScoringCriteria,
-          csvFieldsSummary: existingSubmission.csvFieldsSummary || {
-            requiredFields: existingSubmission.csvFieldRecommendations.csvFields.required.length,
-            recommendedFields: existingSubmission.csvFieldRecommendations.csvFields.recommended.length,
-            totalFields: existingSubmission.csvFieldRecommendations.csvFields.required.length + existingSubmission.csvFieldRecommendations.csvFields.recommended.length
-          },
-          reasoning: existingSubmission.csvFieldRecommendations.reasoning,
-          generatedAt: new Date().toISOString()
-        }
-        setCsvRequirements(csvRequirements)
-      }
     }
-  }, [campaignId, existingSubmissions, setCsvRequirements])
+  }, [campaignId, existingSubmissions])
 
   const handleStartICPForm = () => {
     // If campaign is still loading or campaign data is not available, wait
@@ -248,9 +228,18 @@ export default function ICPPage() {
 
   const handleTypeformComplete = async (response: any) => {
     console.log('✅ Typeform completed with response:', response)
+    console.log('📝 Response prompts check:', {
+      hasGeneralPrompt: !!response.generalPrompt,
+      hasReplyPrompt: !!response.replyPrompt,
+      hasMessagePrompt: !!response.messagePrompt,
+      generalPromptLength: response.generalPrompt?.length || 0,
+      replyPromptLength: response.replyPrompt?.length || 0,
+      messagePromptLength: response.messagePrompt?.length || 0,
+      responseKeys: Object.keys(response || {})
+    })
     
     // The CustomForm component handles the actual submission
-    // We just need to update our local state
+    // We need to update our local state
     setFormResponse(response)
     setIsFormCompleted(true)
     
@@ -260,46 +249,36 @@ export default function ICPPage() {
     }
     
     // Check if clustering is enabled for this campaign
+    // Note: CSV recommendations are no longer returned from submit endpoint
+    // They need to be fetched separately using getCsvRecommendations if needed
     if (isClusteringEnabled()) {
-      console.log('🔍 Clustering is enabled, processing CSV recommendations...')
-      
-      // Check if CSV recommendations are included in the response
-      if (response.csvFieldRecommendations) {
-        console.log('✅ CSV recommendations found in response, showing EnrichmentFiltersModal')
-        setCsvRecommendations(response.csvFieldRecommendations)
-        
-        // Store in Zustand store
-        const csvRequirements: CsvRequirements = {
-          campaignId,
-          requiredFields: convertToCsvFields(response.csvFieldRecommendations.csvFields.required, true),
-          recommendedFields: convertToCsvFields(response.csvFieldRecommendations.csvFields.recommended, false),
-          apolloFilters: response.csvFieldRecommendations.apolloFilters,
-          clayEnrichment: response.csvFieldRecommendations.clayEnrichment,
-          leadScoringCriteria: response.csvFieldRecommendations.leadScoringCriteria,
-          csvFieldsSummary: response.csvFieldsSummary || {
-            requiredFields: response.csvFieldRecommendations.csvFields.required.length,
-            recommendedFields: response.csvFieldRecommendations.csvFields.recommended.length,
-            totalFields: response.csvFieldRecommendations.csvFields.required.length + response.csvFieldRecommendations.csvFields.recommended.length
-          },
-          reasoning: response.csvFieldRecommendations.reasoning,
-          generatedAt: new Date().toISOString()
-        }
-        setCsvRequirements(csvRequirements)
-        
-        // Show the EnrichmentFiltersModal to go through the CSV flow
-        setShowEnrichmentModal(true)
-      } else {
-        console.log('⚠️ No CSV recommendations in response, showing DefaultCsvFieldsModal')
-        setShowDefaultModal(true)
-      }
+      console.log('🔍 Clustering is enabled, but CSV recommendations are fetched separately now')
+      // CSV recommendations can be fetched using useCsvRecommendations hook if needed
+      // For now, showing default modal
+      setShowDefaultModal(true)
     } else {
       console.log('🔍 Clustering is disabled, proceeding directly to upload step')
       // If clustering is disabled, no modals are shown - user can proceed directly
       // The user will be able to click "Next Step" to continue
     }
     
-    // Save to store
-    setStepFormData('icp', { formResponse: response, submissionId: response.submissionId })
+    // Save to store including prompts
+    const stepDataToSave = { 
+      formResponse: response, 
+      submissionId: response.submissionId,
+      generalPrompt: response.generalPrompt,
+      replyPrompt: response.replyPrompt,
+      messagePrompt: response.messagePrompt
+    }
+    
+    console.log('💾 Saving to store:', {
+      hasGeneralPrompt: !!stepDataToSave.generalPrompt,
+      hasReplyPrompt: !!stepDataToSave.replyPrompt,
+      hasMessagePrompt: !!stepDataToSave.messagePrompt,
+      stepDataKeys: Object.keys(stepDataToSave)
+    })
+    
+    setStepFormData('icp', stepDataToSave)
     
     // Show appropriate success message based on clustering status
     if (isClusteringEnabled()) {
@@ -359,9 +338,13 @@ export default function ICPPage() {
     if (isFormCompleted) {
       console.log('🔍 Clustering disabled but ICP form completed, proceeding to upload step')
       
-      // Save to store and mark as completed
-      setStepFormData('icp', { formResponse, submissionId })
-      markStepCompleted('icp', { formResponse, submissionId })
+      // Save to store and mark as completed (including prompts if available)
+      const icpStepData: any = { formResponse, submissionId }
+      if (formResponse?.generalPrompt) icpStepData.generalPrompt = formResponse.generalPrompt
+      if (formResponse?.replyPrompt) icpStepData.replyPrompt = formResponse.replyPrompt
+      if (formResponse?.messagePrompt) icpStepData.messagePrompt = formResponse.messagePrompt
+      setStepFormData('icp', icpStepData)
+      markStepCompleted('icp', icpStepData)
       
       toast.success('ICP step completed! Proceeding to upload step.')
       navigateToNextStep()
@@ -403,9 +386,14 @@ export default function ICPPage() {
   const handleEnrichmentModalContinue = () => {
     setShowEnrichmentModal(false)
     
-    // Save to store and mark as completed
-    setStepFormData('icp', { formResponse, submissionId, csvRecommendations })
-    markStepCompleted('icp', { formResponse, submissionId, csvRecommendations })
+    // Save to store and mark as completed (including prompts if available)
+    const icpStepData: any = { formResponse, submissionId, csvRecommendations }
+    if (formResponse?.generalPrompt) icpStepData.generalPrompt = formResponse.generalPrompt
+    if (formResponse?.replyPrompt) icpStepData.replyPrompt = formResponse.replyPrompt
+    if (formResponse?.messagePrompt) icpStepData.messagePrompt = formResponse.messagePrompt
+    
+    setStepFormData('icp', icpStepData)
+    markStepCompleted('icp', icpStepData)
     
     // Navigate to upload step
     navigateToNextStep()
@@ -414,9 +402,14 @@ export default function ICPPage() {
   const handleDefaultModalContinue = () => {
     setShowDefaultModal(false)
     
-    // Save to store and mark as completed
-    setStepFormData('icp', { formResponse, submissionId })
-    markStepCompleted('icp', { formResponse, submissionId })
+    // Save to store and mark as completed (including prompts if available)
+    const icpStepData: any = { formResponse, submissionId }
+    if (formResponse?.generalPrompt) icpStepData.generalPrompt = formResponse.generalPrompt
+    if (formResponse?.replyPrompt) icpStepData.replyPrompt = formResponse.replyPrompt
+    if (formResponse?.messagePrompt) icpStepData.messagePrompt = formResponse.messagePrompt
+    
+    setStepFormData('icp', icpStepData)
+    markStepCompleted('icp', icpStepData)
     
     // Navigate to upload step
     navigateToNextStep()

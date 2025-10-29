@@ -30,17 +30,25 @@ export interface IcpQuestionResponse {
   ans: string | number | boolean | Date;
 }
 
+export interface IcpFormResponse {
+  qId: string;
+  ans: string | number | boolean | string[];
+}
+
 export interface IcpSubmission {
   id: string;
   campaignId: string;
-  responses: IcpQuestionResponse[];
+  responses: IcpFormResponse[];
   notes?: string;
   createdAt: string;
   updatedAt: string;
   responsesCount?: number;
   submittedAt?: string;
-  csvFieldRecommendations?: CsvRecommendations;
-  csvFieldsSummary?: CsvFieldsSummary;
+  generalPrompt?: string;
+  replyPrompt?: string;
+  messagePrompt?: string;
+  user?: User;
+  userId?: string;
 }
 
 // Request/Response Types
@@ -62,12 +70,12 @@ export interface UpdateIcpQuestionRequest {
 
 export interface SubmitIcpFormRequest {
   campaignId: string;
-  responses: IcpQuestionResponse[];
+  responses: IcpFormResponse[];
   notes?: string;
 }
 
 export interface UpdateIcpSubmissionRequest {
-  responses?: IcpQuestionResponse[];
+  responses?: IcpFormResponse[];
   notes?: string;
 }
 
@@ -80,6 +88,37 @@ export interface IcpQuestionsResponse extends ApiResponse<IcpQuestion[]> {}
 export interface IcpQuestionResponse extends ApiResponse<IcpQuestion> {}
 export interface IcpSubmissionsResponse extends ApiResponse<IcpSubmission[]> {}
 export interface IcpSubmissionResponse extends ApiResponse<IcpSubmission> {}
+
+// Submit Form Response Types
+export interface SubmitIcpFormResponseData {
+  id: string;
+  responsesCount: number;
+  submittedAt: Date;
+  generalPrompt: string;
+  replyPrompt: string;
+  messagePrompt: string;
+}
+
+export interface SubmitIcpFormResponse extends ApiResponse<SubmitIcpFormResponseData> {}
+
+// Update Submission Response Types
+export interface UpdateIcpFormSubmissionResponseData {
+  id: string;
+  responses: IcpFormResponse[];
+  user: User;
+  userId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  generalPrompt: string;
+  replyPrompt: string;
+  messagePrompt: string;
+  campaignId?: string;
+  notes?: string;
+  responsesCount?: number;
+  submittedAt?: Date;
+}
+
+export interface UpdateIcpFormSubmissionResponse extends ApiResponse<UpdateIcpFormSubmissionResponseData> {}
 
 // CSV Recommendations Types
 export interface CsvRecommendations {
@@ -106,19 +145,6 @@ export interface CsvFieldsSummary {
   requiredFields: number;
   recommendedFields: number;
   totalFields: number;
-}
-
-export interface IcpSubmission {
-  id: string;
-  campaignId: string;
-  responses: IcpQuestionResponse[];
-  notes?: string;
-  createdAt: string;
-  updatedAt: string;
-  responsesCount?: number;
-  submittedAt?: string;
-  csvFieldRecommendations?: CsvRecommendations;
-  csvFieldsSummary?: CsvFieldsSummary;
 }
 
 export interface CsvRecommendationsResponse extends ApiResponse<{
@@ -162,7 +188,7 @@ export const icpCalls = {
   },
 
   // Submit ICP Form
-  submitForm: async (data: SubmitIcpFormRequest): Promise<IcpSubmissionResponse> => {
+  submitForm: async (data: SubmitIcpFormRequest): Promise<SubmitIcpFormResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.ICP.SUBMISSIONS, data, {
       timeout: 60000, // 60 second timeout for AI processing
     });
@@ -183,8 +209,10 @@ export const icpCalls = {
   },
 
   // Update ICP Form Submission
-  updateSubmission: async (id: string, data: UpdateIcpSubmissionRequest): Promise<IcpSubmissionResponse> => {
-    const response = await apiClient.put(API_ENDPOINTS.ICP.SUBMISSION_BY_ID(id), data);
+  updateSubmission: async (id: string, data: UpdateIcpSubmissionRequest): Promise<UpdateIcpFormSubmissionResponse> => {
+    const response = await apiClient.put(API_ENDPOINTS.ICP.SUBMISSION_BY_ID(id), data, {
+      timeout: 60000, // 60 second timeout for AI processing
+    });
     return response.data;
   },
 

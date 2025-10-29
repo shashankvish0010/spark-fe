@@ -82,23 +82,58 @@ export default function BriefPackPromptsPage() {
 
   // Load existing prompts if available from store
   useEffect(() => {
-    const stepData = useBriefPackStore.getState().steps.prompts
-    if (stepData.responseData) {
+    const promptsStepData = useBriefPackStore.getState().steps.prompts
+    const icpStepData = useBriefPackStore.getState().steps.icp
+    
+    // Priority 1: Check if prompts are already saved in prompts step data
+    if (promptsStepData.responseData) {
       // Load saved prompt IDs
-      if (stepData.responseData.promptIds) {
-        setSavedPromptIds(stepData.responseData.promptIds)
+      if (promptsStepData.responseData.promptIds) {
+        setSavedPromptIds(promptsStepData.responseData.promptIds)
       }
       // Load saved prompt text content
-      if (stepData.responseData.prompts) {
-        setPrompts(stepData.responseData.prompts)
+      if (promptsStepData.responseData.prompts) {
+        setPrompts(promptsStepData.responseData.prompts)
+        // Mark prompts as saved if they exist
+        if (promptsStepData.responseData.promptIds) {
+          setSavedStates({
+            general: !!promptsStepData.responseData.promptIds.general,
+            reply: !!promptsStepData.responseData.promptIds.reply,
+            message: !!promptsStepData.responseData.promptIds.message
+          })
+        }
+        return // Exit early if prompts are already loaded
       }
-      // Mark prompts as saved if they exist
-      if (stepData.responseData.promptIds) {
-        setSavedStates({
-          general: !!stepData.responseData.promptIds.general,
-          reply: !!stepData.responseData.promptIds.reply,
-          message: !!stepData.responseData.promptIds.message
+    }
+    
+    // Priority 2: Check ICP step data for prompts from form submission
+    // Check both responseData.formResponse and formData for compatibility
+    const icpFormResponse = icpStepData?.responseData?.formResponse || icpStepData?.formData?.formResponse || icpStepData?.formData
+    
+    if (icpFormResponse) {
+      // Extract prompts from ICP form response
+      const icpGeneralPrompt = icpFormResponse.generalPrompt
+      const icpReplyPrompt = icpFormResponse.replyPrompt
+      const icpMessagePrompt = icpFormResponse.messagePrompt
+      
+      const hasIcpPrompts = icpGeneralPrompt || icpReplyPrompt || icpMessagePrompt
+      
+      if (hasIcpPrompts) {
+        console.log('📝 Loading prompts from ICP form submission:', {
+          hasGeneralPrompt: !!icpGeneralPrompt,
+          hasReplyPrompt: !!icpReplyPrompt,
+          hasMessagePrompt: !!icpMessagePrompt,
+          generalPromptLength: icpGeneralPrompt?.length || 0,
+          replyPromptLength: icpReplyPrompt?.length || 0,
+          messagePromptLength: icpMessagePrompt?.length || 0
         })
+        
+        // Map ICP prompts to prompt state (only if not already set)
+        setPrompts(prev => ({
+          general: prev.general || icpGeneralPrompt || "",
+          reply: prev.reply || icpReplyPrompt || "",
+          message: prev.message || icpMessagePrompt || ""
+        }))
       }
     }
   }, [])
@@ -106,10 +141,12 @@ export default function BriefPackPromptsPage() {
   // Load existing prompts in edit mode
   useEffect(() => {
     if (isEditMode) {
-      const stepData = useBriefPackStore.getState().steps.prompts
-      if (stepData.responseData?.promptIds && Array.isArray(stepData.responseData.promptIds)) {
+      const promptsStepData = useBriefPackStore.getState().steps.prompts
+      const icpStepData = useBriefPackStore.getState().steps.icp
+      
+      if (promptsStepData.responseData?.promptIds && Array.isArray(promptsStepData.responseData.promptIds)) {
         // Map existing prompt IDs to the three prompt types
-        const existingPromptIds = stepData.responseData.promptIds
+        const existingPromptIds = promptsStepData.responseData.promptIds
         const newSavedPromptIds = {
           general: existingPromptIds[0] || null,
           reply: existingPromptIds[1] || null,
@@ -123,6 +160,34 @@ export default function BriefPackPromptsPage() {
           reply: !!newSavedPromptIds.reply,
           message: !!newSavedPromptIds.message
         })
+      }
+      
+      // If prompts text is not loaded from prompts step, try loading from ICP step
+      if (!promptsStepData.responseData?.prompts) {
+        const icpFormResponse = icpStepData?.responseData?.formResponse || icpStepData?.formData?.formResponse || icpStepData?.formData
+        
+        if (icpFormResponse) {
+          const icpGeneralPrompt = icpFormResponse.generalPrompt
+          const icpReplyPrompt = icpFormResponse.replyPrompt
+          const icpMessagePrompt = icpFormResponse.messagePrompt
+          
+          const hasIcpPrompts = icpGeneralPrompt || icpReplyPrompt || icpMessagePrompt
+          
+          if (hasIcpPrompts) {
+            console.log('📝 Loading prompts from ICP form submission (edit mode):', {
+              hasGeneralPrompt: !!icpGeneralPrompt,
+              hasReplyPrompt: !!icpReplyPrompt,
+              hasMessagePrompt: !!icpMessagePrompt
+            })
+            
+            // Map ICP prompts to prompt state
+            setPrompts(prev => ({
+              general: prev.general || icpGeneralPrompt || "",
+              reply: prev.reply || icpReplyPrompt || "",
+              message: prev.message || icpMessagePrompt || ""
+            }))
+          }
+        }
       }
     }
   }, [isEditMode])
@@ -212,7 +277,7 @@ export default function BriefPackPromptsPage() {
       }
 
       // Sync prompts with ICP submission
-      await syncOfferPromptsMutation.mutateAsync({
+      const syncResponse = await syncOfferPromptsMutation.mutateAsync({
         icpSubmissionFormId: icpSubmissionId,
         userPromptsIds: Object.values(savedPromptIds).filter(id => id !== null) as string[],
         name: briefPackName
@@ -221,10 +286,11 @@ export default function BriefPackPromptsPage() {
       // Save name to store
       setBriefPackDetails(briefPackName, "")
 
-      // Mark step as completed with full prompt data
+      // Mark step as completed with full prompt data including recordId from sync response
       markStepCompleted('prompts', { 
         promptIds: savedPromptIds,
-        prompts: prompts
+        prompts: prompts,
+        recordId: syncResponse.data.id // Store recordId for use in simulator
       })
       
       // Close modal and navigate to simulator step
@@ -347,7 +413,7 @@ export default function BriefPackPromptsPage() {
             <TabsTrigger 
               key={type.key} 
               value={type.key} 
-              className="flex items-center gap-2 data-[state=active]:bg-yellow-500 data-[state=active]:text-white"
+              className="flex items-center gap-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-yellow-500 data-[state=active]:to-yellow-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
             >
               <type.icon className="h-4 w-4" />
               {type.label}
@@ -388,7 +454,7 @@ export default function BriefPackPromptsPage() {
         <Button 
           onClick={handleNextStep}
           disabled={!Object.values(savedPromptIds).every(id => id !== null)}
-          className="min-w-[120px] bg-yellow-500 hover:bg-yellow-600 text-white"
+          className="min-w-[120px] bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm disabled:opacity-50"
         >
           Next Step
           <ArrowRight className="ml-2 h-4 w-4" />
@@ -430,7 +496,7 @@ export default function BriefPackPromptsPage() {
               <Button
                 onClick={handleNameModalSave}
                 disabled={isSyncing || !briefPackName.trim()}
-                className="bg-yellow-500 hover:bg-yellow-600 text-white"
+                className="bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm disabled:opacity-50"
               >
                 {isSyncing ? (
                   <>

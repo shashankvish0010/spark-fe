@@ -11,7 +11,9 @@ import {
   type SyncOfferPromptsRequest,
   type GetBriefsParams,
   type BriefPacksResponse,
-  type BriefPackResponse
+  type BriefPackResponse,
+  type StartChatBody,
+  type ContinueChatBody
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 
@@ -166,6 +168,14 @@ export const useSyncOfferPrompts = () => {
     onError: (error: any) => {
       toast.error(error?.message || 'Failed to sync offer prompts');
     },
+  });
+};
+
+// Start or Continue Chat for ICP Prompts
+export const usePromptChat = () => {
+  return useMutation({
+    mutationFn: ({ recordId, body }: { recordId: string; body: StartChatBody | ContinueChatBody }) =>
+      promptCalls.startOrContinueChat(recordId, body),
   });
 };
 

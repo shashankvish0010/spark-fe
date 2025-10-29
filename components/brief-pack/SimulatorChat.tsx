@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Send,
   Bot,
@@ -33,6 +34,9 @@ interface SimulatorChatProps {
   messages: ChatMessage[];
   onSendMessage: (message: string) => Promise<void>;
   isLoading?: boolean;
+  disabled?: boolean;
+  channelType?: 'LinkedIn' | 'Email';
+  onChannelTypeChange?: (channelType: 'LinkedIn' | 'Email') => void;
   className?: string;
 }
 
@@ -40,6 +44,9 @@ export default function SimulatorChat({
   messages,
   onSendMessage,
   isLoading = false,
+  disabled = false,
+  channelType = 'LinkedIn',
+  onChannelTypeChange,
   className
 }: SimulatorChatProps) {
   const [inputValue, setInputValue] = useState("")
@@ -54,7 +61,7 @@ export default function SimulatorChat({
   }, [messages])
 
   const handleSendMessage = async () => {
-    if (!inputValue.trim() || isLoading) return
+    if (!inputValue.trim() || isLoading || disabled) return
 
     const message = inputValue.trim()
     setInputValue("")
@@ -87,17 +94,32 @@ export default function SimulatorChat({
       <CardHeader className="p-4 pb-4">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-yellow-600" />
-            Real-Life Simulator
+            <MessageSquare className="h-4 w-4 text-yellow-600" />
+            Real Experience Simulator
           </CardTitle>
-          <Button
-            onClick={handleNewConversation}
-            variant="outline"
-            size="sm"
-          >
-            <RefreshCw className="h-4 w-4 mr-1" />
-            New Chat
-          </Button>
+          
+          <div className="flex items-center gap-3">
+            {onChannelTypeChange && (
+              <Select value={channelType} onValueChange={(value: 'LinkedIn' | 'Email') => onChannelTypeChange(value)}>
+                <SelectTrigger className="w-32 h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="LinkedIn">LinkedIn</SelectItem>
+                  <SelectItem value="Email">Email</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            
+            <Button
+              onClick={handleNewConversation}
+              variant="outline"
+              size="sm"
+            >
+              <RefreshCw className="h-4 w-4 mr-1" />
+              New Chat
+            </Button>
+          </div>
         </div>
       </CardHeader>
 
@@ -206,15 +228,15 @@ export default function SimulatorChat({
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyPress={handleKeyPress}
-              placeholder="Type your message here..."
-              disabled={isLoading}
+              placeholder={disabled ? "Complete prompts to enable chat..." : "Type your message here..."}
+              disabled={isLoading || disabled}
               className="flex-1"
             />
             <Button
               onClick={handleSendMessage}
-              disabled={!inputValue.trim() || isLoading}
+              disabled={!inputValue.trim() || isLoading || disabled}
               size="sm"
-              className="bg-yellow-500 hover:bg-yellow-600 text-white"
+              className="bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm disabled:opacity-50"
             >
               {isLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

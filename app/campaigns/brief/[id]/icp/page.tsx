@@ -257,7 +257,7 @@ export default function BriefPackICPPage() {
         <Button 
           onClick={handleNextStep}
           disabled={!isFormCompleted}
-          className="min-w-[120px] bg-yellow-500 hover:bg-yellow-600"
+          className="min-w-[120px] bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm disabled:opacity-50"
         >
           Next Step
           <ArrowRight className="ml-2 h-4 w-4" />
