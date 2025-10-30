@@ -36,7 +36,7 @@ export const EmailCard: React.FC<EmailCardProps> = ({
 
   return (
     <Card
-      className={`cursor-pointer transition-all duration-200 hover:shadow-md ${
+      className={`w-[360px] cursor-pointer transition-all duration-200 hover:shadow-md ${
         isSelected ? 'ring-2 ring-blue-500 bg-blue-50' : 'hover:bg-gray-50'
       } ${hasUnviewed ? 'border-l-4 border-l-blue-500' : ''}`}
       onClick={() => onSelect(conversation)}
@@ -75,11 +75,13 @@ export const EmailCard: React.FC<EmailCardProps> = ({
               {subject}
             </p>
 
-            <span className={`text-sm w-[300px] h-[100px] overflow-hidden ${
-              hasUnviewed ? 'text-gray-700' : 'text-gray-500'
-            }`}>
-              <p>{snippet.substring(0, 30)}...</p>
-            </span>
+            <p
+              className={`text-sm truncate whitespace-nowrap ${
+                hasUnviewed ? 'text-gray-700' : 'text-gray-500'
+              }`}
+            >
+              {snippet}
+            </p>
 
             {/* Unread indicator */}
             {hasUnviewed && (
