@@ -14,27 +14,20 @@ export const CAMPAIGN_CREATION_STEPS = {
     title: 'Connect Channels',
     description: 'Connect your outreach channels',
     step: 1,
-    progress: 25
-  },
-  ICP: {
-    path: '/campaigns/create/icp',
-    title: 'Define ICP',
-    description: 'Set your ideal customer profile',
-    step: 2,
-    progress: 50
+    progress: 33
   },
   UPLOAD_LEAD: {
     path: '/campaigns/create/upload-lead',
     title: 'Upload Leads',
     description: 'Upload your lead list and select sequencer',
-    step: 3,
-    progress: 75
+    step: 2,
+    progress: 66
   },
   CONFIGURATION: {
     path: '/campaigns/create/configuration',
     title: 'Configure Settings',
     description: 'Set campaign parameters and launch',
-    step: 4,
+    step: 3,
     progress: 100
   }
 } as const
@@ -43,7 +36,6 @@ export const getStepByCampaignId = (campaignId: string) => {
   return {
     CREATE: `/campaigns/create`,
     CHANNELS: `/campaigns/create/channels/${campaignId}`,
-    ICP: `/campaigns/create/icp/${campaignId}`,
     UPLOAD_LEAD: `/campaigns/create/upload-lead/${campaignId}`,
     CONFIGURATION: `/campaigns/create/configuration/${campaignId}`
   }

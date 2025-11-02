@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { useRouter, useParams } from "next/navigation"
+import { useRouter, useParams, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -13,7 +13,7 @@ import { ArrowLeft, ArrowRight, Loader2, CheckCircle, Save, MessageSquare, Reply
 import { toast } from "sonner"
 import Link from "next/link"
 // Note: Using mock data for now - replace with actual API calls when backend is ready
-import { useCreatePrompt, useUpdatePrompt, usePrompts } from "@/src/features/ai/hooks"
+import { useCreatePrompt, useUpdatePrompt, usePrompts, useGetPromptsForOffer } from "@/src/features/ai/hooks"
 import { useSyncOfferPrompts } from "@/src/features/ai/hooks"
 import { useOfferStore } from "@/src/stores/offer-store"
 import { PromptEditor } from "@/components/offer"
@@ -21,6 +21,7 @@ import { PromptEditor } from "@/components/offer"
 export default function OfferPromptsPage() {
   const router = useRouter()
   const params = useParams()
+  const searchParams = useSearchParams()
   const offerId = params.id as string
 
   // Store
@@ -41,12 +42,18 @@ export default function OfferPromptsPage() {
     name: "Mock Offer", 
     description: "Mock description",
     promptIds: { general: null, reply: null, message: null },
-    icpSubmissionId: null
   }), [offerId])
   const isLoadingOffer = false
   const createPromptMutation = useCreatePrompt()
   const updatePromptMutation = useUpdatePrompt()
   const syncOfferPromptsMutation = useSyncOfferPrompts()
+
+  const {
+    data: promptsData,
+    isLoading: isLoadingPrompts,
+  } = useGetPromptsForOffer(offerId, {
+    enabled: isEditMode, // Only fetch if in edit mode
+  });
 
   // Prompts state
   const [prompts, setPrompts] = useState({
@@ -82,115 +89,95 @@ export default function OfferPromptsPage() {
 
   // Load existing prompts if available from store
   useEffect(() => {
-    const promptsStepData = useOfferStore.getState().steps.prompts
-    const icpStepData = useOfferStore.getState().steps.icp
-    
-    // Priority 1: Check if prompts are already saved in prompts step data
-    if (promptsStepData.responseData) {
-      // Load saved prompt IDs
-      if (promptsStepData.responseData.promptIds) {
-        setSavedPromptIds(promptsStepData.responseData.promptIds)
-      }
-      // Load saved prompt text content
-      if (promptsStepData.responseData.prompts) {
-        setPrompts(promptsStepData.responseData.prompts)
-        // Mark prompts as saved if they exist
-        if (promptsStepData.responseData.promptIds) {
-          setSavedStates({
-            general: !!promptsStepData.responseData.promptIds.general,
-            reply: !!promptsStepData.responseData.promptIds.reply,
-            message: !!promptsStepData.responseData.promptIds.message
-          })
-        }
-        return // Exit early if prompts are already loaded
-      }
-    }
-    
-    // Priority 2: Check ICP step data for prompts from form submission
-    // Check both responseData.formResponse and formData for compatibility
-    const icpFormResponse = icpStepData?.responseData?.formResponse || icpStepData?.formData?.formResponse || icpStepData?.formData
-    
-    if (icpFormResponse) {
-      // Extract prompts from ICP form response
-      const icpGeneralPrompt = icpFormResponse.generalPrompt
-      const icpReplyPrompt = icpFormResponse.replyPrompt
-      const icpMessagePrompt = icpFormResponse.messagePrompt
-      
-      const hasIcpPrompts = icpGeneralPrompt || icpReplyPrompt || icpMessagePrompt
-      
-      if (hasIcpPrompts) {
-        console.log('📝 Loading prompts from ICP form submission:', {
-          hasGeneralPrompt: !!icpGeneralPrompt,
-          hasReplyPrompt: !!icpReplyPrompt,
-          hasMessagePrompt: !!icpMessagePrompt,
-          generalPromptLength: icpGeneralPrompt?.length || 0,
-          replyPromptLength: icpReplyPrompt?.length || 0,
-          messagePromptLength: icpMessagePrompt?.length || 0
-        })
-        
-        // Map ICP prompts to prompt state (only if not already set)
-        setPrompts(prev => ({
-          general: prev.general || icpGeneralPrompt || "",
-          reply: prev.reply || icpReplyPrompt || "",
-          message: prev.message || icpMessagePrompt || ""
-        }))
-      }
-    }
-  }, [])
+    if (isEditMode && Array.isArray(promptsData)) {
+      const generalPrompt: any = promptsData.find((p: any) => p.type === 'General');
+      const replyPrompt: any = promptsData.find((p: any) => p.type === 'Reply');
+      const messagePrompt: any = promptsData.find((p: any) => p.type === 'Message');
 
-  // Load existing prompts in edit mode
-  useEffect(() => {
-    if (isEditMode) {
+      setPrompts({
+        general: generalPrompt?.prompt || "",
+        reply: replyPrompt?.prompt || "",
+        message: messagePrompt?.prompt || "",
+      });
+
+      const newSavedPromptIds = {
+        general: generalPrompt?.id || null,
+        reply: replyPrompt?.id || null,
+        message: messagePrompt?.id || null,
+      };
+      setSavedPromptIds(newSavedPromptIds);
+
+      // Mark prompts as saved if they exist
+      setSavedStates({
+        general: !!newSavedPromptIds.general,
+        reply: !!newSavedPromptIds.reply,
+        message: !!newSavedPromptIds.message
+      });
+
+      // Also save to store for consistency
+      const savedPrompts = {
+        general: generalPrompt?.prompt || "",
+        reply: replyPrompt?.prompt || "",
+        message: messagePrompt?.prompt || "",
+      };
+      setStepFormData('prompts', {
+        promptIds: newSavedPromptIds,
+        prompts: savedPrompts
+      });
+
+      // Mark step as completed if all prompts are saved
+      if (newSavedPromptIds.general && newSavedPromptIds.reply && newSavedPromptIds.message) {
+        markStepCompleted('prompts', {
+          promptIds: newSavedPromptIds,
+          prompts: savedPrompts
+        });
+      }
+    } else {
       const promptsStepData = useOfferStore.getState().steps.prompts
       const icpStepData = useOfferStore.getState().steps.icp
       
-      if (promptsStepData.responseData?.promptIds && Array.isArray(promptsStepData.responseData.promptIds)) {
-        // Map existing prompt IDs to the three prompt types
-        const existingPromptIds = promptsStepData.responseData.promptIds
-        const newSavedPromptIds = {
-          general: existingPromptIds[0] || null,
-          reply: existingPromptIds[1] || null,
-          message: existingPromptIds[2] || null
+      // Priority 1: Check if prompts are already saved in prompts step data
+      if (promptsStepData.responseData) {
+        // Load saved prompt IDs
+        if (promptsStepData.responseData.promptIds) {
+          setSavedPromptIds(promptsStepData.responseData.promptIds)
         }
-        setSavedPromptIds(newSavedPromptIds)
-        
-        // Mark prompts as saved if they exist
-        setSavedStates({
-          general: !!newSavedPromptIds.general,
-          reply: !!newSavedPromptIds.reply,
-          message: !!newSavedPromptIds.message
-        })
+        // Load saved prompt text content
+        if (promptsStepData.responseData.prompts) {
+          setPrompts(promptsStepData.responseData.prompts)
+          // Mark prompts as saved if they exist
+          if (promptsStepData.responseData.promptIds) {
+            setSavedStates({
+              general: !!promptsStepData.responseData.promptIds.general,
+              reply: !!promptsStepData.responseData.promptIds.reply,
+              message: !!promptsStepData.responseData.promptIds.message
+            })
+          }
+          return // Exit early if prompts are already loaded
+        }
       }
       
-      // If prompts text is not loaded from prompts step, try loading from ICP step
-      if (!promptsStepData.responseData?.prompts) {
-        const icpFormResponse = icpStepData?.responseData?.formResponse || icpStepData?.formData?.formResponse || icpStepData?.formData
+      // Priority 2: Check if prompts were generated from ICP form submission
+      if (icpStepData.responseData) {
+        const icpResponseData = icpStepData.responseData
         
-        if (icpFormResponse) {
-          const icpGeneralPrompt = icpFormResponse.generalPrompt
-          const icpReplyPrompt = icpFormResponse.replyPrompt
-          const icpMessagePrompt = icpFormResponse.messagePrompt
+        // Check if generated prompts exist in ICP response data
+        if (icpResponseData.generalPrompt || icpResponseData.replyPrompt || icpResponseData.messagePrompt) {
+          const generatedPrompts = {
+            general: icpResponseData.generalPrompt || "",
+            reply: icpResponseData.replyPrompt || "",
+            message: icpResponseData.messagePrompt || "",
+          }
           
-          const hasIcpPrompts = icpGeneralPrompt || icpReplyPrompt || icpMessagePrompt
-          
-          if (hasIcpPrompts) {
-            console.log('📝 Loading prompts from ICP form submission (edit mode):', {
-              hasGeneralPrompt: !!icpGeneralPrompt,
-              hasReplyPrompt: !!icpReplyPrompt,
-              hasMessagePrompt: !!icpMessagePrompt
-            })
-            
-            // Map ICP prompts to prompt state
-            setPrompts(prev => ({
-              general: prev.general || icpGeneralPrompt || "",
-              reply: prev.reply || icpReplyPrompt || "",
-              message: prev.message || icpMessagePrompt || ""
-            }))
+          // Only set prompts if they're not empty
+          if (generatedPrompts.general || generatedPrompts.reply || generatedPrompts.message) {
+            setPrompts(generatedPrompts)
+            console.log('✅ Loaded generated prompts from ICP submission:', generatedPrompts)
           }
         }
       }
     }
-  }, [isEditMode])
+  }, [isEditMode, promptsData, setStepFormData, markStepCompleted])
 
   const handleSavePrompt = async (type: 'general' | 'reply' | 'message') => {
     const promptText = prompts[type]
@@ -265,22 +252,22 @@ export default function OfferPromptsPage() {
       return
     }
 
+    // Get ICP submission ID from store
+    const icpStepData = useOfferStore.getState().steps.icp
+    const icpSubmissionFormId = icpStepData.responseData?.submissionId || icpStepData.responseData?.fullResponse?.id
+
+    if (!icpSubmissionFormId) {
+      toast.error("ICP submission ID not found. Please complete the ICP form first.")
+      return
+    }
+
     setIsSyncing(true)
     try {
-      // Get ICP submission ID from store
-      const icpStepData = useOfferStore.getState().steps.icp
-      const icpSubmissionId = icpStepData.responseData?.submissionId
-
-      if (!icpSubmissionId) {
-        toast.error("ICP submission not found. Please complete the ICP step first.")
-        return
-      }
-
       // Sync prompts with ICP submission
       const syncResponse = await syncOfferPromptsMutation.mutateAsync({
-        icpSubmissionFormId: icpSubmissionId,
         userPromptsIds: Object.values(savedPromptIds).filter(id => id !== null) as string[],
-        name: offerName
+        name: offerName,
+        icpSubmissionFormId: icpSubmissionFormId
       })
 
       // Save name to store
@@ -293,9 +280,18 @@ export default function OfferPromptsPage() {
         recordId: syncResponse.data.id // Store recordId for use in simulator
       })
       
+      // Preserve query parameters when navigating to simulator step
+      const campaignId = searchParams.get('campaignId')
+      const fromUploadLead = searchParams.get('fromUploadLead')
+      
+      let navUrl = `/campaigns/offer/${offerId}/simulator`
+      if (campaignId && fromUploadLead) {
+        navUrl += `?campaignId=${campaignId}&fromUploadLead=true`
+      }
+
       // Close modal and navigate to simulator step
       setIsNameModalOpen(false)
-      router.push(`/campaigns/offer/${offerId}/simulator`)
+      router.push(navUrl)
     } catch (error) {
       console.error('Failed to sync prompts:', error)
       toast.error('Failed to sync prompts')
@@ -387,9 +383,9 @@ export default function OfferPromptsPage() {
       <div className="mb-4">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
           <span className="text-gray-600 font-medium text-md mt-2">Step 2 of 3 : Configure AI prompts for different scenarios</span>
-          <span>67%</span>
+          <span>66%</span>
         </div>
-        <Progress value={67} className="h-2 bg-gray-200" />
+        <Progress value={66} className="h-2 bg-gray-200" />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span className="flex items-center gap-1">
             <div className="w-2 h-2 rounded-full bg-green-500"></div>

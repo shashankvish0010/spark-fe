@@ -17,6 +17,8 @@ export type {
   UserPromptsResponse,
   DeletePromptResponse,
   SyncOfferPromptsResponse,
+  CampaignOfferMapping,
+  CampaignOfferExistsResponse,
   StartChatBody,
   ContinueChatBody,
   ChatEntry,

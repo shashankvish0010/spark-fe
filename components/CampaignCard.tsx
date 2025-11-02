@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge"
 import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw } from "lucide-react"
-import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit } from "@/features/campaigns"
+import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw, BarChart3 } from "lucide-react"
+import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit, useCampaignAnalytics } from "@/features/campaigns"
+import { useCampaignOfferExists } from "@/src/features/ai"
 import { DeleteCampaignDialog } from "@/components/campaigns/DeleteCampaignDialog"
 import Link from "next/link"
 import { toast } from "sonner"
@@ -25,21 +26,21 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
   const deleteCampaignMutation = useDeleteCampaign()
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   
-  // Get personalization job ID for this campaign
-  const getPersonalizationJobId = (campaign: Campaign): string | null => {
-    if (!campaign.config?.clustering) return null
-    return campaign.personalizationJobId || null
-  }
+  // Check if campaign has associated offer using the new API
+  const { data: campaignOfferData } = useCampaignOfferExists(campaign.id)
+  const hasAssociatedOffer = (campaignOfferData as any)?.exists ?? false
   
-  const personalizationJobId = getPersonalizationJobId(campaign)
-  // Only enable personalization progress polling when clustering is enabled and personalization is not completed
-  const shouldPollPersonalization = !!personalizationJobId && campaign.config?.clustering
+  // Get personalization job ID for this campaign (if campaign has associated offer)
+  const personalizationJobId = hasAssociatedOffer ? (campaign.personalizationJobId || null) : null
+  
+  // Only enable personalization progress polling when campaign has associated offer and personalization is not completed
+  const shouldPollPersonalization = !!personalizationJobId && hasAssociatedOffer
   const { data: personalizationProgress } = usePersonalizationProgress(personalizationJobId, shouldPollPersonalization)
 
   // Get campaign daily limit
   const { data: dailyLimitData, isLoading: dailyLimitLoading, error: dailyLimitError } = useCampaignDailyLimit(campaign.id)
 
-  // Get campaign progress data
+  // Get campaign progress data for progress bar percentage only
   // Only enable progress polling when campaign is running to avoid unnecessary API calls
   // For completed campaigns, we'll fetch progress once to get final stats
   const { data: campaignProgress, error: progressError, isLoading: progressLoading, refetch: refetchProgress } = useCampaignProgress(
@@ -53,6 +54,12 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
       refetchProgress()
     }
   }, [campaign.status, campaignProgress, refetchProgress])
+
+  // Get campaign analytics data for stats (Sent, Replies, Reply Rate)
+  const { data: analyticsData, isLoading: analyticsLoading } = useCampaignAnalytics(
+    campaign.id,
+    true // Always fetch analytics when component mounts
+  )
   
 
 
@@ -62,27 +69,32 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
     if (campaignProgress && (campaign.status === 'running' || campaign.status === 'paused' || campaign.status === 'completed')) {
       console.log('Using real-time progress data:', campaignProgress)
       
-      // Calculate percentage if not provided by API
-      let calculatedPercentage = campaignProgress.progress.percentage || 0
-      if (calculatedPercentage === 0 && campaignProgress.progress.totalLeads > 0) {
-        calculatedPercentage = (campaignProgress.progress.processedLeads / campaignProgress.progress.totalLeads) * 100
-      }
+      // Use overallPercentage from enhancedProgress, fallback to progress.percentage
+      const percentage = campaignProgress.enhancedProgress?.overallPercentage ?? campaignProgress.progress?.percentage ?? 0
       
-      // For completed campaigns, ensure we show 100% if all leads were processed
-      if (campaign.status === 'completed' && calculatedPercentage < 100 && campaignProgress.progress.processedLeads >= campaignProgress.progress.totalLeads) {
-        calculatedPercentage = 100
-      }
+      // Calculate total sent (sum of all sent actions)
+      const totalSent = 
+        (campaignProgress.progress?.emailsSent || 0) +
+        (campaignProgress.progress?.linkedinMessagesSent || 0) +
+        (campaignProgress.progress?.linkedinConnectionsSent || 0) +
+        (campaignProgress.progress?.linkedinInMailsSent || 0)
+      
+      // Calculate total replies (sum of all replies)
+      const totalReplies = 
+        (campaignProgress.progress?.repliesReceived || 0) +
+        (campaignProgress.progress?.linkedinRepliesReceived || 0)
       
       return {
-        percentage: calculatedPercentage,
-        totalLeads: campaignProgress.progress.totalLeads || 0,
-        processedLeads: campaignProgress.progress.processedLeads || 0,
-        emailsSent: campaignProgress.progress.emailsSent || 0,
-        emailsFailed: campaignProgress.progress.emailsFailed || 0,
-        emailsDelivered: campaignProgress.progress.emailsDelivered || 0,
-        emailsOpened: campaignProgress.progress.emailsOpened || 0,
-        emailsClicked: campaignProgress.progress.emailsClicked || 0,
-        repliesReceived: campaignProgress.progress.repliesReceived || 0,
+        percentage: Math.min(100, percentage),
+        totalLeads: campaignProgress.progress?.totalLeads || 0,
+        processedLeads: campaignProgress.progress?.processedLeads || 0,
+        emailsSent: campaignProgress.progress?.emailsSent || 0,
+        emailsFailed: campaignProgress.progress?.emailsFailed || 0,
+        emailsDelivered: campaignProgress.progress?.emailsDelivered || 0,
+        emailsOpened: campaignProgress.progress?.emailsOpened || 0,
+        emailsClicked: campaignProgress.progress?.emailsClicked || 0,
+        repliesReceived: totalReplies,
+        totalSent: totalSent,
         openRate: campaignProgress.performance?.openRate || 0,
         clickRate: campaignProgress.performance?.clickRate || 0,
         replyRate: campaignProgress.performance?.replyRate || 0,
@@ -110,6 +122,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
       emailsOpened: 0,
       emailsClicked: 0,
       repliesReceived: campaign.metrics?.repliesCount ?? 0,
+      totalSent: campaign.metrics?.sentCount ?? 0, // Fallback to sentCount for metrics
       openRate: campaign.metrics?.openRate ?? 0,
       clickRate: 0,
       replyRate: parseFloat(campaign.metrics?.replyRate || '0'),
@@ -119,6 +132,43 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
   }
 
   const progressData = getProgressData()
+
+  // Calculate analytics totals (sum across all dates) for stats display
+  const analyticsTotals = React.useMemo(() => {
+    if (!analyticsData?.analytics || analyticsData.analytics.length === 0) {
+      return {
+        totalSent: 0,
+        totalReplies: 0,
+        replyRate: 0,
+      }
+    }
+
+    const totals = analyticsData.analytics.reduce((acc, day) => ({
+      emailsSent: acc.emailsSent + (day.emailsSent || 0),
+      linkedInMessagesSent: acc.linkedInMessagesSent + (day.linkedInMessagesSent || 0),
+      linkedInConnectionsSent: acc.linkedInConnectionsSent + (day.linkedInConnectionsSent || 0),
+      inMailsSent: acc.inMailsSent + (day.inMailsSent || 0),
+      emailReplies: acc.emailReplies + (day.emailReplies || 0),
+      linkedInReplies: acc.linkedInReplies + (day.linkedInReplies || 0),
+    }), {
+      emailsSent: 0,
+      linkedInMessagesSent: 0,
+      linkedInConnectionsSent: 0,
+      inMailsSent: 0,
+      emailReplies: 0,
+      linkedInReplies: 0,
+    })
+
+    const totalSent = totals.emailsSent + totals.linkedInMessagesSent + totals.linkedInConnectionsSent + totals.inMailsSent
+    const totalReplies = totals.emailReplies + totals.linkedInReplies
+    const replyRate = totalSent > 0 ? (totalReplies / totalSent) * 100 : 0
+
+    return {
+      totalSent,
+      totalReplies,
+      replyRate,
+    }
+  }, [analyticsData])
 
   // Determine if refresh button should be enabled
   const isRefreshEnabled = campaign.status === 'running'
@@ -280,23 +330,23 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
             </div>
           </div>
 
-          {/* Campaign Stats */}
+          {/* Campaign Stats - Using Analytics API */}
           {progressData.totalLeads > 0 && (
             <div className="flex items-center justify-between text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded">
               <div className="flex items-center gap-1">
                 <span>Sent:</span>
-                <span className="font-medium">{progressData.emailsSent}</span>
-                {progressData.isRealTime && (
+                <span className="font-medium">{analyticsTotals.totalSent}</span>
+                {campaign.status === 'running' && (
                   <span className="text-green-600 text-[10px]">LIVE</span>
                 )}
               </div>
               <div className="flex items-center gap-1">
                 <span>Replies:</span>
-                <span className="font-medium">{progressData.repliesReceived}</span>
+                <span className="font-medium">{analyticsTotals.totalReplies}</span>
               </div>
               <div className="flex items-center gap-1">
                 <span>Reply Rate:</span>
-                <span className="font-medium">{progressData.replyRate.toFixed(1)}%</span>
+                <span className="font-medium">{analyticsTotals.replyRate.toFixed(1)}%</span>
               </div>
             </div>
           )}
@@ -445,8 +495,8 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
         </div>
       )}
 
-                {/* Personalization Progress - Show when clustering is enabled and personalization is in progress */}
-          {campaign.config?.clustering && personalizationJobId && personalizationProgress && personalizationProgress.status !== 'completed' && (
+                {/* Personalization Progress - Show when campaign has associated offer and personalization is in progress */}
+          {hasAssociatedOffer && personalizationJobId && personalizationProgress && personalizationProgress.status !== 'completed' && (
             <div className="px-6 pb-4">
               <div className="space-y-3">
                 <ModernProgressBar
@@ -490,9 +540,21 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
 
       <CardFooter className="pt-4 pb-6">
         <div className="flex flex-col gap-3 w-full">
-          <Button variant="outline" className="w-full" asChild>
-            <Link href={`/campaigns/${campaign.id}/dashboard`}>View Campaign Dashboard</Link>
-          </Button>
+          <div className="grid grid-cols-2 gap-3">
+            <Button variant="outline" className="w-full" asChild>
+              <Link href={`/campaigns/${campaign.id}/dashboard`}>
+                <BarChart3 className="h-4 w-4 mr-2" />
+                Dashboard
+              </Link>
+            </Button>
+            
+            <Button variant="outline" className="w-full" asChild>
+              <Link href={`/campaigns/${campaign.id}/leads`}>
+                <Users className="h-4 w-4 mr-2" />
+                Lead Journey
+              </Link>
+            </Button>
+          </div>
           
           {campaign.status === "running" ? (
             <Button 

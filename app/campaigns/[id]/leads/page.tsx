@@ -1,714 +1,499 @@
 "use client"
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Download, FileText, Users, TrendingUp, Clock, CheckCircle, AlertCircle, Loader2, ArrowLeft, Eye, ExternalLink, Search, ChevronLeft, ChevronRight, Filter } from "lucide-react"
+import { Download, Users, Loader2, ArrowLeft, Search, ChevronLeft, ChevronRight, Copy, CheckCircle2 } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { useCampaign, usePersonalizationProgress } from "@/features/campaigns"
+import { useCampaignLeadStates, useCampaign, type LeadState } from "@/features/campaigns"
+import { formatDistanceToNow } from "date-fns"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
-interface PersonalizedLead {
-  [key: string]: string
-}
-
-interface LeadCellProps {
-  value: string
-  header: string
-  isExpanded: boolean
-  onToggle: () => void
-  maxWidth?: number
-}
-
-function LeadCell({ value, header, isExpanded, onToggle, maxWidth = 200 }: LeadCellProps) {
-  const isCategory = header.toLowerCase() === 'category'
-  const displayValue = value || '-'
-  const isLongContent = displayValue.length > 30
-  
-  if (isCategory) {
-    const getTierBadge = (category: string) => {
-      const upperCategory = category.toUpperCase()
-      switch (upperCategory) {
-        case 'TIER1':
-          return <Badge className="bg-green-100 text-green-800 border-green-200">Tier 1</Badge>
-        case 'TIER2':
-          return <Badge className="bg-yellow-100 text-yellow-800 border-yellow-200">Tier 2</Badge>
-        case 'TIER3':
-          return <Badge className="bg-red-100 text-red-800 border-red-200">Tier 3</Badge>
-        default:
-          return <Badge variant="secondary">{category}</Badge>
-      }
-    }
-    return getTierBadge(value)
+// Helper function to safely parse and format dates
+function formatDateDistance(dateString: string | undefined | null): string {
+  if (!dateString || dateString === '0' || dateString === '') {
+    return '-'
   }
+  
+  try {
+    let date: Date
+    
+    // Check if it's a Unix timestamp (all digits)
+    if (/^\d+$/.test(dateString)) {
+      // Convert Unix timestamp (in milliseconds) to Date
+      const timestamp = parseInt(dateString, 10)
+      date = new Date(timestamp)
+    } else {
+      // Try parsing as ISO date string
+      date = new Date(dateString)
+    }
+    
+    // Check if date is valid
+    if (isNaN(date.getTime())) {
+      return '-'
+    }
+    
+    return formatDistanceToNow(date, { addSuffix: true })
+  } catch (error) {
+    return '-'
+  }
+}
 
+// Status badge component
+function StatusBadge({ status }: { status: string }) {
+  const colors = {
+    pending: 'bg-gray-100 text-gray-700 border-gray-300',
+    active: 'bg-yellow-100 text-yellow-800 border-yellow-300',
+    completed: 'bg-green-100 text-green-700 border-green-300',
+    replied: 'bg-blue-100 text-blue-700 border-blue-300',
+    bounced: 'bg-red-100 text-red-700 border-red-300',
+    failed: 'bg-red-100 text-red-700 border-red-300',
+  }
+  
+  const colorClass = colors[status as keyof typeof colors] || 'bg-gray-100 text-gray-700 border-gray-300'
+  
   return (
-    <div 
-      className={`relative min-h-[40px] flex items-center ${
-        isLongContent ? 'cursor-pointer hover:bg-blue-50' : ''
-      }`}
-      style={{ maxWidth: `${maxWidth}px` }}
-      onClick={isLongContent ? onToggle : undefined}
-    >
-      <div className={`text-sm truncate ${isLongContent ? 'hover:text-blue-600' : ''}`}>
-        {isExpanded ? (
-          <div className="whitespace-pre-wrap break-words">
-            {displayValue}
-          </div>
-        ) : (
-          <span title={displayValue}>
-            {isLongContent ? `${displayValue.substring(0, 30)}...` : displayValue}
-          </span>
-        )}
-      </div>
-      
-      {isLongContent && !isExpanded && (
-        <div className="absolute inset-0 bg-gradient-to-l from-white via-transparent to-transparent pointer-events-none" />
-      )}
-    </div>
+    <Badge className={`${colorClass} text-xs font-medium px-2.5 py-0.5 rounded-full border`}>
+      {status.charAt(0).toUpperCase() + status.slice(1)}
+    </Badge>
   )
 }
 
-export default function LeadsPage() {
+// Copy button component
+function CopyButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(value)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+  
+  return (
+    <button
+      onClick={handleCopy}
+      className="ml-2 p-1 hover:bg-gray-100 rounded transition-colors"
+      title="Copy to clipboard"
+    >
+      {copied ? (
+        <CheckCircle2 className="h-3 w-3 text-green-600" />
+      ) : (
+        <Copy className="h-3 w-3 text-gray-400" />
+      )}
+    </button>
+  )
+}
+
+export default function LeadJourneyPage() {
   const params = useParams()
   const router = useRouter()
   const campaignId = params.id as string
   
-  const [allLeads, setAllLeads] = useState<PersonalizedLead[]>([])
-  const [headers, setHeaders] = useState<string[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [stats, setStats] = useState({ total: 0, tier1: 0, tier2: 0, tier3: 0 })
-  const [expandedCells, setExpandedCells] = useState<Set<string>>(new Set())
-  
-  // Pagination and filtering
-  const [currentPage, setCurrentPage] = useState(1)
-  const [pageSize, setPageSize] = useState(100)
+  // State for filters and pagination
+  const [statusFilter, setStatusFilter] = useState<string>('all')
   const [searchTerm, setSearchTerm] = useState('')
-  const [sortColumn, setSortColumn] = useState<string | null>(null)
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize] = useState(100)
   
-  // Progress polling
-  const [isPolling, setIsPolling] = useState(false)
-  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null)
-
   // Fetch campaign data
   const { data: campaign, isLoading: isLoadingCampaign } = useCampaign(campaignId)
-  const { data: campaignInformation } = usePersonalizationProgress(campaign?.personalizationJobId || null, !!campaign?.personalizationJobId && !!campaign?.config?.clustering)
-
-  // Start polling when personalization is in progress
-  useEffect(() => {
-    if (campaign?.personalizationJobId && campaignInformation?.status !== 'completed' && campaignInformation?.status !== 'failed') {
-      setIsPolling(true)
-      
-      // Poll every 3 seconds
-      const interval = setInterval(() => {
-        // The usePersonalizationProgress hook will automatically refetch
-        // We just need to trigger a re-render
-      }, 30000)
-      
-      setPollingInterval(interval)
-      
-      return () => {
-        clearInterval(interval)
-        setIsPolling(false)
-      }
-    } else {
-      if (pollingInterval) {
-        clearInterval(pollingInterval)
-        setPollingInterval(null)
-      }
-      setIsPolling(false)
+  
+  // Fetch lead states with filters
+  const { data: leadStatesData, isLoading: isLoadingLeads, error } = useCampaignLeadStates(
+    campaignId,
+    {
+      status: statusFilter === 'all' ? undefined : statusFilter as any,
+      limit: 1000, // Fetch more for client-side filtering
     }
-  }, [campaign?.personalizationJobId, campaignInformation?.status])
-
-  // Cleanup polling interval on unmount
-  useEffect(() => {
-    return () => {
-      if (pollingInterval) {
-        clearInterval(pollingInterval)
-      }
-    }
-  }, [pollingInterval])
-
-  // Fetch leads when campaign data is loaded and personalization is complete
-  useEffect(() => {
-    if (campaign && campaignInformation?.status === 'completed' && !isLoading && allLeads.length === 0) {
-      fetchLeads()
-    }
-  }, [campaign, campaignInformation?.status, isLoading, allLeads.length])
-
-  const fetchLeads = async () => {
-    if (!campaign?.leadListUrl) {
-      setError('No leads file URL found for this campaign')
-      return
-    }
-
-    setIsLoading(true)
-    setError(null)
+  )
+  
+  const leads = leadStatesData?.leads || []
+  
+  // Get dynamic column headers from the first lead (excluding system fields)
+  const systemFields = new Set([
+    'email', 'user_provider_id', 'primaryIdentifier',
+    'campaignStatus', 'currentNode', 'stepsCompleted', 'totalSteps',
+    'lastExecutedAt', 'completedAt', 'repliedAt', 'replyChannel',
+    'enrichmentStatus', 'enrichmentAttempts', 'lastEnrichmentAttempt',
+    'createdAt'
+  ])
+  
+  const dynamicColumns = useMemo(() => {
+    if (leads.length === 0) return []
+    const firstLead = leads[0]
+    return Object.keys(firstLead).filter(key => !systemFields.has(key))
+  }, [leads])
+  
+  // Client-side search filter
+  const filteredLeads = useMemo(() => {
+    if (!searchTerm) return leads
     
-    try {
-      const leadListUrl = campaign.leadListUrl
-      console.log('🔍 Fetching leads from URL:', leadListUrl)
-      
-      // Try to fetch using the API client first (for authenticated requests)
-      let csvText: string
-      
-      try {
-        const { apiClient } = await import('@/lib/api')
-        const response = await apiClient.get(leadListUrl, {
-          responseType: 'text',
-          timeout: 30000,
-        })
-        csvText = response.data
-      } catch (apiError) {
-        console.log('🔍 API client failed, trying direct fetch:', apiError)
-        
-        const response = await fetch(leadListUrl, {
-          method: 'GET',
-          headers: {
-            'Accept': 'text/csv,text/plain,*/*',
-          },
-        })
-        
-        if (!response.ok) {
-          throw new Error(`Failed to fetch leads data: ${response.status} ${response.statusText}`)
-        }
-        
-        csvText = await response.text()
-      }
-      
-      console.log('🔍 CSV data received, length:', csvText.length)
-      const parsedData = parseCSV(csvText)
-      
-      if (parsedData.length > 0) {
-        const csvHeaders = parsedData[0]
-        const csvRows = parsedData.slice(1)
-        
-        setHeaders(csvHeaders)
-        const leadsData = csvRows.map(row => {
-          const lead: PersonalizedLead = {}
-          csvHeaders.forEach((header, index) => {
-            lead[header] = row[index] || ''
-          })
-          return lead
-        })
-        
-        setAllLeads(leadsData)
-        
-        // Calculate stats
-        const total = csvRows.length
-        const categoryIndex = csvHeaders.findIndex(h => h.toLowerCase() === 'category')
-        
-        let tier1 = 0, tier2 = 0, tier3 = 0
-        
-        if (categoryIndex !== -1) {
-          tier1 = csvRows.filter(row => {
-            const category = row[categoryIndex]?.toUpperCase() || ''
-            return category === 'TIER1'
-          }).length
-          
-          tier2 = csvRows.filter(row => {
-            const category = row[categoryIndex]?.toUpperCase() || ''
-            return category === 'TIER2'
-          }).length
-          
-          tier3 = csvRows.filter(row => {
-            const category = row[categoryIndex]?.toUpperCase() || ''
-            return category === 'TIER3'
-          }).length
-        }
-        setStats({ total, tier1, tier2, tier3 })
-      }
-    } catch (err) {
-      console.error('Error fetching leads:', err)
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error'
-      setError(`Failed to load personalized leads data: ${errorMessage}`)
-      
-      if (errorMessage.includes('Failed to fetch') || errorMessage.includes('CORS')) {
-        setError('Unable to access the leads file. This might be due to CORS restrictions or the file not being publicly accessible.')
-      }
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const parseCSV = (csvText: string): string[][] => {
-    const rows: string[][] = []
-    let currentRow: string[] = []
-    let currentField = ''
-    let inQuotes = false
-    let i = 0
-    
-    while (i < csvText.length) {
-      const char = csvText[i]
-      const nextChar = csvText[i + 1]
-      
-      if (char === '"') {
-        if (inQuotes && nextChar === '"') {
-          // Escaped quote
-          currentField += '"'
-          i += 2
-          continue
-        } else {
-          // Toggle quote state
-          inQuotes = !inQuotes
-          i++
-          continue
-        }
-      }
-      
-      if (char === ',' && !inQuotes) {
-        // End of field
-        currentRow.push(currentField.trim())
-        currentField = ''
-        i++
-        continue
-      }
-      
-      if (char === '\n' && !inQuotes) {
-        // End of row
-        currentRow.push(currentField.trim())
-        if (currentRow.some(field => field.length > 0)) {
-          rows.push(currentRow)
-        }
-        currentRow = []
-        currentField = ''
-        i++
-        continue
-      }
-      
-      if (char === '\r') {
-        // Skip carriage return
-        i++
-        continue
-      }
-      
-      // Add character to current field
-      currentField += char
-      i++
-    }
-    
-    // Add the last field and row
-    if (currentField.trim() || currentRow.length > 0) {
-      currentRow.push(currentField.trim())
-      if (currentRow.some(field => field.length > 0)) {
-        rows.push(currentRow)
-      }
-    }
-    
-    return rows
-  }
-
-  // Filter and sort leads
-  const filteredAndSortedLeads = useMemo(() => {
-    let filtered = allLeads
-
-    // Apply search filter
-    if (searchTerm) {
-      filtered = filtered.filter(lead => 
-        Object.values(lead).some(value => 
-          value.toLowerCase().includes(searchTerm.toLowerCase())
-        )
+    return leads.filter(lead => {
+      const searchLower = searchTerm.toLowerCase()
+      return (
+        lead.email.toLowerCase().includes(searchLower) ||
+        dynamicColumns.some(col => lead[col]?.toLowerCase().includes(searchLower))
       )
-    }
-
-    // Apply sorting
-    if (sortColumn) {
-      filtered = [...filtered].sort((a, b) => {
-        const aVal = a[sortColumn] || ''
-        const bVal = b[sortColumn] || ''
-        
-        if (sortDirection === 'asc') {
-          return aVal.localeCompare(bVal)
-        } else {
-          return bVal.localeCompare(aVal)
-        }
-      })
-    }
-
-    return filtered
-  }, [allLeads, searchTerm, sortColumn, sortDirection])
-
-  // Paginate leads
+    })
+  }, [leads, searchTerm, dynamicColumns])
+  
+  // Pagination
+  const totalPages = Math.ceil(filteredLeads.length / pageSize)
   const paginatedLeads = useMemo(() => {
     const startIndex = (currentPage - 1) * pageSize
-    const endIndex = startIndex + pageSize
-    return filteredAndSortedLeads.slice(startIndex, endIndex)
-  }, [filteredAndSortedLeads, currentPage, pageSize])
-
-  const totalPages = Math.ceil(filteredAndSortedLeads.length / pageSize)
-
-  const handleSort = (column: string) => {
-    if (sortColumn === column) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')
-    } else {
-      setSortColumn(column)
-      setSortDirection('asc')
+    return filteredLeads.slice(startIndex, startIndex + pageSize)
+  }, [filteredLeads, currentPage, pageSize])
+  
+  // Export to CSV
+  const exportToCSV = () => {
+    if (leads.length === 0) {
+      toast.error('No leads to export')
+      return
     }
-  }
-
-  const downloadCSV = () => {
-    if (allLeads.length === 0) return
     
-    const csvContent = [
+    const headers = ['Email', 'Status', 'Progress', 'Steps Completed', 'Total Steps', 'Last Activity', ...dynamicColumns]
+    const rows = filteredLeads.map(lead => [
+      lead.email,
+      lead.campaignStatus,
+      `${lead.stepsCompleted}/${lead.totalSteps}`,
+      lead.stepsCompleted,
+      lead.totalSteps,
+      lead.lastExecutedAt,
+      ...dynamicColumns.map(col => lead[col] || '')
+    ])
+    
+    const csv = [
       headers.join(','),
-      ...allLeads.map(lead => 
-        headers.map(header => {
-          const value = lead[header] || ''
-          // Escape quotes and wrap in quotes if contains comma
-          const escaped = value.replace(/"/g, '""')
-          return value.includes(',') ? `"${escaped}"` : escaped
-        }).join(',')
-      )
+      ...rows.map(row => row.map(cell => {
+        const str = String(cell)
+        return str.includes(',') ? `"${str.replace(/"/g, '""')}"` : str
+      }).join(','))
     ].join('\n')
     
-    const blob = new Blob([csvContent], { type: 'text/csv' })
-    const url = window.URL.createObjectURL(blob)
+    const blob = new Blob([csv], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `personalized-leads-${campaignId}.csv`
+    a.download = `campaign-${campaignId}-lead-journey.csv`
     document.body.appendChild(a)
     a.click()
-    window.URL.revokeObjectURL(url)
+    URL.revokeObjectURL(url)
     document.body.removeChild(a)
     
-    toast.success('CSV downloaded successfully!')
+    toast.success('CSV exported successfully!')
   }
-
-  const toggleCellExpansion = (rowIndex: number, headerIndex: number) => {
-    const cellKey = `${rowIndex}-${headerIndex}`
-    const newExpandedCells = new Set(expandedCells)
+  
+  // Calculate stats
+  const stats = useMemo(() => {
+    const total = leads.length
+    const active = leads.filter(l => l.campaignStatus === 'active').length
+    const completed = leads.filter(l => l.campaignStatus === 'completed').length
+    const replied = leads.filter(l => l.campaignStatus === 'replied').length
     
-    if (newExpandedCells.has(cellKey)) {
-      newExpandedCells.delete(cellKey)
-    } else {
-      newExpandedCells.add(cellKey)
-    }
-    
-    setExpandedCells(newExpandedCells)
-  }
-
-  if (isLoadingCampaign) {
+    return { total, active, completed, replied }
+  }, [leads])
+  
+  if (isLoadingCampaign || isLoadingLeads) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-500 mx-auto mb-4" />
-          <p className="text-gray-600">Loading campaign...</p>
+          <Loader2 className="h-8 w-8 animate-spin text-yellow-500 mx-auto mb-4" />
+          <p className="text-gray-600">Loading lead journey...</p>
         </div>
       </div>
     )
   }
-
-  if (!campaign) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center max-w-md">
-          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold mb-2">Campaign Not Found</h2>
-          <p className="text-gray-600 mb-4">The campaign you're looking for doesn't exist or has been deleted.</p>
-          <Button onClick={() => router.push('/campaigns')}>
-            Back to Campaigns
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
+  
   if (error) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center max-w-md">
-          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold mb-2">Error Loading Leads</h2>
-          <p className="text-red-600 mb-4">{error}</p>
-          <div className="space-y-3">
-            <Button onClick={fetchLeads} className="w-full">
-              Retry
+        <Card className="max-w-md">
+          <CardContent className="p-6 text-center">
+            <div className="text-red-500 mb-4">Error loading leads</div>
+            <Button onClick={() => router.push(`/campaigns/${campaignId}/dashboard`)}>
+              Back to Dashboard
             </Button>
-            <Button variant="outline" onClick={() => router.push('/campaigns')} className="w-full">
-              Back to Campaigns
-            </Button>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     )
   }
-
+  
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="w-full px-2">
-        {campaignInformation && (
-          <Card className="mb-6">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-xl text-gray-900">{campaign.name}
-              {campaignInformation.status === 'completed' && (
-                  <div className="text-sm text-green-600">
-                    ✅ Personalization completed successfully
-                  </div>
-                )}
-              </CardTitle>
-              <Button onClick={downloadCSV} disabled={allLeads.length === 0}>
-              <Download className="h-2 w-2 mr-2" />
-              Download CSV
-            </Button>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-600">Personalization Status</span>
-                  <Badge 
-                    className={
-                      campaignInformation.status === 'completed' 
-                        ? 'bg-green-100 text-green-800 border-green-200'
-                        : campaignInformation.status === 'failed'
-                        ? 'bg-red-100 text-red-800 border-red-200'
-                        : 'bg-yellow-100 text-yellow-800 border-yellow-200'
-                    }
-                  >
-                    {campaignInformation.status}
-                  </Badge>
-                </div>
-                
-                {campaignInformation.status !== 'completed' && (
-                  <>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">Progress</span>
-                      <div className="flex items-center space-x-2">
-                        <span className="font-medium">{campaignInformation.progress || 0}%</span>
-                        {isPolling && (
-                          <div className="flex space-x-1">
-                            <div className="w-1 h-1 bg-blue-500 rounded-full animate-pulse"></div>
-                            <div className="w-1 h-1 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }}></div>
-                            <div className="w-1 h-1 bg-blue-500 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }}></div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <Progress 
-                        value={campaignInformation.progress || 0} 
-                        className="h-3 bg-gray-200"
-                      />
-                      {isPolling && (
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-blue-200 to-transparent animate-pulse opacity-50"></div>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-gray-500">
-                      <span>{campaignInformation.currentPhase || 'Initializing...'}</span>
-                      {isPolling && (
-                        <span className="text-blue-600 animate-pulse">Live updates...</span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-[1600px] mx-auto space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => router.push(`/campaigns/${campaignId}/dashboard`)}
+                className="text-gray-600 hover:text-gray-900"
+              >
+                <ArrowLeft className="h-4 w-4 mr-1" />
+                Back to Dashboard
+              </Button>
+            </div>
+            <h1 className="text-2xl font-semibold text-gray-900">Lead Journey</h1>
+            <p className="text-sm text-gray-600">{campaign?.name || 'Campaign'}</p>
+          </div>
+        </div>
+        
         {/* Stats Cards */}
-        <div className="grid grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-4 gap-4">
           <Card>
             <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <Users className="h-4 w-4 text-blue-500" />
-                <span className="text-sm text-gray-600">Total Leads</span>
+              <div className="space-y-1">
+                <p className="text-sm text-gray-600">Total Leads</p>
+                <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
               </div>
-              <div className="text-2xl font-bold text-blue-600">{stats.total}</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <TrendingUp className="h-4 w-4 text-green-500" />
-                <span className="text-sm text-gray-600">Tier 1</span>
+              <div className="space-y-1">
+                <p className="text-sm text-gray-600">Active</p>
+                <p className="text-2xl font-bold text-yellow-600">{stats.active}</p>
               </div>
-              <div className="text-2xl font-bold text-green-600">{stats.tier1}</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <Clock className="h-4 w-4 text-yellow-500" />
-                <span className="text-sm text-gray-600">Tier 2</span>
+              <div className="space-y-1">
+                <p className="text-sm text-gray-600">Completed</p>
+                <p className="text-2xl font-bold text-green-600">{stats.completed}</p>
               </div>
-              <div className="text-2xl font-bold text-yellow-600">{stats.tier2}</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <AlertCircle className="h-4 w-4 text-red-500" />
-                <span className="text-sm text-gray-600">Tier 3</span>
+              <div className="space-y-1">
+                <p className="text-sm text-gray-600">Replied</p>
+                <p className="text-2xl font-bold text-blue-600">{stats.replied}</p>
               </div>
-              <div className="text-2xl font-bold text-red-600">{stats.tier3}</div>
             </CardContent>
           </Card>
         </div>
-
-        {/* Loading State */}
-        {isLoading && (
-          <div className="flex items-center justify-center py-12">
-            <div className="text-center">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-500 mx-auto mb-4" />
-              <p className="text-gray-600">Loading personalized leads...</p>
-            </div>
-          </div>
-        )}
-
-        {/* Leads Table */}
-        {!isLoading && allLeads.length > 0 && (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-lg">
-                  Personalized Leads ({filteredAndSortedLeads.length} of {allLeads.length} total)
-                </CardTitle>
-                <div className="flex items-center space-x-4">
-                  <div className="flex items-center space-x-2">
-                    <Search className="h-4 w-4 text-gray-400" />
-                    <Input
-                      placeholder="Search leads..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-64"
-                    />
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm text-gray-600">Show:</span>
-                    <Select value={pageSize.toString()} onValueChange={(value) => setPageSize(Number(value))}>
-                      <SelectTrigger className="w-20">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="50">50</SelectItem>
-                        <SelectItem value="100">100</SelectItem>
-                        <SelectItem value="250">250</SelectItem>
-                        <SelectItem value="500">500</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
+        
+        {/* Filters and Search */}
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-4">
+              <div className="flex-1 relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <Input
+                  placeholder="Search by email or name..."
+                  value={searchTerm}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value)
+                    setCurrentPage(1) // Reset to first page on search
+                  }}
+                  className="pl-10"
+                />
               </div>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="border-b border-gray-200">
-                      {headers.map((header, index) => (
-                        <th 
-                          key={index} 
-                          className="text-left p-3 font-medium text-gray-700 bg-gray-50 sticky top-0 cursor-pointer hover:bg-gray-100 transition-colors"
-                          onClick={() => handleSort(header)}
-                          style={{ minWidth: '150px', maxWidth: '300px' }}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="truncate">{header}</span>
-                            {sortColumn === header && (
-                              <span className="ml-2 text-xs">
-                                {sortDirection === 'asc' ? '↑' : '↓'}
-                              </span>
-                            )}
-                          </div>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginatedLeads.map((lead, rowIndex) => (
-                      <tr key={rowIndex} className="border-b border-gray-100 hover:bg-gray-50">
-                        {headers.map((header, headerIndex) => (
-                          <td key={headerIndex} className="p-3" style={{ minWidth: '150px', maxWidth: '300px' }}>
-                            <LeadCell
-                              value={lead[header] || ''}
-                              header={header}
-                              isExpanded={expandedCells.has(`${rowIndex}-${headerIndex}`)}
-                              onToggle={() => toggleCellExpansion(rowIndex, headerIndex)}
-                              maxWidth={280}
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between mt-6">
-                  <div className="text-sm text-gray-600">
-                    Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredAndSortedLeads.length)} of {filteredAndSortedLeads.length} results
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                      disabled={currentPage === 1}
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                      Previous
-                    </Button>
-                    <div className="flex items-center space-x-1">
-                      {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                        const pageNum = i + 1
-                        return (
-                          <Button
-                            key={pageNum}
-                            variant={currentPage === pageNum ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => setCurrentPage(pageNum)}
-                            className="w-8 h-8 p-0"
-                          >
-                            {pageNum}
-                          </Button>
-                        )
-                      })}
-                      {totalPages > 5 && (
-                        <span className="text-gray-500">...</span>
-                      )}
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                      disabled={currentPage === totalPages}
-                    >
-                      Next
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* No Leads State */}
-        {!isLoading && allLeads.length === 0 && campaignInformation?.status === 'completed' && (
-          <Card>
-            <CardContent className="p-8 text-center">
-              <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-semibold mb-2">No Leads Found</h3>
-              <p className="text-gray-600 mb-4">
-                The personalization is complete but no leads data was found.
-              </p>
-              <Button variant="outline" onClick={() => router.push('/campaigns')}>
-                Back to Campaigns
+              
+              <Select value={statusFilter} onValueChange={(value) => {
+                setStatusFilter(value)
+                setCurrentPage(1) // Reset to first page on filter
+              }}>
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue placeholder="All Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="replied">Replied</SelectItem>
+                  <SelectItem value="bounced">Bounced</SelectItem>
+                  <SelectItem value="failed">Failed</SelectItem>
+                </SelectContent>
+              </Select>
+              
+              <Button variant="outline" onClick={exportToCSV} disabled={leads.length === 0}>
+                <Download className="h-4 w-4 mr-2" />
+                Export CSV
               </Button>
-            </CardContent>
-          </Card>
-        )}
+            </div>
+          </CardContent>
+        </Card>
+        
+        {/* Leads Table */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg font-semibold">
+              Showing {filteredLeads.length} of {leads.length} leads
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {paginatedLeads.length === 0 ? (
+              <div className="text-center py-12 text-gray-500">
+                <Users className="h-12 w-12 mx-auto mb-3 text-gray-400" />
+                <p>No leads found matching your filters</p>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse">
+                    <thead>
+                      <tr className="border-b border-gray-200">
+                        <th className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                          Email
+                        </th>
+                        {dynamicColumns.map(col => (
+                          <th 
+                            key={col} 
+                            className={`text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap ${
+                              col.toLowerCase().includes('personalized_content') || col.toLowerCase().includes('content')
+                                ? 'w-[350px]'
+                                : 'w-[180px]'
+                            }`}
+                          >
+                            {col.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                          </th>
+                        ))}
+                        <th className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                          Status
+                        </th>
+                        <th className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                          Progress
+                        </th>
+                        <th className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                          Last Activity
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {paginatedLeads.map((lead, index) => (
+                        <tr key={`${lead.email}-${index}`} className="hover:bg-gray-50">
+                          <td className="py-3 px-4">
+                            <div className="flex items-center">
+                              <span className="text-sm font-medium text-gray-900">{lead.email}</span>
+                              <CopyButton value={lead.email} />
+                            </div>
+                          </td>
+                          {dynamicColumns.map(col => {
+                            const value = lead[col] || '-'
+                            const isLongText = typeof value === 'string' && value.length > 100
+                            const isContentField = col.toLowerCase().includes('personalized_content') || col.toLowerCase().includes('content')
+                            
+                            return (
+                              <td 
+                                key={col} 
+                                className={`py-3 px-4 align-top ${
+                                  isContentField
+                                    ? 'w-[350px]'
+                                    : 'w-[180px]'
+                                }`}
+                              >
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <div className={`text-sm text-gray-600 ${
+                                        isLongText 
+                                          ? 'line-clamp-3 cursor-help break-words' 
+                                          : 'break-words'
+                                      }`}>
+                                        {value}
+                                      </div>
+                                    </TooltipTrigger>
+                                    {isLongText && (
+                                      <TooltipContent 
+                                        className="max-w-md p-3 text-sm break-words whitespace-normal"
+                                        side="top"
+                                      >
+                                        <p className="font-medium mb-2">{col.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</p>
+                                        <p>{value}</p>
+                                      </TooltipContent>
+                                    )}
+                                  </Tooltip>
+                                </TooltipProvider>
+                              </td>
+                            )
+                          })}
+                          <td className="py-3 px-4">
+                            <StatusBadge status={lead.campaignStatus} />
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="space-y-1 min-w-[120px]">
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs text-gray-600">
+                                  {lead.stepsCompleted}/{lead.totalSteps} steps
+                                </span>
+                                <span className="text-xs text-gray-500">
+                                  {lead.totalSteps && parseInt(lead.totalSteps) > 0
+                                    ? `${Math.round((parseInt(lead.stepsCompleted) / parseInt(lead.totalSteps)) * 100)}%`
+                                    : '0%'}
+                                </span>
+                              </div>
+                              {/* <Progress 
+                                value={lead.totalSteps && parseInt(lead.totalSteps) > 0
+                                  ? (parseInt(lead.stepsCompleted) / parseInt(lead.totalSteps)) * 100
+                                  : 0}
+                                className="h-1.5"
+                              /> */}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="text-sm text-gray-600">
+                              {formatDateDistance(lead.lastExecutedAt)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                
+                {/* Pagination */}
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-200">
+                    <p className="text-sm text-gray-600">
+                      Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredLeads.length)} of {filteredLeads.length} results
+                    </p>
+                    
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                        disabled={currentPage === 1}
+                      >
+                        <ChevronLeft className="h-4 w-4 mr-1" />
+                        Previous
+                      </Button>
+                      
+                      <div className="flex items-center gap-1">
+                        <span className="text-sm text-gray-600">
+                          Page {currentPage} of {totalPages}
+                        </span>
+                      </div>
+                      
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                        disabled={currentPage === totalPages}
+                      >
+                        Next
+                        <ChevronRight className="h-4 w-4 ml-1" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   )
-} 
+}

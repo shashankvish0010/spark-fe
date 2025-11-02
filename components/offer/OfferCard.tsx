@@ -1,22 +1,35 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { 
-  Briefcase, 
-  Calendar, 
-  ExternalLink, 
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Briefcase,
+  Calendar,
+  MoreVertical,
   Edit,
   Trash2,
   Play,
   CheckCircle,
   Clock,
-  Pencil
-} from "lucide-react"
-import { cn } from "@/lib/utils"
-import { Offer } from "@/src/types/offer"
+  Pencil,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Offer } from "@/src/types/offer";
+import { Progress } from "@/components/ui/progress";
 
 interface OfferCardProps {
   offer: Offer;
@@ -26,164 +39,106 @@ interface OfferCardProps {
   isDeleting?: boolean;
 }
 
-export default function OfferCard({ 
-  offer, 
-  onEdit, 
-  onDelete, 
+export default function OfferCard({
+  offer,
+  onEdit,
+  onDelete,
   onApply,
-  isDeleting = false
+  isDeleting = false,
 }: OfferCardProps) {
-  const [isHovered, setIsHovered] = useState(false)
-  
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return 'bg-green-100 text-green-800 border-green-200'
-      case 'draft':
-        return 'bg-yellow-100 text-yellow-800 border-yellow-200'
-      default:
-        return 'bg-gray-100 text-gray-800 border-gray-200'
-    }
-  }
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <CheckCircle className="h-3 w-3" />
-      case 'draft':
-        return <Clock className="h-3 w-3" />
-      default:
-        return <Clock className="h-3 w-3" />
-    }
-  }
-
   const getCompletionPercentage = () => {
-    const hasIcp = !!offer.icpSubmissionId
-    const promptCount = offer.promptIds.length
-    return Math.round(((hasIcp ? 1 : 0) + promptCount) / 4 * 100)
-  }
+    const promptCount = offer.promptIds.length;
+    return Math.round(((promptCount) / 3) * 100);
+  };
+  const completionPercentage = getCompletionPercentage();
 
   return (
-    <Card 
-      className={cn(
-        "group hover:shadow-md transition-all duration-200 border-l-4 relative",
-        offer.status === 'completed' ? 'border-l-green-500' : 'border-l-yellow-500'
-      )}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
-      {/* Hover Edit Icon */}
-      {isHovered && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="absolute top-2 right-2 z-10 h-8 w-8 p-0 bg-white/90 hover:bg-white shadow-md opacity-0 animate-in fade-in-0 duration-200"
-          onClick={() => onEdit(offer.id)}
-        >
-          <Pencil className="h-4 w-4 text-gray-600" />
-        </Button>
-      )}
-      
-      <CardHeader className="p-4 pb-3">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-yellow-50 group-hover:bg-yellow-100 transition-colors">
-              <Briefcase className="h-5 w-5 text-yellow-600" />
-            </div>
-            <div>
-              <CardTitle className="text-lg font-semibold text-gray-900 group-hover:text-yellow-700 transition-colors">
-                {offer.name}
-              </CardTitle>
-            </div>
+    <Card className="flex flex-col justify-between h-full shadow-sm hover:shadow-lg transition-shadow duration-200">
+      <CardHeader className="flex-row items-start justify-between p-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-yellow-50">
+            <Briefcase className="h-5 w-5 text-yellow-600" />
           </div>
-          <div className="flex items-center gap-1">
-              <Calendar className="h-3 w-3" />
-              <span className="text-xs text-gray-500">{new Date(offer.createdAt).toLocaleDateString()}</span>
-            </div>
+          <div>
+            <CardTitle className="text-lg font-semibold text-gray-900">
+              {offer.name}
+            </CardTitle>
+            <Badge
+              variant={offer.status === "completed" ? "default" : "outline"}
+              className={cn(
+                "mt-1",
+                offer.status === "completed"
+                  ? "bg-green-100 text-green-800"
+                  : "bg-yellow-100 text-yellow-800"
+              )}
+            >
+              {offer.status === "completed" ? (
+                <CheckCircle className="h-3 w-3 mr-1" />
+              ) : (
+                <Clock className="h-3 w-3 mr-1" />
+              )}
+              {offer.status}
+            </Badge>
+          </div>
         </div>
-      </CardHeader>
-      
-      <CardContent className="p-4 pt-0">
-        <div className="space-y-4">
-          {/* Progress indicator */}
-          <div className="space-y-2">
-            <div className="flex justify-between text-xs text-gray-600">
-              <span>Completion</span>
-              <span>{getCompletionPercentage()}%</span>
-            </div>
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div 
-                className="bg-gradient-to-r from-yellow-500 to-yellow-600 h-2 rounded-full transition-all duration-300"
-                style={{ width: `${getCompletionPercentage()}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Steps status */}
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="flex items-center gap-2">
-              <div className={cn(
-                "w-2 h-2 rounded-full",
-                offer.icpSubmissionId ? "bg-green-500" : "bg-gray-300"
-              )} />
-              <span className="text-gray-600">ICP Form</span>
-            </div>
-            {offer.promptIds.slice(0, 3).map((_, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <div className={cn(
-                  "w-2 h-2 rounded-full",
-                  offer.promptIds[index] ? "bg-green-500" : "bg-gray-300"
-                )} />
-                <span className="text-gray-600">Prompt {index + 1}</span>
-              </div>
-            ))}
-            {/* Fill remaining slots if less than 3 prompts */}
-            {offer.promptIds.length < 3 && (
-              Array.from({ length: 3 - offer.promptIds.length }).map((_, index) => (
-                <div key={`empty-${index}`} className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-gray-300" />
-                  <span className="text-gray-600">Prompt {offer.promptIds.length + index + 1}</span>
-                </div>
-              ))
-            )}
-          </div>
-
-          {/* Actions */}
-          <div className="flex gap-2 pt-2">
-            <Button
-              onClick={() => onEdit(offer.id)}
-              variant="outline"
-              size="sm"
-              className="flex-1"
-            >
-              <Edit className="h-3 w-3 mr-1" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-8 w-8">
+              <MoreVertical className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => onEdit(offer.id)}>
+              <Pencil className="h-4 w-4 mr-2" />
               Edit
-            </Button>
-            
-            {offer.status === 'completed' && (
-              <Button
-                onClick={() => onApply(offer.id)}
-                size="sm"
-                className="flex-1 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm"
-              >
-                <Play className="h-3 w-3 mr-1" />
-                Apply
-              </Button>
-            )}
-            
-            <Button
+            </DropdownMenuItem>
+            <DropdownMenuItem
               onClick={() => onDelete(offer.id)}
-              variant="outline"
-              size="sm"
-              className="text-red-600 hover:text-red-700 hover:bg-red-50"
               disabled={isDeleting}
+              className="text-red-600"
             >
-              <Trash2 className="h-3 w-3" />
-            </Button>
+              <Trash2 className="h-4 w-4 mr-2" />
+              {isDeleting ? "Deleting..." : "Delete"}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </CardHeader>
+
+      <CardContent className="p-4 pt-0">
+        <p className="text-sm text-gray-600 mb-4 line-clamp-2">
+          {offer.description || "No description provided."}
+        </p>
+        <div className="space-y-2">
+          <div className="flex justify-between text-xs text-gray-600">
+            <span>Completion</span>
+            <span>{completionPercentage}%</span>
           </div>
+          <Progress value={completionPercentage} className="h-2" />
         </div>
       </CardContent>
+
+      <CardFooter className="flex justify-between items-center p-4 bg-gray-50">
+        <div className="flex items-center gap-1 text-xs text-gray-500">
+          <Calendar className="h-3 w-3" />
+          <span>{new Date(offer.createdAt).toLocaleDateString()}</span>
+        </div>
+        {offer.status === "completed" ? (
+          <Button
+            onClick={() => onApply(offer.id)}
+            size="sm"
+            className="bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm"
+          >
+            <Play className="h-3 w-3 mr-1" />
+            Apply
+          </Button>
+        ) : (
+          <Button onClick={() => onEdit(offer.id)} size="sm" variant="outline">
+            <Edit className="h-3 w-3 mr-1" />
+            Continue
+          </Button>
+        )}
+      </CardFooter>
     </Card>
-  )
+  );
 }
 

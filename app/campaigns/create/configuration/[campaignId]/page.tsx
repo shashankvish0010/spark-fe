@@ -6,22 +6,19 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Separator } from "@/components/ui/separator"
 import { Checkbox } from "@/components/ui/checkbox"
-import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar, Pause } from "lucide-react"
+import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar, Pause, CheckCircle } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys, useCampaign, usePersonalizationProgress, useCampaignDailyLimit } from "@/features/campaigns"
+import { useCampaignOfferExists } from "@/src/features/ai"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCampaignNavigation } from "@/src/hooks/use-campaign-navigation"
 import { useCampaignCreationStore } from "@/stores/campaign-creation-store"
-import { Badge } from "@/components/ui/badge"
-import { useIcpSubmissions } from "@/features/icp"
-import { CustomForm } from "@/components/CustomForm"
+import { SupportedLanguage } from "@/src/types/language"
 
 const DAYS_OF_WEEK = [
   { value: "monday", label: "Monday" },
@@ -32,69 +29,6 @@ const DAYS_OF_WEEK = [
   { value: "saturday", label: "Saturday" },
   { value: "sunday", label: "Sunday" },
 ]
-
-export enum SupportedLanguage {
-  ENGLISH = 'English',
-  ALBANIAN = 'Albanian',
-  AMHARIC = 'Amharic',
-  ARABIC = 'Arabic',
-  ARMENIAN = 'Armenian',
-  BENGALI = 'Bengali',
-  BOSNIAN = 'Bosnian',
-  BULGARIAN = 'Bulgarian',
-  BURMESE = 'Burmese',
-  CATALAN = 'Catalan',
-  CHINESE = 'Chinese',
-  CROATIAN = 'Croatian',
-  CZECH = 'Czech',
-  DANISH = 'Danish',
-  DUTCH = 'Dutch',
-  ESTONIAN = 'Estonian',
-  FINNISH = 'Finnish',
-  FRENCH = 'French',
-  GEORGIAN = 'Georgian',
-  GERMAN = 'German',
-  GREEK = 'Greek',
-  GUJARATI = 'Gujarati',
-  HINDI = 'Hindi',
-  HUNGARIAN = 'Hungarian',
-  ICELANDIC = 'Icelandic',
-  INDONESIAN = 'Indonesian',
-  ITALIAN = 'Italian',
-  JAPANESE = 'Japanese',
-  KANNADA = 'Kannada',
-  KAZAKH = 'Kazakh',
-  KOREAN = 'Korean',
-  LATVIAN = 'Latvian',
-  LITHUANIAN = 'Lithuanian',
-  MACEDONIAN = 'Macedonian',
-  MALAY = 'Malay',
-  MALAYALAM = 'Malayalam',
-  MARATHI = 'Marathi',
-  MONGOLIAN = 'Mongolian',
-  NORWEGIAN = 'Norwegian',
-  PERSIAN = 'Persian',
-  POLISH = 'Polish',
-  PORTUGUESE = 'Portuguese',
-  PUNJABI = 'Punjabi',
-  ROMANIAN = 'Romanian',
-  RUSSIAN = 'Russian',
-  SERBIAN = 'Serbian',
-  SLOVAK = 'Slovak',
-  SLOVENIAN = 'Slovenian',
-  SOMALI = 'Somali',
-  SPANISH = 'Spanish',
-  SWAHILI = 'Swahili',
-  SWEDISH = 'Swedish',
-  TAGALOG = 'Tagalog',
-  TAMIL = 'Tamil',
-  TELUGU = 'Telugu',
-  THAI = 'Thai',
-  TURKISH = 'Turkish',
-  UKRAINIAN = 'Ukrainian',
-  URDU = 'Urdu',
-  VIETNAMESE = 'Vietnamese'
-}
 
 const SENDING_WINDOWS = {
   "business-hours": {
@@ -142,164 +76,42 @@ export default function ConfigurationPage() {
       aiResponses: false,
       trackEngagement: false,
     },
-    prompts: {
-      generalPrompt: "",
-      replyPrompt: "",
-      messagePrompt: ""
-    }
   })
   
   const [isProcessing, setIsProcessing] = useState(false)
-  const [showIcpForm, setShowIcpForm] = useState(false)
-  const [icpFormCompleted, setIcpFormCompleted] = useState(false)
   
   // Hooks
   const syncConfigMutation = useSyncCampaignConfig()
   const updateStatusMutation = useUpdateCampaignStatus()
   const queryClient = useQueryClient()
   
-  // Get campaign data to check clustering configuration
+  // Get campaign data
   const { data: campaign } = useCampaign(campaignId)
   
   // Get campaign daily limit
   const { data: dailyLimitData, isLoading: dailyLimitLoading, error: dailyLimitError } = useCampaignDailyLimit(campaignId)
   
-  const { data: icpSubmissions, isLoading: icpLoading } = useIcpSubmissions(campaignId)
+  // Check if campaign has an associated offer using the new API
+  const { data: campaignOfferData, isLoading: isLoadingOfferCheck } = useCampaignOfferExists(campaignId)
+  const hasAssociatedOffer = campaignOfferData?.exists ?? false
   
-  // Get personalization progress if clustering is enabled
+  // Get personalization progress if campaign has associated offer
   const { data: personalizationProgress } = usePersonalizationProgress(
     campaign?.personalizationJobId || null, 
-    !!campaign?.personalizationJobId && !!campaign?.config?.clustering
+    !!campaign?.personalizationJobId && hasAssociatedOffer
   )
-  
-  // Check if clustering is enabled
-  const isClusteringEnabled = campaign?.config?.clustering || false
   
   // Check if personalization is completed (100% progress)
   const isPersonalizationCompleted = personalizationProgress?.status === 'completed' && personalizationProgress?.progress === 100
   
-  // Check if launch button should be disabled
-  const isLaunchDisabled = isClusteringEnabled && !isPersonalizationCompleted
+  // Check if campaign is completed
+  const isCampaignCompleted = campaign?.status === CampaignStatus.COMPLETED
   
-  // Check if campaign can be launched (not clustering or personalization completed)
-  const canLaunchCampaign = !isClusteringEnabled || isPersonalizationCompleted
+  // Check if launch button should be disabled (if offer is associated, wait for personalization, or if completed)
+  const isLaunchDisabled = isCampaignCompleted || (hasAssociatedOffer && !isPersonalizationCompleted)
   
-  // Check if ICP form is completed for this campaign - using API data
-  useEffect(() => {
-    if (icpSubmissions && icpSubmissions.length > 0) {
-      setIcpFormCompleted(true)
-    } else {
-      setIcpFormCompleted(false)
-    }
-  }, [icpSubmissions])
-
-  // Load prompts from ICP step data (store first, then API fallback)
-  useEffect(() => {
-    // Wait for component to mount and store to hydrate
-    if (!isMounted) {
-      console.log('⏳ Waiting for component to mount...')
-      return
-    }
-
-    // Only load prompts if they're currently empty (don't overwrite user edits)
-    const currentPromptsEmpty = 
-      !formData.prompts.generalPrompt && 
-      !formData.prompts.replyPrompt && 
-      !formData.prompts.messagePrompt
-
-    if (!currentPromptsEmpty) {
-      console.log('✅ Prompts already populated, skipping load')
-      return // Don't overwrite if user has already edited prompts
-    }
-
-    console.log('🔍 Checking for prompts...', {
-      hasStoreData: !!steps.icp?.formData,
-      storeDataKeys: steps.icp?.formData ? Object.keys(steps.icp.formData) : [],
-      storePrompts: steps.icp?.formData ? {
-        hasGeneral: !!steps.icp.formData.generalPrompt,
-        hasReply: !!steps.icp.formData.replyPrompt,
-        hasMessage: !!steps.icp.formData.messagePrompt,
-        generalPromptLength: steps.icp.formData.generalPrompt?.length || 0,
-        replyPromptLength: steps.icp.formData.replyPrompt?.length || 0,
-        messagePromptLength: steps.icp.formData.messagePrompt?.length || 0,
-        // Also check formResponse nested structure
-        hasFormResponse: !!steps.icp.formData.formResponse,
-        formResponseHasPrompts: steps.icp.formData.formResponse ? {
-          hasGeneral: !!steps.icp.formData.formResponse.generalPrompt,
-          hasReply: !!steps.icp.formData.formResponse.replyPrompt,
-          hasMessage: !!steps.icp.formData.formResponse.messagePrompt
-        } : null
-      } : null,
-      hasApiData: !!(icpSubmissions && icpSubmissions.length > 0),
-      apiSubmissionsLength: icpSubmissions?.length || 0,
-      apiPrompts: icpSubmissions && icpSubmissions.length > 0 ? {
-        hasGeneral: !!icpSubmissions[0].generalPrompt,
-        hasReply: !!icpSubmissions[0].replyPrompt,
-        hasMessage: !!icpSubmissions[0].messagePrompt,
-        generalPromptLength: icpSubmissions[0].generalPrompt?.length || 0,
-        replyPromptLength: icpSubmissions[0].replyPrompt?.length || 0,
-        messagePromptLength: icpSubmissions[0].messagePrompt?.length || 0
-      } : null
-    })
-
-    // Priority 1: Check Zustand store first (fastest)
-    const icpStepData = steps.icp?.formData
-    
-    // Check both top-level and nested formResponse for prompts
-    const storeGeneralPrompt = icpStepData?.generalPrompt || icpStepData?.formResponse?.generalPrompt
-    const storeReplyPrompt = icpStepData?.replyPrompt || icpStepData?.formResponse?.replyPrompt
-    const storeMessagePrompt = icpStepData?.messagePrompt || icpStepData?.formResponse?.messagePrompt
-    
-    const storeHasPrompts = storeGeneralPrompt || storeReplyPrompt || storeMessagePrompt
-    
-    if (storeHasPrompts) {
-      console.log('📝 Loading prompts from Zustand store:', {
-        source: icpStepData?.generalPrompt ? 'top-level' : 'formResponse',
-        generalPrompt: storeGeneralPrompt ? `${storeGeneralPrompt.substring(0, 50)}...` : 'empty',
-        replyPrompt: storeReplyPrompt ? `${storeReplyPrompt.substring(0, 50)}...` : 'empty',
-        messagePrompt: storeMessagePrompt ? `${storeMessagePrompt.substring(0, 50)}...` : 'empty'
-      })
-      setFormData(prev => ({
-        ...prev,
-        prompts: {
-          generalPrompt: storeGeneralPrompt || "",
-          replyPrompt: storeReplyPrompt || "",
-          messagePrompt: storeMessagePrompt || ""
-        }
-      }))
-      return
-    }
-
-    // Priority 2: Fallback to API data if store doesn't have prompts
-    if (icpSubmissions && icpSubmissions.length > 0) {
-      const latestSubmission = icpSubmissions[0] // Get the most recent submission
-      const apiHasPrompts = latestSubmission.generalPrompt || latestSubmission.replyPrompt || latestSubmission.messagePrompt
-      
-      if (apiHasPrompts) {
-        console.log('📝 Loading prompts from API (fallback):', {
-          generalPrompt: latestSubmission.generalPrompt ? `${latestSubmission.generalPrompt.substring(0, 50)}...` : 'empty',
-          replyPrompt: latestSubmission.replyPrompt ? `${latestSubmission.replyPrompt.substring(0, 50)}...` : 'empty',
-          messagePrompt: latestSubmission.messagePrompt ? `${latestSubmission.messagePrompt.substring(0, 50)}...` : 'empty'
-        })
-        setFormData(prev => ({
-          ...prev,
-          prompts: {
-            generalPrompt: latestSubmission.generalPrompt || "",
-            replyPrompt: latestSubmission.replyPrompt || "",
-            messagePrompt: latestSubmission.messagePrompt || ""
-          }
-        }))
-        return
-      }
-    }
-
-    console.log('⚠️ No prompts found in store or API data', {
-      storeData: steps.icp?.formData,
-      storeDataStringified: JSON.stringify(steps.icp?.formData, null, 2),
-      apiSubmissions: icpSubmissions,
-      apiSubmissionsStringified: icpSubmissions ? JSON.stringify(icpSubmissions[0], null, 2) : null
-    })
-  }, [steps.icp, icpSubmissions, isMounted])
+  // Check if campaign can be launched (not associated with offer or personalization completed, and not completed)
+  const canLaunchCampaign = !isCampaignCompleted && (!hasAssociatedOffer || isPersonalizationCompleted)
   
   useEffect(() => {
     setIsMounted(true)
@@ -400,15 +212,15 @@ export default function ConfigurationPage() {
         }
       })
       
-      // Determine the status based on clustering configuration
+      // Determine the status based on offer association
       let targetStatus: CampaignStatus
       
-      if (isClusteringEnabled) {
-        // If clustering is enabled, set status to paused until personalization is complete
+      if (hasAssociatedOffer) {
+        // If campaign has associated offer, set status to paused until personalization is complete
         targetStatus = CampaignStatus.PAUSED
         toast.info('Campaign launched but paused until personalization is complete')
       } else {
-        // If clustering is disabled, set status to running
+        // If no offer is associated, set status to running
         targetStatus = CampaignStatus.RUNNING
         toast.success('Campaign launched successfully!')
       }
@@ -446,12 +258,6 @@ export default function ConfigurationPage() {
 
   // Handle AI response toggle with ICP validation
   const handleAiResponseToggle = (checked: boolean) => {
-    if (checked && !icpFormCompleted) {
-      // Show ICP form first
-      setShowIcpForm(true)
-      return
-    }
-    
     // Allow toggle if ICP is completed or disabling
     setFormData(prev => ({
       ...prev,
@@ -461,8 +267,6 @@ export default function ConfigurationPage() {
   
   // Handle ICP form completion
   const handleIcpFormComplete = () => {
-    setShowIcpForm(false)
-    setIcpFormCompleted(true)
     // Enable AI responses after ICP completion
     setFormData(prev => ({
       ...prev,
@@ -488,20 +292,19 @@ export default function ConfigurationPage() {
           Back to Campaigns
         </Link>
         <h1 className="text-2xl font-bold">Configure Campaign Settings</h1>
-        <p className="text-gray-600 mt-2">Step 4 of 4: Set up your campaign parameters and launch</p>
+        <p className="text-gray-600 mt-2">Step 3 of 3: Set up your campaign parameters and launch</p>
       </div>
 
       {/* Progress */}
       <div className="mb-8">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 4 of 4</span>
+          <span>Step 3 of 3</span>
           <span>100%</span>
         </div>
         <Progress value={100} className="h-2" />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
-          <span>ICP</span>
           <span>Upload</span>
           <span>Config</span>
         </div>
@@ -737,81 +540,9 @@ export default function ConfigurationPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5" />
-              AI Prompts
-            </CardTitle>
-            <CardDescription>
-              Configure AI prompts for your campaign. These are automatically populated from your ICP form submission.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="general-prompt">General Instructions</Label>
-              <Textarea
-                id="general-prompt"
-                placeholder="General instructions for AI behavior and response handling..."
-                value={formData.prompts.generalPrompt}
-                onChange={(e) => setFormData(prev => ({
-                  ...prev,
-                  prompts: { ...prev.prompts, generalPrompt: e.target.value }
-                }))}
-                rows={4}
-                className="resize-none"
-              />
-              <p className="text-xs text-gray-500">
-                Define general agentic behavior and instructions for the AI system
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="reply-prompt">Reply Messages</Label>
-              <Textarea
-                id="reply-prompt"
-                placeholder="Configure how the AI should respond to incoming messages and replies..."
-                value={formData.prompts.replyPrompt}
-                onChange={(e) => setFormData(prev => ({
-                  ...prev,
-                  prompts: { ...prev.prompts, replyPrompt: e.target.value }
-                }))}
-                rows={4}
-                className="resize-none"
-              />
-              <p className="text-xs text-gray-500">
-                Configure how the AI should respond to incoming messages and replies
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="message-prompt">First Messages</Label>
-              <Textarea
-                id="message-prompt"
-                placeholder="Set guidelines for generating initial outreach messages and personalization..."
-                value={formData.prompts.messagePrompt}
-                onChange={(e) => setFormData(prev => ({
-                  ...prev,
-                  prompts: { ...prev.prompts, messagePrompt: e.target.value }
-                }))}
-                rows={4}
-                className="resize-none"
-              />
-              <p className="text-xs text-gray-500">
-                Set guidelines for generating initial outreach messages and personalization
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
             <CardTitle>Advanced Settings</CardTitle>
             <CardDescription>
               Configure advanced options for better campaign performance.
-              {!icpFormCompleted && (
-                <span className="text-amber-600 ml-2">
-                  ICP form required for AI responses
-                </span>
-              )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -819,17 +550,11 @@ export default function ConfigurationPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Label htmlFor="ai-responses">Enable AI responses (Coming Soon)</Label>
-                  {!icpFormCompleted && (
-                    <Badge variant="secondary" className="text-xs">
-                      ICP Required
-                    </Badge>
-                  )}
                 </div>
                 <Switch
                   id="ai-responses"
                   checked={formData.advancedSettings.aiResponses}
                   onCheckedChange={handleAiResponseToggle}
-                  // disabled={!icpFormCompleted && formData.advancedSettings.aiResponses}
                   disabled={true}
                 />
               </div>
@@ -848,13 +573,13 @@ export default function ConfigurationPage() {
           </CardContent>
         </Card>
 
-        {/* Clustering Information */}
-        {isClusteringEnabled && (
+        {/* Offer Association Information */}
+        {hasAssociatedOffer && (
           <div className="mt-4 p-4 border border-amber-200 rounded-lg bg-amber-50">
             <div className="flex items-start space-x-2">
               <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5" />
               <div className="text-sm text-amber-800">
-                <strong>Clustering Enabled:</strong> This campaign uses AI clustering for personalized messaging.
+                <strong>Offer Associated:</strong> This campaign has an associated offer for personalized messaging.
                 {personalizationProgress && (
                   <div className="mt-2">
                     <div className="flex items-center justify-between mb-1">
@@ -915,17 +640,26 @@ export default function ConfigurationPage() {
             <Button 
               onClick={handleLaunchCampaign}
               disabled={isProcessing || syncConfigMutation.isPending || updateStatusMutation.isPending || isLaunchDisabled}
-              className="min-w-[120px]"
+              className={`min-w-[120px] ${
+                isCampaignCompleted 
+                  ? 'bg-green-600 hover:bg-green-700 text-white' 
+                  : ''
+              }`}
             >
               {isProcessing || syncConfigMutation.isPending || updateStatusMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Launching...
                 </>
+              ) : isCampaignCompleted ? (
+                <>
+                  <CheckCircle className="mr-2 h-4 w-4" />
+                  Completed
+                </>
               ) : (
                 <>
-                  {isClusteringEnabled ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
-                  {isClusteringEnabled ? 'Launch & Pause' : 'Launch Campaign'}
+                  {hasAssociatedOffer ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
+                  {hasAssociatedOffer ? 'Launch & Pause' : 'Launch Campaign'}
                 </>
               )}
             </Button>
@@ -940,18 +674,6 @@ export default function ConfigurationPage() {
           </div>
         </div>
       </div>
-
-      {showIcpForm && (
-        <CustomForm
-          onFormClose={() => setShowIcpForm(false)}
-          onFormComplete={handleIcpFormComplete}
-          isOpen={showIcpForm}
-          campaignId={campaignId}
-          onOpenChange={setShowIcpForm}
-          existingResponses={icpSubmissions}
-          submissionId={icpSubmissions?.[0]?.id}
-        />
-      )}
     </div>
   )
 } 

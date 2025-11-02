@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -15,7 +15,7 @@ import {
   Lightbulb
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { VariableDropdown } from "@/components/VariableDropdown"
+import { AddVariableModal } from "@/components/modals/AddVariableModal"
 
 interface PromptEditorProps {
   label: string;
@@ -23,7 +23,7 @@ interface PromptEditorProps {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
-  onSave: () => Promise<void>;
+  onSave: (value: string, variables: string[]) => Promise<void>;
   isLoading?: boolean;
   isSaved?: boolean;
   error?: string;
@@ -43,18 +43,39 @@ export default function PromptEditor({
   isSaved = false,
   error,
   maxLength = 8000,
-  variables = [],
+  variables: initialVariables = [],
   className
 }: PromptEditorProps) {
   const [showVariables, setShowVariables] = useState(false)
+  const [variables, setVariables] = useState(initialVariables)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const handleSave = async () => {
     if (!value.trim()) return
     try {
-      await onSave()
+      await onSave(value, variables)
     } catch (err) {
       console.error('Failed to save prompt:', err)
     }
+  }
+
+  const handleInsertVariable = (variable: string) => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+
+    const start = textarea.selectionStart
+    const end = textarea.selectionEnd
+    const text = textarea.value
+    const newText = `${text.substring(0, start)}{{${variable}}}${text.substring(end)}`
+
+    onChange(newText)
+
+    // Move cursor to after the inserted variable
+    setTimeout(() => {
+      textarea.focus({ preventScroll: true })
+      const newCursorPosition = start + `{{${variable}}}`.length
+      textarea.setSelectionRange(newCursorPosition, newCursorPosition)
+    }, 0)
   }
 
   const characterCount = value.length
@@ -80,23 +101,22 @@ export default function PromptEditor({
             </p>
           </div>
           
-          {variables.length > 0 && (
+          <AddVariableModal variables={variables} onSave={setVariables}>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setShowVariables(!showVariables)}
               className="text-yellow-600 hover:text-yellow-700 border-yellow-200 hover:border-yellow-300"
             >
               <Lightbulb className="h-4 w-4 mr-1" />
-              Variables
+              Add Variables
             </Button>
-          )}
+          </AddVariableModal>
         </div>
       </CardHeader>
 
       <CardContent className="p-4 space-y-4">
-        {/* Variables dropdown */}
-        {showVariables && variables.length > 0 && (
+        {/* Variables display */}
+        {variables.length > 0 && (
           <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
             <div className="flex items-center gap-2 mb-2">
               <Info className="h-4 w-4 text-yellow-600" />
@@ -108,10 +128,7 @@ export default function PromptEditor({
                   key={variable}
                   variant="secondary"
                   className="cursor-pointer hover:bg-yellow-100 text-yellow-800"
-                  onClick={() => {
-                    const newValue = value + (value.endsWith(' ') ? '' : ' ') + variable
-                    onChange(newValue)
-                  }}
+                  onClick={() => handleInsertVariable(variable)}
                 >
                   {variable}
                 </Badge>
@@ -126,6 +143,7 @@ export default function PromptEditor({
             Prompt Content
           </Label>
           <Textarea
+            ref={textareaRef}
             id="prompt-textarea"
             placeholder={placeholder}
             value={value}

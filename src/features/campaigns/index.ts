@@ -44,9 +44,16 @@ export type {
   CampaignAnalyticsTiming,
   CampaignAnalyticsData,
   CampaignAnalyticsResponse,
-  CampaignAnalyticsNodeProgressData,
-  CampaignAnalyticsNodeProgressResponse,
-  CampaignProgressQueryParams,
+  CampaignAnalyticsResponseNew,
+  CampaignAnalyticsDayData,
+  // Campaign progress types
+  CampaignProgressData,
+  CampaignProgressResponse,
+  CampaignChannelsProgressResponse,
+  // Lead states types
+  LeadState,
+  CampaignLeadStatesResponse,
+  LeadStatesFilters,
 } from './calls';
 
 // Re-export enums
@@ -59,7 +66,12 @@ export { campaignKeys } from './hooks';
 export { usePersonalizationProgress } from './hooks';
 
 // Re-export analytics hooks
-export { useCampaignChannelsProgress, useCampaignAnalyticsProgress } from './hooks';
+export { 
+  useCampaignChannelsProgress, 
+  useCampaignAnalytics,
+  useCampaignProgress,
+  useCampaignLeadStates,
+} from './hooks';
 
 // Re-export new API hooks
 export { useUpdateSequence, useGetCampaignSequence, useUpdateUserScript } from './hooks'; 

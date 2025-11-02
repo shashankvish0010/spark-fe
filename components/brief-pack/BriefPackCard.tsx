@@ -58,9 +58,8 @@ export default function BriefPackCard({
   }
 
   const getCompletionPercentage = () => {
-    const hasIcp = !!briefPack.icpSubmissionId
     const promptCount = briefPack.promptIds.length
-    return Math.round(((hasIcp ? 1 : 0) + promptCount) / 4 * 100)
+    return Math.round((promptCount / 3) * 100)
   }
 
   return (
@@ -121,13 +120,6 @@ export default function BriefPackCard({
 
           {/* Steps status */}
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="flex items-center gap-2">
-              <div className={cn(
-                "w-2 h-2 rounded-full",
-                briefPack.icpSubmissionId ? "bg-green-500" : "bg-gray-300"
-              )} />
-              <span className="text-gray-600">ICP Form</span>
-            </div>
             {briefPack.promptIds.slice(0, 3).map((_, index) => (
               <div key={index} className="flex items-center gap-2">
                 <div className={cn(

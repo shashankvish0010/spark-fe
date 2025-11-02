@@ -12,7 +12,7 @@ export interface UserPrompt {
   id: string;
   prompt: string;
   type: PromptType;
-  variables: string[];
+  variables?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -51,20 +51,19 @@ export interface PromptData {
   id: string;
   prompt: string;
   type: PromptType;
-  variables: string[];
+  variables?: string[];
   createdAt: string;
   updatedAt: string;
 }
 
 export interface SyncOfferPromptsRequest {
-  icpSubmissionFormId: string;
   userPromptsIds: string[];
   name: string;
+  icpSubmissionFormId: string;
 }
 
 export interface SyncOfferPromptsData {
   id: string;
-  icpSubmissionFormId: string;
   prompts: string[];
   createdAt: string;
 }
@@ -90,9 +89,27 @@ export interface SyncOfferPromptsResponse {
   data: SyncOfferPromptsData;
 }
 
+// Campaign Offer Mapping interfaces
+export interface CampaignOfferMapping {
+  id: string;
+  offerId: string;
+  variables: Record<string, string>;
+  campaign: any; // Campaign entity object
+  offer: any; // IcpPromptsMapping entity object
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CampaignOfferExistsResponse {
+  success: boolean;
+  exists: boolean;
+  data: CampaignOfferMapping | null;
+}
+
 // Chat Types
 export interface StartChatBody {
   channelType: 'LinkedIn' | 'Email';
+  variablesToMap?: Record<string, string>;
 }
 
 export interface ContinueChatBody extends StartChatBody {
@@ -156,6 +173,18 @@ export const promptCalls = {
     return response.data;
   },
 
+  // Sync Campaign With Offer
+  syncCampaignWithOffer: async (id: string, data: { campaignId: string, variables?: Record<string, string> }): Promise<any> => {
+    const response = await apiClient.post(API_ENDPOINTS.PROMPTS.SYNC_CAMPAIGN(id), data);
+    return response.data;
+  },
+
+  // Get Prompts for Offer
+  getPromptsForOffer: async (id: string): Promise<any> => {
+    const response = await apiClient.get(API_ENDPOINTS.PROMPTS.GET_PROMPTS(id));
+    return response.data;
+  },
+
   // Start or Continue Chat for ICP Prompts
   startOrContinueChat: async (
     recordId: string,
@@ -164,6 +193,19 @@ export const promptCalls = {
     const response = await apiClient.post(API_ENDPOINTS.PROMPTS.CHAT_START(recordId), body, {
       timeout: 60000, // 60 second timeout for AI processing
     });
+    return response.data;
+  },
+
+  deleteOfferPrompt: async (id: string): Promise<DeletePromptResponse> => {
+    const response = await apiClient.delete(
+      API_ENDPOINTS.PROMPTS.DELETE_OFFER_PROMPT(id)
+    );
+    return response.data;
+  },
+
+  // Check if campaign has associated offer
+  checkCampaignOfferExists: async (campaignId: string): Promise<CampaignOfferExistsResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.PROMPTS.CAMPAIGN_OFFER_EXISTS(campaignId));
     return response.data;
   },
 };

@@ -1,14 +1,17 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { useRouter, useParams } from "next/navigation"
+import { useRouter, useParams, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Loader2, Edit, ArrowLeft, MessageSquare } from "lucide-react"
+import { Loader2, Edit, ArrowLeft, MessageSquare, Save } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useOfferStore } from "@/src/stores/offer-store"
-import { usePromptChat } from "@/src/features/ai/hooks"
+import { usePromptChat, briefKeys } from "@/src/features/ai/hooks"
+import { useQueryClient } from "@tanstack/react-query"
+import { invalidateQueries } from "@/lib/query-client"
 import SimulatorChat from "@/components/offer/SimulatorChat"
+import { MapVariablesModal } from "@/components/modals/MapVariablesModal"
 
 interface ChatMessage {
   id: string;
@@ -21,12 +24,15 @@ interface ChatMessage {
 export default function OfferSimulatorPage() {
   const router = useRouter()
   const params = useParams()
+  const searchParams = useSearchParams()
   const offerId = params.id as string
+  const queryClient = useQueryClient()
 
   // Store
   const {
     name: offerName,
     setCurrentStep,
+    markStepCompleted,
   } = useOfferStore()
 
   // Chat API hook
@@ -37,13 +43,22 @@ export default function OfferSimulatorPage() {
   const [recordId, setRecordId] = useState<string | null>(null)
   const [channelType] = useState<'LinkedIn' | 'Email'>('LinkedIn')
   const [chatStarted, setChatStarted] = useState(false)
+  const [isMapVariablesModalOpen, setIsMapVariablesModalOpen] = useState(false)
+  const [variables, setVariables] = useState<string[]>([])
+  const [mappedVariables, setMappedVariables] = useState<Record<string, string> | undefined>()
 
-  // Get recordId from store
+  // Get recordId and variables from store
   useEffect(() => {
     const promptsStepData = useOfferStore.getState().steps.prompts
     const storedRecordId = promptsStepData.responseData?.recordId as string | undefined
     if (storedRecordId) {
       setRecordId(storedRecordId)
+    }
+    const storedVariables = promptsStepData.responseData?.variables as Record<string, string[]> | undefined;
+    if (storedVariables) {
+      const allVariables = Object.values(storedVariables).flat();
+      const uniqueVariables = [...new Set(allVariables)];
+      setVariables(uniqueVariables);
     }
   }, [])
 
@@ -53,25 +68,29 @@ export default function OfferSimulatorPage() {
   }, [setCurrentStep])
 
   // Map chat history from API to ChatMessage format
-  const mapChatHistoryToMessages = useCallback((chatHistory: { role: 'system' | 'user'; message: string }[]): ChatMessage[] => {
+  const mapChatHistoryToMessages = useCallback((chatHistory: { role: 'assistant' | 'user'; message: string }[]): ChatMessage[] => {
     return chatHistory.map((entry, index) => ({
       id: `${Date.now()}-${index}`,
-      role: entry.role === 'system' ? 'assistant' : 'user',
+      role: entry.role,
       content: entry.message,
       timestamp: new Date().toISOString()
     }))
   }, [])
 
-  const handleStartChat = useCallback(async () => {
+  const handleStartChat = useCallback(async (mappedVariables?: Record<string, string>) => {
     if (!recordId) {
       toast.error('Record ID not found. Please complete the prompts step first.')
       return
     }
+    setMappedVariables(mappedVariables)
 
     try {
       const response = await chat({
         recordId,
-        body: { channelType }
+        body: { 
+          channelType,
+          variablesToMap: mappedVariables
+        }
       })
 
       const chatMessages = mapChatHistoryToMessages(response.data.chatHistory)
@@ -101,7 +120,8 @@ export default function OfferSimulatorPage() {
         recordId,
         body: {
           channelType,
-          userResponse: message
+          userResponse: message,
+          variablesToMap: mappedVariables
         }
       })
 
@@ -122,8 +142,48 @@ export default function OfferSimulatorPage() {
     }
   }
 
+  const handleInitiateChat = () => {
+    if (variables.length > 0) {
+      setIsMapVariablesModalOpen(true);
+    } else {
+      handleStartChat();
+    }
+  };
+
   const handleEditPrompts = () => {
-    router.push(`/campaigns/offer/${offerId}/prompts`)
+    // Preserve query parameters when navigating to prompts
+    const campaignId = searchParams.get('campaignId')
+    const fromUploadLead = searchParams.get('fromUploadLead')
+    
+    let navUrl = `/campaigns/offer/${offerId}/prompts`
+    if (campaignId && fromUploadLead) {
+      navUrl += `?campaignId=${campaignId}&fromUploadLead=true`
+    }
+    
+    router.push(navUrl)
+  }
+
+  const handleSaveToCampaign = () => {
+    const campaignId = searchParams.get('campaignId')
+    const fromUploadLead = searchParams.get('fromUploadLead')
+    
+    if (!campaignId || !fromUploadLead) {
+      toast.error('Campaign ID not found. Cannot save to campaign.')
+      return
+    }
+
+    // Mark simulator step as completed
+    markStepCompleted('simulator', {
+      offerId: offerId,
+      saved: true
+    })
+
+    // Invalidate briefs/offers query to refetch the list with the new offer
+    invalidateQueries(queryClient, briefKeys.lists())
+    
+    // Redirect back to uploadLead step with offerId
+    router.push(`/campaigns/create/uploadLead/${campaignId}?offerId=${offerId}`)
+    toast.success('Offer saved to campaign successfully!')
   }
 
   // Validate offer ID
@@ -168,8 +228,19 @@ export default function OfferSimulatorPage() {
               <Edit className="h-4 w-4 mr-2" />
               Edit Prompts
             </Button>
+            {searchParams.get('fromUploadLead') && searchParams.get('campaignId') && (
+              <Button
+                onClick={handleSaveToCampaign}
+                variant="outline"
+                size="sm"
+                className="hover:bg-gray-50 border-green-500 text-green-700 hover:bg-green-50"
+              >
+                <Save className="h-4 w-4 mr-2" />
+                Save to Campaign
+              </Button>
+            )}
             <Button
-              onClick={handleStartChat}
+              onClick={handleInitiateChat}
               disabled={!recordId || isChatLoading || chatStarted}
               className="bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm"
             >
@@ -199,6 +270,14 @@ export default function OfferSimulatorPage() {
           className="h-full"
         />
       </div>
+      <MapVariablesModal
+        isOpen={isMapVariablesModalOpen}
+        variables={variables}
+        onClose={() => setIsMapVariablesModalOpen(false)}
+        onSave={(mappedVariables) => {
+          handleStartChat(mappedVariables)
+        }}
+      />
     </div>
   )
 }

@@ -26,8 +26,8 @@ const routes = [
     icon: MessageSquare,
   },
   {
-    name: "Brief Pack",
-    path: "/campaigns/brief",
+    name: "Offer",
+    path: "/campaigns/offer",
     icon: Briefcase,
   },
   {

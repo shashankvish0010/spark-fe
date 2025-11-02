@@ -14,7 +14,7 @@ export const useCampaignNavigation = () => {
   } = useCampaignCreationStore();
 
   // Get step order for navigation
-  const stepOrder = ['create', 'channels', 'icp', 'uploadLead', 'configuration'] as const;
+  const stepOrder = ['create', 'channels', 'uploadLead', 'configuration'] as const;
   
   // Get current step index
   const getCurrentStepIndex = () => {

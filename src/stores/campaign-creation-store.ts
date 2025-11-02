@@ -29,6 +29,8 @@ export interface UploadLeadData {
   isUploadComplete?: boolean;
   csvDataSaved?: boolean;
   jobId?: string | null;
+  selectedOffer?: any;
+  variableMapping?: Record<string, string>;
   
   // NEW: Track sequencer creation flow
   sequencerCreationFlow?: {
@@ -50,7 +52,6 @@ export interface CampaignCreationState {
   steps: {
     create: CampaignStepData;
     channels: CampaignStepData;
-    icp: CampaignStepData;
     uploadLead: CampaignStepData;
     configuration: CampaignStepData;
   };
@@ -125,7 +126,6 @@ const initialState = {
   steps: {
     create: { ...initialStepData },
     channels: { ...initialStepData },
-    icp: { ...initialStepData },
     uploadLead: { ...initialStepData },
     configuration: { ...initialStepData },
   },
@@ -149,7 +149,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             [step]: {
-              ...state.steps[step],
+              ...(state.steps[step] || initialStepData),
               ...data,
               lastUpdated: Date.now(),
             },
@@ -162,7 +162,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             [step]: {
-              ...state.steps[step],
+              ...(state.steps[step] || initialStepData),
               status: 'completed',
               responseData,
               hasChanges: false,
@@ -177,7 +177,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             [step]: {
-              ...state.steps[step],
+              ...(state.steps[step] || initialStepData),
               status: 'in_progress',
               lastUpdated: Date.now(),
             },
@@ -190,7 +190,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             [step]: {
-              ...state.steps[step],
+              ...(state.steps[step] || initialStepData),
               status: 'error',
               lastUpdated: Date.now(),
             },
@@ -203,7 +203,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             [step]: {
-              ...state.steps[step],
+              ...(state.steps[step] || initialStepData),
               formData,
               lastUpdated: Date.now(),
             },
@@ -216,7 +216,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             [step]: {
-              ...state.steps[step],
+              ...(state.steps[step] || initialStepData),
               hasChanges: true,
               lastUpdated: Date.now(),
             },
@@ -230,28 +230,42 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
 
       canNavigateToStep: (step) => {
         const state = get();
-        const stepOrder = ['create', 'channels', 'icp', 'uploadLead', 'configuration'];
+        const stepOrder = ['create', 'channels', 'uploadLead', 'configuration'];
         const currentIndex = stepOrder.indexOf(state.currentStep);
         const targetIndex = stepOrder.indexOf(step);
         
         // Can navigate to previous steps or next step if current is completed
         if (targetIndex <= currentIndex) return true;
         if (targetIndex === currentIndex + 1) {
-          return state.steps[state.currentStep].status === 'completed';
+          const currentStepData = state.steps[state.currentStep];
+          if (!currentStepData) return false;
+          return currentStepData.status === 'completed';
         }
         return false;
       },
 
       getStepStatus: (step) => {
-        return get().steps[step].status;
+        const stepData = get().steps[step];
+        if (!stepData) {
+          return 'not_started' as StepStatus;
+        }
+        return stepData.status;
       },
 
       isStepCompleted: (step) => {
-        return get().steps[step].status === 'completed';
+        const stepData = get().steps[step];
+        if (!stepData) {
+          return false;
+        }
+        return stepData.status === 'completed';
       },
 
       hasStepChanges: (step) => {
-        return get().steps[step].hasChanges;
+        const stepData = get().steps[step];
+        if (!stepData) {
+          return false;
+        }
+        return stepData.hasChanges;
       },
 
       resetCampaignCreation: () => {
@@ -273,9 +287,9 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             uploadLead: {
-              ...state.steps.uploadLead,
+              ...(state.steps.uploadLead || initialStepData),
               formData: {
-                ...state.steps.uploadLead.formData,
+                ...(state.steps.uploadLead?.formData || {}),
                 ...data,
               },
               lastUpdated: Date.now(),
@@ -286,6 +300,9 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
 
       getUploadLeadData: () => {
         const state = get();
+        if (!state.steps.uploadLead) {
+          return null;
+        }
         return state.steps.uploadLead.formData as UploadLeadData || null;
       },
 
@@ -294,7 +311,7 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             uploadLead: {
-              ...state.steps.uploadLead,
+              ...(state.steps.uploadLead || initialStepData),
               formData: undefined,
               lastUpdated: Date.now(),
             },
@@ -313,9 +330,9 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
           steps: {
             ...state.steps,
             uploadLead: {
-              ...state.steps.uploadLead,
+              ...(state.steps.uploadLead || initialStepData),
               formData: {
-                ...state.steps.uploadLead.formData,
+                ...(state.steps.uploadLead?.formData || {}),
                 sequencerCreationFlow: flowData,
               },
               lastUpdated: Date.now(),
@@ -327,6 +344,9 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
       // NEW: Smart navigation for sequencer flow
       getSequencerNavigationPath: () => {
         const state = get();
+        if (!state.steps.uploadLead) {
+          return null;
+        }
         const uploadLeadData = state.steps.uploadLead.formData as UploadLeadData;
         
         if (uploadLeadData?.sequencerCreationFlow?.isNewSequencer) {
@@ -388,8 +408,6 @@ export const useCampaignCreationStore = create<CampaignCreationState>()(
               status: step.status,
               lastUpdated: step.lastUpdated,
               hasChanges: step.hasChanges,
-              // Include formData for ICP step to persist CSV recommendations
-              ...(key === 'icp' && step.formData ? { formData: step.formData } : {}),
             }
           ])
         ),

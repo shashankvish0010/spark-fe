@@ -147,7 +147,6 @@ export default function CreateCampaignPage() {
         <div className="flex justify-between mt-4 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
-          <span>ICP</span>
           <span>Upload</span>
           <span>Config</span>
         </div>
@@ -268,22 +267,8 @@ export default function CreateCampaignPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex text-xl items-center gap-2">
-              <Target className="h-5 w-5 text-green-600" />
-              2. Define ICP
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-gray-600">
-              Tell us about your ideal customer profile to optimize your campaign targeting.
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex text-xl items-center gap-2">
               <Upload className="h-5 w-5 text-purple-600" />
-              3. Upload Leads
+              2. Upload Leads
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -297,7 +282,7 @@ export default function CreateCampaignPage() {
           <CardHeader>
             <CardTitle className="flex text-xl items-center gap-2">
               <Settings className="h-5 w-5 text-orange-600" />
-              4. Configure Settings
+              3. Configure Settings
             </CardTitle>
           </CardHeader>
           <CardContent>

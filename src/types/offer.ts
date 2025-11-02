@@ -2,7 +2,6 @@ export interface Offer {
   id: string;
   name: string;
   description: string;
-  icpSubmissionId: string | null;
   promptIds: string[];
   status: 'draft' | 'completed';
   createdAt: string;
@@ -17,7 +16,6 @@ export interface CreateOfferRequest {
 export interface UpdateOfferRequest {
   name?: string;
   description?: string;
-  icpSubmissionId?: string | null;
   promptIds?: string[];
   status?: 'draft' | 'completed';
 }
@@ -55,7 +53,6 @@ export interface OfferState {
     id: string;
     name: string;
     description: string;
-    icpSubmissionId: string | null;
     promptIds: string[];
   }) => void;
   

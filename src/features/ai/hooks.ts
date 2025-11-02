@@ -13,7 +13,9 @@ import {
   type BriefPacksResponse,
   type BriefPackResponse,
   type StartChatBody,
-  type ContinueChatBody
+  type ContinueChatBody,
+  type CampaignOfferExistsResponse,
+  UserPromptsResponse
 } from './calls';
 import { createQueryKeys, optimisticUpdate, invalidateQueries, removeQueries } from '@/lib/query-client';
 
@@ -153,6 +155,21 @@ export const useDeletePrompt = () => {
   });
 };
 
+export const useDeleteOfferPrompt = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: promptCalls.deleteOfferPrompt,
+    onSuccess: () => {
+      toast.success('Offer prompt deleted successfully!');
+      invalidateQueries(queryClient, briefKeys.lists());
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || 'Failed to delete offer prompt');
+    },
+  });
+};
+
 // Sync offer prompts mutation
 export const useSyncOfferPrompts = () => {
   const queryClient = useQueryClient();
@@ -162,12 +179,41 @@ export const useSyncOfferPrompts = () => {
     onSuccess: (response) => {
       // Invalidate prompts list to refetch
       invalidateQueries(queryClient, promptKeys.lists());
+      // Invalidate briefs/offers list to refetch - new offer was created
+      invalidateQueries(queryClient, briefKeys.lists());
       
       toast.success('Offer prompts synced successfully!');
     },
     onError: (error: any) => {
       toast.error(error?.message || 'Failed to sync offer prompts');
     },
+  });
+};
+
+export const useSyncCampaignWithOffer = () => {
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string, data: { campaignId: string, variables?: Record<string, string> } }) => 
+      promptCalls.syncCampaignWithOffer(id, data),
+  });
+};
+
+export const useGetPromptsForOffer = (id: string, options?: any) => {
+  return useQuery({
+    queryKey: ["prompts", id],
+    queryFn: () => promptCalls.getPromptsForOffer(id),
+    enabled: !!id,
+    select: (data: UserPromptsResponse) => data.data,
+    ...options,
+  });
+};
+
+// Check if campaign has associated offer
+export const useCampaignOfferExists = (campaignId: string, options?: any) => {
+  return useQuery<CampaignOfferExistsResponse>({
+    queryKey: ["campaign-offer-exists", campaignId],
+    queryFn: () => promptCalls.checkCampaignOfferExists(campaignId),
+    enabled: !!campaignId,
+    ...options,
   });
 };
 

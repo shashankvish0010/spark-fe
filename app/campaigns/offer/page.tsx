@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -20,11 +20,12 @@ import {
 } from "lucide-react"
 import { useOfferStore } from "@/src/stores/offer-store"
 import { OfferCard } from "@/components/offer"
-import { useBriefs } from "@/src/features/ai"
+import { useBriefs, useDeleteOfferPrompt } from "@/src/features/ai"
 import { toast } from "sonner"
 
 export default function OffersPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [searchTerm, setSearchTerm] = useState("")
   const [isCreating, setIsCreating] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -33,6 +34,8 @@ export default function OffersPage() {
 
   // Store
   const { resetOfferCreation } = useOfferStore()
+
+  const deleteOfferPromptMutation = useDeleteOfferPrompt();
 
   // Fetch briefs with pagination
   const { data: briefsData, isLoading, error } = useBriefs({ page, limit })
@@ -53,8 +56,17 @@ export default function OffersPage() {
       // Reset store for new offer
       resetOfferCreation()
       
-      // Navigate directly to ICP step
-      router.push(`/campaigns/offer/${offerId}/icp`)
+      // Preserve query parameters if coming from uploadLead
+      const campaignId = searchParams.get('campaignId')
+      const fromUploadLead = searchParams.get('fromUploadLead')
+      
+      let navUrl = `/campaigns/offer/${offerId}/icp`
+      if (campaignId && fromUploadLead) {
+        navUrl += `?campaignId=${campaignId}&fromUploadLead=true`
+      }
+      
+      // Navigate to ICP step first
+      router.push(navUrl)
       
       toast.success("Starting Offer creation...")
     } catch (error) {
@@ -79,27 +91,23 @@ export default function OffersPage() {
       id: offer.id,
       name: offer.name,
       description: offer.description || "",
-      icpSubmissionId: offer.icpSubmissionId,
-      promptIds: offer.promptIds
+      promptIds: offer.promptIds, // Pass the full prompts array
     })
 
-    // Navigate to ICP step
+    // Navigate to ICP step first
     router.push(`/campaigns/offer/${offerId}/icp`)
   }
 
   const handleDeleteOffer = async (offerId: string) => {
-    setDeletingId(offerId)
+    setDeletingId(offerId);
     try {
-      // Mock implementation - replace with actual API call when backend is ready
-      console.log('Deleting Offer:', offerId)
-      toast.success("Offer deleted successfully!")
+      await deleteOfferPromptMutation.mutateAsync(offerId);
     } catch (error) {
-      console.error('Failed to delete Offer:', error)
-      toast.error("Failed to delete Offer")
+      // Error is already handled by the hook's onError
     } finally {
-      setDeletingId(null)
+      setDeletingId(null);
     }
-  }
+  };
 
   const handleApplyOffer = (offerId: string) => {
     // For now, just show a toast - future implementation will open campaign selection

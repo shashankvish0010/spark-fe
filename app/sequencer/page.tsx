@@ -387,8 +387,38 @@ export default function SequencerPage() {
 
   // Handle variable dropdown logic
   const handleMessageChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value
+    let value = e.target.value
     const cursorPos = e.target.selectionStart || 0
+    
+    // Check if user typed $per and instantly replace with {{personalized_content}}
+    if (value.includes('$per')) {
+      const lastIndex = value.lastIndexOf('$per')
+      const textAfter = value.substring(lastIndex + 4)
+      
+      // Only replace if $per is at the end or followed by whitespace/newline
+      if (textAfter === '' || /^\s/.test(textAfter)) {
+        const beforePer = value.substring(0, lastIndex)
+        const replacement = '{{personalized_content}}'
+        value = beforePer + replacement + textAfter
+        
+        // Update the node data with replaced value
+        updateNodeData(selectedNode?.id || '', { message: value })
+        
+        // Update cursor position after replacement
+        setTimeout(() => {
+          if (textareaRef.current) {
+            textareaRef.current.value = value
+            const newCursorPos = beforePer.length + replacement.length
+            textareaRef.current.setSelectionRange(newCursorPos, newCursorPos)
+            textareaRef.current.focus()
+          }
+        }, 0)
+        
+        // Don't show variable dropdown for $per
+        setShowVariableDropdown(false)
+        return
+      }
+    }
     
     // Check if user typed $var
     if (value.includes('$var')) {

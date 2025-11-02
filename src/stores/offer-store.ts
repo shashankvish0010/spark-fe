@@ -37,9 +37,13 @@ const migrateFromBriefPack = () => {
           offerId: parsed.state.briefPackId || null,
           name: parsed.state.name || '',
           description: parsed.state.description || '',
-          currentStep: parsed.state.currentStep || 'icp',
+          currentStep: 'icp',
           isEditMode: parsed.state.isEditMode || false,
-          steps: parsed.state.steps || initialState.steps,
+          steps: {
+            icp: parsed.state.steps?.icp || { ...initialStepData },
+            prompts: parsed.state.steps?.prompts || { ...initialStepData },
+            simulator: parsed.state.steps?.simulator || { ...initialStepData },
+          },
         };
         // Save to new store
         localStorage.setItem('offer-store', JSON.stringify({ state: migrated, version: 0 }));
@@ -81,15 +85,11 @@ export const useOfferStore = create<OfferState>()(
           description: data.description,
           isEditMode: true,
           steps: {
-            icp: {
-              ...initialStepData,
-              status: data.icpSubmissionId ? 'completed' : 'not_started',
-              responseData: data.icpSubmissionId ? { submissionId: data.icpSubmissionId } : undefined,
-            },
+            icp: { ...initialStepData },
             prompts: {
               ...initialStepData,
-              status: data.promptIds.length > 0 ? 'completed' : 'not_started',
-              responseData: data.promptIds.length > 0 ? { promptIds: data.promptIds } : undefined,
+              status: data.promptIds && data.promptIds.length > 0 ? 'completed' : 'not_started',
+              responseData: data.promptIds ? { promptIds: data.promptIds } : undefined,
             },
             simulator: { ...initialStepData },
           },
@@ -235,9 +235,6 @@ export const useOfferStore = create<OfferState>()(
               status: step.status,
               lastUpdated: step.lastUpdated,
               hasChanges: step.hasChanges,
-              // Include formData for ICP step to persist submission data
-              ...(key === 'icp' && step.formData ? { formData: step.formData } : {}),
-              // Include responseData for all steps to persist API responses
               ...(step.responseData ? { responseData: step.responseData } : {}),
             }
           ])

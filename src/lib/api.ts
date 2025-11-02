@@ -456,12 +456,11 @@ export const API_ENDPOINTS = {
     RUNNING: '/api/v1/scheduler/campaigns/running',
     // Campaign progress endpoint
     PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}`,
-    CHANNELS_PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}/channels`,
-    // Campaign channels progress endpoint
-    // CHANNELS_PROGRESS: (id: string) => `/api/v1/campaigns/${id}/channels-progress`,
+    CHANNELS_PROGRESS: (id: string) => `/api/v1/progress/campaign/${id}/channels-progress`,
     // Campaign analytics endpoints
-    ANALYTICS: (id: string) => `/api/v1/analytics/campaign/${id}`,
-    ANALYTICS_PROGRESS: (id: string) => `/api/v1/analytics/campaign/${id}/progress`,
+    ANALYTICS: (id: string) => `/api/v1/progress/campaign/${id}/analytics`,
+    // Lead states endpoint
+    LEAD_STATES: (id: string) => `/api/v1/progress/campaign/${id}/lead-states`,
   },
   CAMPAIGN_SETTINGS: {
     GENERAL: (id: string) => `/api/v1/campaign-settings/${id}/general`,
@@ -512,7 +511,11 @@ export const API_ENDPOINTS = {
     BASE: '/api/v1/prompts/prompts',
     BY_ID: (id: string) => `/api/v1/prompts/prompts/${id}`,
     SYNC_OFFER: '/api/v1/prompts/offer-prompts/sync',
+    SYNC_CAMPAIGN: (id: string) => `/api/v1/prompts/offer-prompts/sync-campaign/${id}`,
+    GET_PROMPTS: (id: string) => `/api/v1/prompts/offer-prompts/${id}/prompts`,
     CHAT_START: (recordId: string) => `/api/v1/prompts/chat/start/${recordId}`,
+    DELETE_OFFER_PROMPT: (id: string) => `/api/v1/prompts/offer-prompts/${id}`,
+    CAMPAIGN_OFFER_EXISTS: (campaignId: string) => `/api/v1/prompts/campaign-offer-exists/${campaignId}`,
   },
   BRIEFS: {
     BASE: '/api/v1/prompts/briefs',

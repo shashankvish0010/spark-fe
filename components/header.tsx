@@ -8,20 +8,16 @@ import { InboxNotification } from "@/components/InboxNotification"
 
 const getPageTitle = (pathname: string) => {
   // Check for specific brief pack routes first
-  if (pathname.match(/^\/campaigns\/brief\/[^\/]+\/icp$/)) {
-    return "ICP Form"
-  }
-
-  if (pathname.match(/^\/campaigns\/brief\/[^\/]+\/prompts$/)) {
+  if (pathname.match(/^\/campaigns\/offer\/[^\/]+\/prompts$/)) {
     return "AI Prompts Configuration"
   }
 
-  if (pathname.match(/^\/campaigns\/brief\/[^\/]+\/simulator$/)) {
+  if (pathname.match(/^\/campaigns\/offer\/[^\/]+\/simulator$/)) {
     return "Real-Life Simulator"
   }
 
   // Check for exact brief page
-  if (pathname === "/campaigns/brief") {
+  if (pathname === "/campaigns/offer") {
     return "Campaign Brief Packs"
   }
 

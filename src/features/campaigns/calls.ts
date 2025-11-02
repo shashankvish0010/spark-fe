@@ -371,7 +371,23 @@ export interface OverallMetrics {
   clickRate: number;
 }
 
+// Updated CampaignChannelsProgressResponse to match new API structure
 export interface CampaignChannelsProgressResponse {
+  success: boolean;
+  data: {
+    channels: {
+      email: { steps: ChannelStep[] };
+      linkedin: { steps: ChannelStep[]; conditionalFlows?: LinkedInConditionalFlows };
+    };
+    overallMetrics: {
+      totalLeads: number;
+      totalReplies: number;
+    };
+  };
+}
+
+// Keep old interface for backward compatibility if needed elsewhere
+export interface CampaignChannelsProgressResponseLegacy {
   success: boolean;
   data: {
     campaignId: string;
@@ -924,32 +940,74 @@ export interface CampaignAnalyticsResponse {
   data: CampaignAnalyticsData;
 }
 
-export interface CampaignProgressQueryParams {
-  nodeId?: string;
-  channelType?: 'email' | 'sms';
+// New CampaignAnalytics types for date-based analytics endpoint
+export interface CampaignAnalyticsDayData {
+  date: string;
+  emailsSent: number;
+  linkedInConnectionsSent: number;
+  linkedInMessagesSent: number;
+  inMailsSent: number;
+  connectionAccepted: number;
+  repliesReceived: number;
+  emailReplies: number;
+  linkedInReplies: number;
+  leadsCompleted: number;
 }
 
-export interface CampaignAnalyticsNodeProgressData {
-  // Common fields
-  totalLeads?: number;
-  
-  // If channelType and nodeId provided:
-  nodeId?: string;
-  progressPercentage?: number;
-  reachedLeads?: number;
-  sentEmails?: number; // for email channel
-  sentSMS?: number;    // for SMS channel
-  repliesReceived?: number;
-  
-  // If no channelType/nodeId (overall progress):
-  overallProgress?: number;
-  status?: string;
-  processedLeads?: number;
-}
-
-export interface CampaignAnalyticsNodeProgressResponse {
+export interface CampaignAnalyticsResponseNew {
   success: boolean;
-  data: CampaignAnalyticsNodeProgressData;
+  campaignId: string;
+  campaignName: string;
+  startDate: string;
+  endDate: string;
+  analytics: CampaignAnalyticsDayData[];
+}
+
+// Lead States API Types
+export interface LeadState {
+  // === CORE IDENTIFIERS (Always Required) ===
+  email: string;
+  user_provider_id: string;
+  primaryIdentifier: string;
+  
+  // === CAMPAIGN EXECUTION STATE (System-managed) ===
+  campaignStatus: string;  // 'pending' | 'active' | 'completed' | 'replied' | 'bounced' | 'failed'
+  currentNode: string;      // e.g., 'node_2'
+  stepsCompleted: string;
+  totalSteps: string;
+  lastExecutedAt: string;
+  completedAt: string;
+  repliedAt: string;
+  replyChannel: string;     // 'email' | 'linkedin' | null
+  
+  // === ENRICHMENT TRACKING (System-managed) ===
+  enrichmentStatus: string;
+  enrichmentAttempts: string;
+  lastEnrichmentAttempt: string;
+  
+  // === METADATA ===
+  createdAt: string;
+  
+  // === DYNAMIC CSV COLUMNS ===
+  // All other CSV columns (firstName, lastName, company, etc.) are mapped here
+  [key: string]: string;
+}
+
+export interface CampaignLeadStatesResponse {
+  success: boolean;
+  campaignId: string;
+  status?: string;
+  limit: number;
+  offset: number;
+  leads: LeadState[];
+  total?: number; // Total count for pagination
+}
+
+export interface LeadStatesFilters {
+  status?: 'pending' | 'active' | 'completed' | 'replied' | 'bounced' | 'failed' | 'all';
+  limit?: number;
+  offset?: number;
+  search?: string;  // Client-side filter
 }
 
 // Campaign Progress API Types
@@ -981,7 +1039,72 @@ export interface EmailProgressStep {
   lastSentAt: string | null;
 }
 
+// Updated CampaignProgressData to match new API structure
 export interface CampaignProgressData {
+  campaignId: string;
+  status: string;
+  currentPhase: string;
+  progress: {
+    percentage: number;
+    totalLeads: number;
+    processedLeads: number;
+    activeLeads: number;
+    completedLeads: number;
+    repliedLeads: number;
+    failedLeads: number;
+    emailsSent: number;
+    emailsFailed: number;
+    emailsQueued: number;
+    emailsDelivered: number;
+    emailsBounced: number;
+    emailsOpened: number;
+    emailsClicked: number;
+    repliesReceived: number;
+    linkedinConnectionsSent: number;
+    linkedinConnectionsAccepted: number;
+    linkedinMessagesSent: number;
+    linkedinInMailsSent: number;
+    linkedinFailed: number;
+    linkedinRepliesReceived: number;
+  };
+  enhancedProgress: {
+    overallPercentage: number;
+    totalSteps: number;
+    emailProgress: any[];
+    linkedinProgress: any[];
+    linkedinActionProgress: any[];
+    inmailProgress: any[];
+    smsProgress: any[];
+  };
+  timing: {
+    startedAt: string | null;
+    completedAt: string | null;
+    lastUpdated: string;
+    nextExecutionTime: string;
+    lastExecutionTime: string;
+    estimatedTimeRemaining: number | null;
+  };
+  performance: {
+    averageEmailsPerMinute: number;
+    openRate: number;
+    clickRate: number;
+    replyRate: number;
+    bounceRate: number;
+    linkedinAcceptanceRate: number;
+    linkedinReplyRate: number;
+  };
+  campaign: {
+    name: string;
+    processingMethod: string | null;
+    isFollowUpDay: boolean;
+    currentStepId: string | null;
+  };
+  error: string | null;
+  retryCount: number;
+}
+
+// Keep old interface for backward compatibility if needed elsewhere
+export interface CampaignProgressDataLegacy {
   campaignId: string;
   status: ProgressStatusType;
   currentPhase: keyof typeof ExecutionPhase;
@@ -1313,23 +1436,25 @@ export const campaignCalls = {
     return response.data;
   },
 
-  // Get campaign progress (polling)
-  getCampaignAnalyticsProgress: async (
-    campaignId: string, 
-    params?: CampaignProgressQueryParams
-  ): Promise<CampaignAnalyticsNodeProgressResponse> => {
-    try {
-      const queryParams = new URLSearchParams();
-      if (params?.nodeId) queryParams.append('nodeId', params.nodeId);
-      if (params?.channelType) queryParams.append('channelType', params.channelType);
-      
-      const url = `${API_ENDPOINTS.CAMPAIGNS.ANALYTICS_PROGRESS(campaignId)}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-      const response = await apiClient.get(url);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching campaign analytics progress:', error);
-      throw error;
-    }
+  // Get campaign analytics with date-based metrics
+  getCampaignAnalytics: async (campaignId: string): Promise<CampaignAnalyticsResponseNew> => {
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.ANALYTICS(campaignId));
+    return response.data;
+  },
+
+  // Get campaign lead states
+  getCampaignLeadStates: async (
+    campaignId: string,
+    filters?: LeadStatesFilters
+  ): Promise<CampaignLeadStatesResponse> => {
+    const params = new URLSearchParams();
+    if (filters?.status && filters.status !== 'all') params.append('status', filters.status);
+    if (filters?.limit) params.append('limit', filters.limit.toString());
+    if (filters?.offset) params.append('offset', filters.offset.toString());
+    
+    const url = `${API_ENDPOINTS.CAMPAIGNS.LEAD_STATES(campaignId)}${params.toString() ? `?${params.toString()}` : ''}`;
+    const response = await apiClient.get(url);
+    return response.data;
   },
 
   // Delete connected accounts

@@ -110,6 +110,7 @@ export default function EditCampaignPage({ params }: { params: Promise<{ id: str
         onClose={() => setIsDeleteDialogOpen(false)}
         onConfirm={handleDelete}
         campaignName={campaign.name}
+        isLoading={deleteCampaignMutation.isPending}
       />
     </div>
   )

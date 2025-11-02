@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { useRouter, useParams } from "next/navigation"
+import { useRouter, useParams, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -9,12 +9,13 @@ import { ArrowLeft, ArrowRight, Loader2, CheckCircle, ExternalLink } from "lucid
 import { toast } from "sonner"
 import Link from "next/link"
 import { TypeformEmbed } from "@/components/TypeformEmbed"
-// Note: Using mock data for now - replace with actual API calls when backend is ready
 import { useOfferStore } from "@/src/stores/offer-store"
+import { useIcpSubmissions } from "@/src/features/icp/hooks"
 
 export default function OfferICPPage() {
   const router = useRouter()
   const params = useParams()
+  const searchParams = useSearchParams()
   const offerId = params.id as string
 
   // Store
@@ -38,6 +39,12 @@ export default function OfferICPPage() {
   }), [offerId])
   const isLoadingOffer = false
 
+  // Fetch ICP submissions for this offer when in edit mode
+  const { data: icpSubmissionsData, isLoading: isLoadingIcpSubmissions } = useIcpSubmissions(
+    isEditMode ? offerId : undefined
+  )
+  const icpSubmissions = Array.isArray(icpSubmissionsData) ? icpSubmissionsData : []
+
   const [isTypeformOpen, setIsTypeformOpen] = useState(false)
   const [isFormCompleted, setIsFormCompleted] = useState(false)
   const [formResponse, setFormResponse] = useState<any>(null)
@@ -58,9 +65,28 @@ export default function OfferICPPage() {
         if (stepData.responseData.formResponse) {
           setFormResponse(stepData.responseData.formResponse)
         }
+      } else if (isEditMode && icpSubmissions.length > 0 && !isLoadingIcpSubmissions) {
+        // If in edit mode and we have ICP submissions from API but not in store, load the first one
+        const submission = icpSubmissions[0]
+        setIsFormCompleted(true)
+        setSubmissionId(submission.id)
+        
+        // Convert submission to form response format
+        const formResponseData = {
+          submissionId: submission.id,
+          timestamp: submission.submittedAt || submission.createdAt,
+          responses: submission.responses || []
+        }
+        setFormResponse(formResponseData)
+        
+        // Save to store
+        markStepCompleted('icp', {
+          submissionId: submission.id,
+          formResponse: formResponseData
+        })
       }
     }
-  }, [isStepCompleted, isEditMode])
+  }, [isStepCompleted, isEditMode, icpSubmissions, isLoadingIcpSubmissions, markStepCompleted])
 
   const handleStartICPForm = () => {
     setIsTypeformOpen(true)
@@ -72,18 +98,39 @@ export default function OfferICPPage() {
     setFormResponse(response)
     setIsFormCompleted(true)
     
-    // Extract submission ID from the response
-    if (response.submissionId) {
-      setSubmissionId(response.submissionId)
+    // Extract submission ID - CustomForm passes submissionId directly, or it might be in response.id or response.data?.id
+    const submissionIdValue = response.submissionId || response.id || response.data?.id
+    
+    if (submissionIdValue) {
+      setSubmissionId(submissionIdValue)
     }
 
-    // Mock implementation - replace with actual API call when backend is ready
-    console.log('Updating offer with ICP submission ID:', response.submissionId)
-
-    // Save to store with full response data
+    // CustomForm already extracts prompts from API response and passes them directly
+    // So we can use response.generalPrompt, response.replyPrompt, response.messagePrompt
+    // Also handle nested structure: response.data.generalPrompt if needed
+    const generalPrompt = response.generalPrompt || response.data?.generalPrompt
+    const replyPrompt = response.replyPrompt || response.data?.replyPrompt
+    const messagePrompt = response.messagePrompt || response.data?.messagePrompt
+    
+    // Get full response data (for storing all the ICP submission details)
+    const fullResponse = response.data || response
+    
+    console.log('✅ Storing ICP data with prompts:', {
+      submissionId: submissionIdValue,
+      hasGeneralPrompt: !!generalPrompt,
+      hasReplyPrompt: !!replyPrompt,
+      hasMessagePrompt: !!messagePrompt
+    })
+    
     markStepCompleted('icp', { 
-      submissionId: response.submissionId, 
-      formResponse: response 
+      submissionId: submissionIdValue || fullResponse.id, 
+      formResponse: fullResponse,
+      // Include generated prompts - these come directly from CustomForm callback
+      generalPrompt: generalPrompt,
+      replyPrompt: replyPrompt,
+      messagePrompt: messagePrompt,
+      // Include full response for reference
+      fullResponse: fullResponse
     })
     
     toast.success('ICP information saved successfully!')
@@ -99,8 +146,17 @@ export default function OfferICPPage() {
       return
     }
 
+    // Preserve query parameters when navigating to prompts step
+    const campaignId = searchParams.get('campaignId')
+    const fromUploadLead = searchParams.get('fromUploadLead')
+    
+    let navUrl = `/campaigns/offer/${offerId}/prompts`
+    if (campaignId && fromUploadLead) {
+      navUrl += `?campaignId=${campaignId}&fromUploadLead=true`
+    }
+
     // Navigate to prompts step (step is already marked as completed in handleTypeformComplete)
-    router.push(`/campaigns/offer/${offerId}/prompts`)
+    router.push(navUrl)
   }
 
   const handleEditForm = () => {
@@ -234,7 +290,7 @@ export default function OfferICPPage() {
               <Button 
                 onClick={handleStartICPForm}
                 size="lg"
-                className="w-full bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm"
+                className="w-full yellow-button"
               >
                 <ExternalLink className="h-4 w-4 mr-2" />
                 Start ICP Form
@@ -257,7 +313,7 @@ export default function OfferICPPage() {
         <Button 
           onClick={handleNextStep}
           disabled={!isFormCompleted}
-          className="min-w-[120px] bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm"
+          className="min-w-[120px] bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm disabled:opacity-50"
         >
           Next Step
           <ArrowRight className="ml-2 h-4 w-4" />
@@ -278,3 +334,4 @@ export default function OfferICPPage() {
     </div>
   )
 }
+

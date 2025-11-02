@@ -139,7 +139,7 @@ export default function ChannelsPage() {
   const handleNextStep = async () => {
     // If step is already completed and no changes, just navigate
     if (isStepCompleted('channels') && !hasChannelChanges()) {
-      console.log('✅ Step completed, navigating to ICP')
+      console.log('✅ Step completed, navigating to Upload Leads')
       navigateToNextStep()
       return
     }
@@ -225,14 +225,13 @@ export default function ChannelsPage() {
       {/* Progress */}
       <div className="mb-8">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 2 of 5</span>
+          <span>Step 2 of 4</span>
           <span>{Math.round(getProgressPercentage())}%</span>
         </div>
         <Progress value={getProgressPercentage()} className="h-2" />
         <div className="flex justify-between mt-2 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
-          <span>ICP</span>
           <span>Upload</span>
           <span>Config</span>
         </div>
@@ -664,7 +663,7 @@ export default function ChannelsPage() {
               </>
             ) : isStepCompleted('channels') ? (
               <>
-                Continue to ICP
+                Continue to Upload Leads
                 <ArrowRight className="ml-2 h-4 w-4" />
               </>
             ) : (

@@ -10,8 +10,6 @@ import { Label } from "@/components/ui/label"
 import { Save, Loader2, Sparkles, Target, GitBranch, Edit, AlertCircle, Globe } from "lucide-react"
 import { useUpdateCampaignAdvanced, useCampaignEditStatus } from "@/src/features/campaign-settings"
 import { useRouter } from "next/navigation"
-import { useIcpSubmissions } from "@/features/icp"
-import { CustomForm } from "@/components/CustomForm"
 import { toast } from "sonner"
 
 export enum SupportedLanguage {
@@ -98,10 +96,6 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
   // Track if any changes have been made
   const [hasChanges, setHasChanges] = useState(false)
 
-  // Add ICP form state
-  const [showIcpForm, setShowIcpForm] = useState(false)
-  const [icpFormCompleted, setIcpFormCompleted] = useState(false)
-
   const router = useRouter()
 
   // Use the new hook
@@ -110,9 +104,6 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
   // Check campaign edit status
   const { data: editStatus, isLoading: isLoadingEditStatus } = useCampaignEditStatus(campaign?.id || '')
   
-  // Check ICP submission status
-  const { data: icpSubmissions } = useIcpSubmissions(campaign?.id)
-
   // Populate form when campaign data loads
   useEffect(() => {
     if (campaign) {
@@ -127,15 +118,6 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
     }
   }, [campaign])
   
-  // Check if ICP form is completed for this campaign
-  useEffect(() => {
-    if (icpSubmissions && icpSubmissions.length > 0) {
-      setIcpFormCompleted(true)
-    } else {
-      setIcpFormCompleted(false)
-    }
-  }, [icpSubmissions])
-
   // Check for changes whenever formData changes
   useEffect(() => {
     const hasFormChanges = 
@@ -147,30 +129,12 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
   }, [formData, originalData])
 
   const handleAdvancedSettingChange = (setting: string, value: boolean) => {
-    if (setting === "aiResponses" && value && !icpFormCompleted) {
-      // Show ICP form first
-      setShowIcpForm(true)
-      return
-    }
-    
     setFormData(prev => ({
       ...prev,
       [setting]: value
     }))
   }
   
-  // Handle ICP form completion
-  const handleIcpFormComplete = () => {
-    setShowIcpForm(false)
-    setIcpFormCompleted(true)
-    // Enable AI responses after ICP completion
-    setFormData(prev => ({
-      ...prev,
-      aiResponses: true
-    }))
-    toast.success('ICP form completed! AI responses are now enabled.')
-  }
-
   const handleSave = async () => {
     if (!campaign?.id) {
       console.error('Campaign ID is required')
@@ -283,18 +247,12 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
                   <div className="text-sm font-medium text-gray-900">AI Response (Coming Soon)</div>
                   <p className="text-sm text-gray-500">
                     Enable AI-powered response generation
-                    {!icpFormCompleted && (
-                      <span className="text-amber-600 block mt-1">
-                        ICP form completion required
-                      </span>
-                    )}
                   </p>
                 </div>
               </div>
               <Checkbox
                 checked={Boolean(formData.aiResponses)}
                 onCheckedChange={(checked) => handleAdvancedSettingChange("aiResponses", Boolean(checked))}
-                // disabled={!icpFormCompleted && formData.aiResponses}
                 disabled
               />
             </div>
@@ -423,17 +381,6 @@ export function CampaignAdvancedSettings({ campaign }: CampaignAdvancedSettingsP
           )}
         </CardContent>
       </Card>
-
-      {/* ICP Form Modal */}
-      {showIcpForm && (
-        <CustomForm
-          campaignId={campaign?.id || ''}
-          isOpen={showIcpForm}
-          onOpenChange={setShowIcpForm}
-          onFormComplete={handleIcpFormComplete}
-          onFormClose={() => setShowIcpForm(false)}
-        />
-      )}
     </div>
   )
 }
