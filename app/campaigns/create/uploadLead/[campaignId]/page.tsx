@@ -529,6 +529,21 @@ export default function UploadLeadPage() {
       return
     }
 
+    // Update campaign with sequenceId if a sequencer is selected
+    const sequenceIdToUpdate = selectedSequencer?.id || searchParams.get('sequenceId')
+    if (sequenceIdToUpdate) {
+      try {
+        await updateCampaignMutation.mutateAsync({
+          id: campaignId,
+          data: { sequenceId: sequenceIdToUpdate },
+        })
+      } catch (error) {
+        console.error('Error updating campaign with sequenceId:', error)
+        toast.error('Failed to update campaign with sequencer')
+        return
+      }
+    }
+
     saveUploadState()
     markStepCompleted('uploadLead', {
       uploadResults,
