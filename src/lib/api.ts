@@ -506,6 +506,7 @@ export const API_ENDPOINTS = {
     CHAT_CONVERSATION: (chatId: string) => `/api/v1/linkedin/chat/conversation/${chatId}`,
     SEND_MESSAGE: '/api/v1/linkedin/chat/send-message',
     DISCONNECT: '/api/v1/linkedin/disconnect',
+    FETCH_PROFILE: (accountId: string) => `/api/v1/linkedin/account/${accountId}/fetch-profile`,
   },
   PROMPTS: {
     BASE: '/api/v1/prompts/prompts',

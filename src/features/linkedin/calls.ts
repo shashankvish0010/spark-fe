@@ -140,6 +140,38 @@ export interface DisconnectLinkedInResponse {
   error?: string
 }
 
+// LinkedIn fetch profile types
+export interface LinkedInProfile {
+  first_name: string
+  last_name: string
+  public_profile_url: string
+  profile_picture_url?: string
+  premium: boolean
+  email?: string
+  [key: string]: any // Allow for additional LinkedIn API fields
+}
+
+export interface FetchLinkedInProfileResponse {
+  success: boolean
+  message: string
+  account: {
+    id: string
+    userId: string
+    accountId: string
+    firstName?: string
+    lastName?: string
+    profileUrl: string
+    profilePictureUrl?: string
+    premium: boolean
+    isActive: boolean
+    createdAt: string
+    updatedAt: string
+  }
+  profile?: LinkedInProfile
+  error?: string
+  details?: string
+}
+
 // LinkedIn API calls
 export const linkedinCalls = {
   // Initiate LinkedIn connection flow
@@ -187,6 +219,12 @@ export const linkedinCalls = {
   // Disconnect LinkedIn account
   disconnectLinkedIn: async (data: DisconnectLinkedInRequest): Promise<DisconnectLinkedInResponse> => {
     const response = await apiClient.delete(API_ENDPOINTS.LINKEDIN.DISCONNECT, { data })
+    return response.data
+  },
+
+  // Fetch LinkedIn profile
+  fetchProfile: async (accountId: string): Promise<FetchLinkedInProfileResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.LINKEDIN.FETCH_PROFILE(accountId))
     return response.data
   },
 }

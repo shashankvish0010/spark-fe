@@ -1,6 +1,6 @@
 import React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { linkedinCalls, LinkedInConnectResponse, UnviewedMessagesResponse, UpdateViewedMessageResponse, LinkedInChatsResponse, ChatMessagesResponse, SendLinkedInMessageRequest, SendLinkedInMessageResponse, DisconnectLinkedInRequest, DisconnectLinkedInResponse, CheckRegistryRequest, CheckRegistryResponse } from './calls'
+import { linkedinCalls, LinkedInConnectResponse, UnviewedMessagesResponse, UpdateViewedMessageResponse, LinkedInChatsResponse, ChatMessagesResponse, SendLinkedInMessageRequest, SendLinkedInMessageResponse, DisconnectLinkedInRequest, DisconnectLinkedInResponse, CheckRegistryRequest, CheckRegistryResponse, FetchLinkedInProfileResponse } from './calls'
 import { toast } from 'sonner'
 
 // Query keys for LinkedIn
@@ -179,6 +179,39 @@ export const useDisconnectLinkedIn = () => {
         error?.response?.data?.error ||               // Nested error
         error?.response?.data?.message ||             // Nested message
         'Failed to disconnect LinkedIn account'       // Fallback
+      
+      toast.error(errorMessage)
+    },
+  })
+}
+
+// Fetch LinkedIn profile mutation
+export const useFetchLinkedInProfile = () => {
+  const queryClient = useQueryClient()
+  
+  return useMutation({
+    mutationFn: (accountId: string) => linkedinCalls.fetchProfile(accountId),
+    retry: false, // Don't retry on failure
+    onSuccess: (data: FetchLinkedInProfileResponse) => {
+      // Invalidate connected accounts queries to refresh data
+      queryClient.invalidateQueries({ queryKey: ['campaigns', 'connected-accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['campaigns', 'available-accounts'] })
+      
+      // Show success message
+      toast.success(data.message || 'LinkedIn profile fetched successfully')
+    },
+    onError: (error: any) => {
+      console.error('Failed to fetch LinkedIn profile:', error)
+      
+      // Extract error message from various sources with priority order
+      const errorMessage = 
+        error?.message ||                              // From API interceptor
+        error?.response?.error ||                      // Direct error field
+        error?.response?.message ||                    // Message field
+        error?.response?.data?.error ||               // Nested error
+        error?.response?.data?.message ||             // Nested message
+        error?.response?.data?.details ||             // Details field
+        'Failed to fetch LinkedIn profile'            // Fallback
       
       toast.error(errorMessage)
     },

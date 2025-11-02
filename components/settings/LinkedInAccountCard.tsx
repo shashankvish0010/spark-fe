@@ -14,7 +14,8 @@ import {
   Crown,
   Users,
   CheckCircle,
-  XCircle
+  XCircle,
+  RefreshCw
 } from "lucide-react"
 import { LinkedInAccount } from "@/src/features/campaigns/calls"
 
@@ -27,6 +28,8 @@ interface LinkedInAccountCardProps {
   showRemoveButton?: boolean
   isRemoving?: boolean
   simpleRemove?: boolean // New prop for simple remove without modal
+  onRefreshProfile?: (accountId: string) => void
+  isRefreshingProfile?: boolean
 }
 
 export function LinkedInAccountCard({
@@ -37,7 +40,9 @@ export function LinkedInAccountCard({
   onRemove,
   showRemoveButton = false,
   isRemoving = false,
-  simpleRemove = false
+  simpleRemove = false,
+  onRefreshProfile,
+  isRefreshingProfile = false
 }: LinkedInAccountCardProps) {
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState(false)
   const fullName = account.firstName && account.lastName
@@ -51,6 +56,9 @@ export function LinkedInAccountCard({
   const profileUrl = account.profileUrl.startsWith('http')
     ? account.profileUrl
     : `https://${account.profileUrl}`
+
+  // Check if account has dummy data (firstName === "Linkedin" && lastName === "User")
+  const hasDummyData = account.firstName === "LinkedIn" && account.lastName === "User"
 
   const handleDisconnect = (accountId: string, email?: string) => {
     onDisconnect(accountId, email)
@@ -67,9 +75,30 @@ export function LinkedInAccountCard({
     onDisconnect(account.accountId)
   }
 
+  const handleRefreshProfile = () => {
+    if (onRefreshProfile) {
+      onRefreshProfile(account.accountId)
+    }
+  }
+
   return (
-    <Card className="group hover:shadow-lg hover:scale-[1.02] transition-all duration-300 border border-gray-200 hover:border-gray-300 bg-white">
-      <CardContent className="p-4">
+    <Card className="group hover:shadow-lg hover:scale-[1.02] transition-all duration-300 border border-gray-200 hover:border-gray-300 bg-white relative overflow-visible">
+      <CardContent className="p-4 relative">
+        {/* Refresh Icon - positioned at top right */}
+        {hasDummyData && onRefreshProfile && (
+          <button
+            onClick={handleRefreshProfile}
+            disabled={isRefreshingProfile}
+            className="absolute top-2 right-2 p-1 text-gray-500 hover:text-blue-600 bg-white hover:bg-blue-50 rounded-full shadow-sm border border-gray-200 hover:border-blue-300 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed z-20"
+            aria-label="Refresh LinkedIn profile"
+          >
+            {isRefreshingProfile ? (
+              <Loader2 className="h-3 w-3 animate-spin text-blue-600" />
+            ) : (
+              <RefreshCw className="h-3 w-3" />
+            )}
+          </button>
+        )}
         <div className="flex items-center gap-3">
           <div className="flex-shrink-0">
             {/* Profile Picture */}

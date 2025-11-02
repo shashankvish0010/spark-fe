@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { useUserConnectedAccounts, useDeleteConnectedAccounts } from "@/src/features/campaigns/hooks"
-import { useLinkedInConnect, useDisconnectLinkedIn, useCheckLinkedInRegistry } from "@/src/features/linkedin"
+import { useLinkedInConnect, useDisconnectLinkedIn, useCheckLinkedInRegistry, useFetchLinkedInProfile } from "@/src/features/linkedin"
 import { useConnectedAccountsByUserId } from "@/src/features/user-accounts"
 import { LinkedInAccountCard } from "./LinkedInAccountCard"
 import { LinkedInEmailVerificationModal } from "./LinkedInEmailVerificationModal"
@@ -61,6 +61,7 @@ export function AccountConnections() {
   const deleteConnectedAccounts = useDeleteConnectedAccounts()
   const { triggerConnect, isConnecting } = useLinkedInConnect()
   const disconnectLinkedIn = useDisconnectLinkedIn()
+  const fetchLinkedInProfile = useFetchLinkedInProfile()
 
   const handleRemoveAccountClick = (type: 'email' | 'sms' | 'linkedin', account: string) => {
     setAccountToDelete({ type, account })
@@ -114,6 +115,19 @@ export function AccountConnections() {
     } catch (error) {
       // Error handling is done in the hook
       console.error('Failed to disconnect LinkedIn account:', error)
+    }
+  }
+
+  const handleRefreshLinkedInProfile = async (accountId: string) => {
+    try {
+      await fetchLinkedInProfile.mutateAsync(accountId)
+      // Refetch connected accounts to update the account data
+      // The hook automatically invalidates queries, but we also refetch to ensure immediate update
+      refetchConnectedAccounts()
+      // The refresh icon will automatically disappear if names are no longer "Linkedin" and "User"
+    } catch (error) {
+      // Error handling is done in the hook
+      console.error('Failed to refresh LinkedIn profile:', error)
     }
   }
 
@@ -270,6 +284,8 @@ export function AccountConnections() {
                     onDisconnect={(accountId, email?: string) => handleLinkedInDisconnect(accountId, email || '')}
                     isDisconnecting={disconnectLinkedIn.isPending}
                     showDisconnectButton={true}
+                    onRefreshProfile={handleRefreshLinkedInProfile}
+                    isRefreshingProfile={fetchLinkedInProfile.isPending}
                   />
                 ))}
               </div>
