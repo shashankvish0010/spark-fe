@@ -8,6 +8,7 @@ import {
   useCreateCampaignSequence, 
   useCreateSequence, 
   useUpdateSequence,
+  useUpdateCampaign,
   useCreateUserScripts,
   useUpdateUserScript
 } from '@/src/features/campaigns/hooks';
@@ -44,6 +45,7 @@ export const useSequencerOperations = () => {
   const createCampaignSequenceMutation = useCreateCampaignSequence();
   const createStandaloneSequenceMutation = useCreateSequence();
   const updateSequenceMutation = useUpdateSequence();
+  const updateCampaignMutation = useUpdateCampaign();
   const createUserScriptsMutation = useCreateUserScripts();
   const updateUserScriptsMutation = useUpdateUserScript();
   
@@ -91,7 +93,7 @@ export const useSequencerOperations = () => {
           toast.success('Campaign sequence updated!');
         } else {
           // Save as part of new campaign sequence
-          await createCampaignSequenceMutation.mutateAsync({
+          const result = await createCampaignSequenceMutation.mutateAsync({
             id: campaignId,
             name: payload.name,
             payload: {
@@ -99,6 +101,25 @@ export const useSequencerOperations = () => {
               config: payload.config
             }
           });
+          
+          // Extract sequenceId from response and update campaign
+          // Handle different response structures: result.sequence.id or result.data?.sequenceId
+          const sequenceId = (result as any).data?.sequenceId || result.sequence?.id || (result as any).sequenceId;
+          if (sequenceId) {
+            try {
+              await updateCampaignMutation.mutateAsync({
+                id: campaignId,
+                data: { sequenceId },
+              });
+            } catch (error) {
+              console.error('Error updating campaign with sequenceId:', error);
+              // Don't block navigation, but log the error
+              toast.error('Sequence created but failed to update campaign');
+            }
+          } else {
+            console.warn('No sequenceId found in response:', result);
+          }
+          
           toast.success('Campaign sequence saved! Redirecting to next step...');
           router.push(`/campaigns/create/configuration/${campaignId}`);
         }
@@ -171,6 +192,7 @@ export const useSequencerOperations = () => {
     createCampaignSequenceMutation,
     createStandaloneSequenceMutation,
     updateSequenceMutation,
+    updateCampaignMutation,
     setSaving,
     setLastSavedPayload,
     setHasChanges,
