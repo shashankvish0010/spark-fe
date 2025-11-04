@@ -15,8 +15,7 @@ export const useUnviewedSMS = (campaignId: string = 'all') => {
   return useQuery({
     queryKey: smsKeys.unviewed(campaignId),
     queryFn: () => smsCalls.getUnviewedSMS(campaignId),
-    staleTime: 30000, // 30 seconds
-    refetchInterval: 30000 // Refetch every 30 seconds
+    staleTime: 30000 // 30 seconds
   });
 };
 
@@ -90,8 +89,7 @@ export const useSMSThreads = (limit: number = 200) => {
   return useQuery({
     queryKey: ['sms', 'threads', limit],
     queryFn: () => smsCalls.getAllSMSThreads(limit),
-    refetchInterval: 120_000, // 2 minutes
-    staleTime: 60000, // 1 minute
+    staleTime: 60000 // 1 minute
   });
 };
 

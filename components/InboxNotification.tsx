@@ -16,7 +16,7 @@ export const InboxNotification: React.FC = () => {
   const router = useRouter();
   // Fetch unviewed emails, SMS, and LinkedIn messages
   const { data: unviewedEmails, refetch: refetchEmails } = useUnviewedEmails('all');
-  const { data: unviewedSMS, refetch: refetchSMS } = useUnviewedSMS('all');
+  const { data: unviewedSMS } = useUnviewedSMS('all');
   const { data: unviewedLinkedIn, refetch: refetchLinkedIn } = useUnviewedLinkedInMessages();
 
   // Update counts when data changes
@@ -114,7 +114,7 @@ export const InboxNotification: React.FC = () => {
   useEffect(() => {
     const pollInbox = async () => {
       try {
-        await Promise.all([refetchEmails(), refetchSMS(), refetchLinkedIn()]);
+        await Promise.all([refetchEmails(), refetchLinkedIn()]);
       } catch (error) {
         console.error('🔔 Error polling inbox:', error);
       }
@@ -122,7 +122,7 @@ export const InboxNotification: React.FC = () => {
 
     const interval = setInterval(pollInbox, 30000); // Poll every 30 seconds
     return () => clearInterval(interval);
-  }, [refetchEmails, refetchSMS, refetchLinkedIn]);
+  }, [refetchEmails, refetchLinkedIn]);
 
   // Always show the notification bell, but only show badge if there are unread messages
   return (
