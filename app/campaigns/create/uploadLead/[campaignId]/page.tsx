@@ -21,6 +21,8 @@ import { useBriefs, useGetPromptsForOffer, useSyncCampaignWithOffer, UserPrompts
 import { OfferSelection } from "@/components/campaigns/create/OfferSelection"
 import { VariableMapping } from "@/components/campaigns/create/VariableMapping"
 import { OfferVariableMappingModal } from "@/components/campaigns/create/OfferVariableMappingModal"
+import { CsvColumnMappingModal } from "@/components/campaigns/create/CsvColumnMappingModal"
+import { validateAndMapCsvHeaders, RequiredColumns } from "@/src/utils/csv-upload"
 
 export default function UploadLeadPage() {
   const router = useRouter()
@@ -46,6 +48,9 @@ export default function UploadLeadPage() {
   // New state for enhanced flow
   const [duplicatesData, setDuplicatesData] = useState<DuplicateLead[]>([])
   const [validationResult, setValidationResult] = useState<ValidationResponse | null>(null)
+  const [isColumnMappingModalOpen, setIsColumnMappingModalOpen] = useState(false)
+  const [columnMappingSuggestion, setColumnMappingSuggestion] = useState<Record<string, string>>({})
+  const [requiredMappingColumns, setRequiredMappingColumns] = useState<{ key: string; label: string }[]>([])
 
   // Offer selection state
   const [selectedOffer, setSelectedOffer] = useState<any>(null)
@@ -397,9 +402,63 @@ export default function UploadLeadPage() {
       const hasLinkedInChannels = campaignChannels && 
         Array.isArray(campaignChannels.linkedin) && 
         campaignChannels.linkedin.length > 0
+      
+      const hasEmailChannels = campaignChannels &&
+        Array.isArray(campaignChannels.emails) &&
+        campaignChannels.emails.length > 0
+      
+      const requiredCols: RequiredColumns = {
+        email: hasEmailChannels ?? false,
+        linkedinUrl: hasLinkedInChannels ?? false,
+      }
+
+      // Validate CSV headers before proceeding
+      if (csvData.length === 0) {
+        toast.error("CSV data is empty. Please upload a valid CSV.")
+        setIsProcessing(false)
+        setUploadStep(6)
+        return
+      }
+
+      const headerValidation = validateAndMapCsvHeaders(csvData[0], requiredCols)
+
+      if (!headerValidation.isValid) {
+        setColumnMappingSuggestion(headerValidation.suggestedMapping)
+        setRequiredMappingColumns(headerValidation.missingRequired.map(key => ({
+          key,
+          label: key === 'email' ? 'Email' : 'LinkedIn Profile URL'
+        })))
+        setIsColumnMappingModalOpen(true)
+        setIsProcessing(false)
+        return
+      }
+
+      // Apply any suggested mappings to the CSV data before uploading
+      const processedCsvData = csvData.map((row, rowIndex) => {
+        if (rowIndex === 0) { // Header row
+          const newHeaderRow = [...row];
+          for (const key in headerValidation.suggestedMapping) {
+            const originalHeader = headerValidation.suggestedMapping[key];
+            const originalIndex = row.indexOf(originalHeader);
+            if (originalIndex !== -1) {
+              newHeaderRow[originalIndex] = key; // Rename the column
+            }
+          }
+          return newHeaderRow;
+        } else {
+          return row;
+        }
+      });
+
+      // Convert the processed CSV data back to a File object
+      const processedCsvBlob = new Blob(
+        [processedCsvData.map(row => row.join(',')).join('\n')],
+        { type: 'text/csv' }
+      );
+      const processedFile = new File([processedCsvBlob], uploadedFile.name, { type: 'text/csv' });
 
       const result = await processCSVFileWithDuplicates(
-        uploadedFile,
+        processedFile, // Use the processed file
         (progress) => setUploadProgress(20 + (progress * 0.6)),
         hasLinkedInChannels,
         campaignId
@@ -930,6 +989,39 @@ export default function UploadLeadPage() {
           </Button>
         </div>
       </div>
+
+      {/* CSV Column Mapping Modal */}
+      {isColumnMappingModalOpen && csvData.length > 0 && (
+        <CsvColumnMappingModal
+          isOpen={isColumnMappingModalOpen}
+          onClose={() => setIsColumnMappingModalOpen(false)}
+          requiredColumns={requiredMappingColumns}
+          csvHeaders={csvData[0]}
+          existingMapping={columnMappingSuggestion}
+          onProceed={async (newMapping) => {
+            // Update csvData with new column names
+            const newCsvData = csvData.map((row, rowIndex) => {
+              if (rowIndex === 0) { // Header row
+                const updatedHeaderRow = [...row];
+                for (const requiredKey in newMapping) {
+                  const mappedHeader = newMapping[requiredKey];
+                  const originalIndex = row.indexOf(mappedHeader);
+                  if (originalIndex !== -1) {
+                    updatedHeaderRow[originalIndex] = requiredKey; // Rename the column
+                  }
+                }
+                return updatedHeaderRow;
+              } else {
+                return row;
+              }
+            });
+            setCsvData(newCsvData);
+            setIsColumnMappingModalOpen(false);
+            // After mapping, re-trigger the lead processing
+            await handleProcessLeads();
+          }}
+        />
+      )}
     </div>
   )
 } 
