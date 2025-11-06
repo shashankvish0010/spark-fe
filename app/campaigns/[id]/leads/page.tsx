@@ -118,10 +118,9 @@ export default function LeadJourneyPage() {
   // Get dynamic column headers from the first lead (excluding system fields)
   const systemFields = new Set([
     'email', 'user_provider_id', 'primaryIdentifier',
-    'campaignStatus', 'currentNode', 'stepsCompleted', 'totalSteps',
-    'lastExecutedAt', 'completedAt', 'repliedAt', 'replyChannel',
-    'enrichmentStatus', 'enrichmentAttempts', 'lastEnrichmentAttempt',
-    'createdAt'
+    'campaignStatus', 'stepsCompleted', 'totalSteps',
+    'lastExecutedAt', 'completedAt', 'replyChannel',
+    'enrichmentStatus', 'enrichmentAttempts', 'lastEnrichmentAttempt'
   ])
   
   const dynamicColumns = useMemo(() => {

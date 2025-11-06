@@ -9,7 +9,7 @@ import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw, BarChart3 } from "lucide-react"
-import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit, useCampaignAnalytics } from "@/features/campaigns"
+import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit, useCampaignAnalytics, useCampaignLeadStates } from "@/features/campaigns"
 import { useCampaignOfferExists } from "@/src/features/ai"
 import { DeleteCampaignDialog } from "@/components/campaigns/DeleteCampaignDialog"
 import Link from "next/link"
@@ -60,7 +60,14 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
     campaign.id,
     true // Always fetch analytics when component mounts
   )
-  
+
+  // Get campaign lead states to calculate reply rate based on leads
+  const { data: leadStatesData } = useCampaignLeadStates(
+    campaign.id,
+    {
+      limit: 5000, // Fetch all leads to calculate accurate reply rate
+    }
+  )
 
 
   // Determine which progress data to use
@@ -161,14 +168,24 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
 
     const totalSent = totals.emailsSent + totals.linkedInMessagesSent + totals.linkedInConnectionsSent + totals.inMailsSent
     const totalReplies = totals.emailReplies + totals.linkedInReplies
-    const replyRate = totalSent > 0 ? (totalReplies / totalSent) * 100 : 0
+
+    // Calculate reply rate based on leads (not messages sent)
+    // A lead has replied if repliedAt is not empty or replyChannel is 'email' or 'linkedin'
+    const leads = leadStatesData?.leads || []
+    const totalLeads = progressData?.totalLeads || 0
+    const leadsWithReplies = leads.filter(lead => {
+      const hasRepliedAt = lead.repliedAt && lead.repliedAt.trim() !== '' && lead.repliedAt !== '0'
+      const hasReplyChannel = lead.replyChannel === 'email' || lead.replyChannel === 'linkedin'
+      return hasRepliedAt || hasReplyChannel
+    }).length
+    const replyRate = totalLeads > 0 ? (leadsWithReplies / totalLeads) * 100 : 0
 
     return {
       totalSent,
       totalReplies,
       replyRate,
     }
-  }, [analyticsData])
+  }, [analyticsData, leadStatesData, progressData])
 
   // Determine if refresh button should be enabled
   const isRefreshEnabled = campaign.status === 'running'

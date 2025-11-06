@@ -9,7 +9,8 @@ import {
   CampaignStatus, 
   useCampaign, 
   useCampaignProgress, 
-  useCampaignAnalytics 
+  useCampaignAnalytics,
+  useCampaignLeadStates
 } from "@/features/campaigns"
 import { MetricCard } from "@/components/campaigns/MetricCard"
 import { CampaignAnalyticsChart } from "@/components/campaigns/CampaignAnalyticsChart"
@@ -32,6 +33,14 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
   const { data: analyticsData, isLoading: analyticsLoading } = useCampaignAnalytics(
     campaignId,
     true
+  )
+
+  // Get campaign lead states to calculate reply rate based on leads
+  const { data: leadStatesData } = useCampaignLeadStates(
+    campaignId,
+    {
+      limit: 5000, // Fetch all leads to calculate accurate reply rate
+    }
   )
   
   // Determine active channels from campaign config
@@ -143,9 +152,15 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
       iconColor: "text-green-500"
     })
     
-    // Calculate reply rate from analytics data
-    const totalSent = analyticsTotals.emailsSent + analyticsTotals.linkedInMessagesSent
-    const replyRate = totalSent > 0 ? (analyticsTotals.totalReplies / totalSent) * 100 : 0
+    // Calculate reply rate based on leads (not messages sent)
+    // A lead has replied if repliedAt is not empty or replyChannel is 'email' or 'linkedin'
+    const leads = leadStatesData?.leads || []
+    const leadsWithReplies = leads.filter(lead => {
+      const hasRepliedAt = lead.repliedAt && lead.repliedAt.trim() !== '' && lead.repliedAt !== '0'
+      const hasReplyChannel = lead.replyChannel === 'email' || lead.replyChannel === 'linkedin'
+      return hasRepliedAt || hasReplyChannel
+    }).length
+    const replyRate = totalLeads > 0 ? (leadsWithReplies / totalLeads) * 100 : 0
     baseMetrics.push({
       title: "Reply Rate",
       value: `${replyRate.toFixed(1)}%`,
@@ -154,7 +169,7 @@ export default function CampaignDashboardPage({ params }: { params: Promise<{ id
     })
     
     return baseMetrics
-  }, [analyticsTotals, activeChannels, progressData])
+  }, [analyticsTotals, activeChannels, progressData, leadStatesData])
   
   // Status badge
   const getStatusBadge = (status: string) => {
