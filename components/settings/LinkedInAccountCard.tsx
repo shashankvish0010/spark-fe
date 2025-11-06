@@ -147,7 +147,7 @@ export function LinkedInAccountCard({
                   )}
                 </Badge>
                 {
-                  account.profileUrl && (
+                  (account.profileUrl && account.profileUrl !== 'https://www.linkedin.com/in/user/') && (
                     <Badge
                       variant="outline"
                       className="text-xs px-2 py-1 bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
