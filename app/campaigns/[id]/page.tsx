@@ -46,6 +46,7 @@ import { ValidationSummary } from "@/components/ValidationSummary"
 import { DragDropFieldMapping } from "@/components/DragDropFieldMapping"
 import { useEnhancedCSVProcessor, parseCSV, validateCSVFile, useJobStatus } from "@/src/features/uploads/hooks"
 import { DuplicatesFoundResponse, ValidationResponse, DuplicateLead, QueueUploadResponse } from "@/src/features/uploads/calls"
+import { useCampaignChannels } from "@/features/campaigns"
 import { toast } from "sonner"
 
 // Mock campaign data
@@ -112,18 +113,52 @@ const campaignData = {
 export default function CampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
   const resolvedParams = React.use(params)
+  const campaignId = resolvedParams.id
+  
+  // Fetch campaign channels to determine which fields to show in column mapping
+  const { data: campaignChannels } = useCampaignChannels(campaignId)
+  
+  // Determine which channels are associated with the campaign
+  const hasEmailChannels = campaignChannels && 
+    Array.isArray(campaignChannels.emails) && 
+    campaignChannels.emails.length > 0
+  
+  const hasLinkedInChannels = campaignChannels && 
+    Array.isArray(campaignChannels.linkedin) && 
+    campaignChannels.linkedin.length > 0
+  
+  // Initialize column mapping conditionally based on campaign channels
+  const initialColumnMapping = React.useMemo(() => {
+    const baseMapping: Record<string, string> = {
+      name: "",
+      company: "",
+      title: "",
+      phone: "",
+    }
+    
+    // Only include email if email channels are associated
+    if (hasEmailChannels) {
+      baseMapping.email = ""
+    }
+    
+    // Only include linkedin if LinkedIn channels are associated
+    if (hasLinkedInChannels) {
+      baseMapping.linkedin = ""
+    }
+    
+    return baseMapping
+  }, [hasEmailChannels, hasLinkedInChannels])
+  
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false)
   const [uploadStep, setUploadStep] = useState(1)
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
   const [csvData, setCsvData] = useState<string[][]>([])
-  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({
-    name: "",
-    company: "",
-    title: "",
-    email: "",
-    phone: "",
-    linkedin: "",
-  })
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>(initialColumnMapping)
+  
+  // Update column mapping when campaign channels change
+  React.useEffect(() => {
+    setColumnMapping(initialColumnMapping)
+  }, [initialColumnMapping])
   const [isProcessing, setIsProcessing] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   
@@ -458,7 +493,7 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
                       onClick={() => {
                         setUploadedFile(null)
                         setCsvData([])
-                        setColumnMapping({})
+                        setColumnMapping(initialColumnMapping)
                         setUploadStep(1)
                       }}
                     >
@@ -481,7 +516,7 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
                           <div key={field} className="space-y-1">
                             <Label htmlFor={field} className="capitalize">
                               {field === "linkedin" ? "LinkedIn URL" : field}
-                              {field === "name" || field === "email" ? (
+                              {field === "name" || (field === "email" && hasEmailChannels) ? (
                                 <span className="text-red-500 ml-1">*</span>
                               ) : null}
                             </Label>
@@ -595,7 +630,7 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
                     </Button>
                     <Button 
                       onClick={handleProcessLeads}
-                      disabled={!columnMapping.name || !columnMapping.email}
+                      disabled={!columnMapping.name || (hasEmailChannels && !columnMapping.email)}
                     >
                       Process Leads
                     </Button>

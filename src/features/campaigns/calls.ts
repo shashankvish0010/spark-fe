@@ -1195,7 +1195,7 @@ export const campaignCalls = {
     page?: number;
     limit?: number;
   }): Promise<CampaignsResponse> => {
-    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.BASE, { params });
+    const response = await apiClient.get(API_ENDPOINTS.CAMPAIGNS.BASE, { params , timeout: 60000 });
     return response.data;
   },
 
