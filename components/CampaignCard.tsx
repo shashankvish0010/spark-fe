@@ -92,12 +92,12 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
         emailsFailed: campaignProgress.progress?.emailsFailed || 0,
         emailsDelivered: campaignProgress.progress?.emailsDelivered || 0,
         emailsOpened: campaignProgress.progress?.emailsOpened || 0,
-        emailsClicked: campaignProgress.progress?.emailsClicked || 0,
+        emailsClicked: campaignProgress.performance?.clickRate || 0,
         repliesReceived: totalReplies,
         totalSent: totalSent,
         openRate: campaignProgress.performance?.openRate || 0,
         clickRate: campaignProgress.performance?.clickRate || 0,
-        replyRate: campaignProgress.performance?.replyRate || 0,
+        replyRate: 0, // Reply rate will be taken from analyticsTotals
         bounceRate: campaignProgress.performance?.bounceRate || 0,
         isRealTime: campaign.status === 'running'
       }
@@ -125,7 +125,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
       totalSent: campaign.metrics?.sentCount ?? 0, // Fallback to sentCount for metrics
       openRate: campaign.metrics?.openRate ?? 0,
       clickRate: 0,
-      replyRate: parseFloat(campaign.metrics?.replyRate || '0'),
+      replyRate: 0, // Reply rate will be taken from analyticsTotals
       bounceRate: 0,
       isRealTime: false
     }

@@ -608,7 +608,7 @@ export const usePersonalizationProgress = (jobId: string | null, enabled: boolea
     queryKey: [...campaignKeys.all, 'personalization', jobId],
     queryFn: () => campaignCalls.getPersonalizationProgress(jobId!),
     enabled: !!jobId && enabled && shouldPoll,
-    refetchInterval: shouldPoll ? 3000 : false, // Poll every 3 seconds (reduced from 2 seconds to be more reasonable)
+    refetchInterval: shouldPoll ? 8000 : false, // Poll every 8 seconds
     select: (data: PersonalizationProgressResponse) => data.data,
     refetchIntervalInBackground: true, // Enable background polling
     refetchOnWindowFocus: true, // Enable refetch on focus
@@ -630,22 +630,22 @@ export const useCampaignProgress = (campaignId: string | null, enabled: boolean 
   
   // Determine polling interval based on status (now string type)
   const getPollingInterval = (status: string | undefined) => {
-    if (!status) return 15000; // Default 15 seconds when no prior data
+    if (!status) return 30000; // Default 30 seconds when no prior data
     
     const statusLower = status.toLowerCase();
     const interval = (() => {
       switch (statusLower) {
         case 'running':
         case 'in_progress':
-          return 8000; // 8 seconds for active campaigns (more responsive)
+          return 30000; // 30 seconds for active campaigns
         case 'paused':
-          return 15000; // 15 seconds for paused campaigns
+          return 60000; // 60 seconds for paused campaigns
         case 'completed':
         case 'failed':
         case 'stopped':
-          return 120000; // 2 minutes for inactive campaigns (reduced from 5 min)
+          return 120000; // 2 minutes for inactive campaigns
         default:
-          return 30000; // 30 seconds for other states (reduced from 1 min)
+          return 30000; // 30 seconds for other states
       }
     })();
     
@@ -740,7 +740,7 @@ export const useCampaignChannelsProgress = (campaignId: string | null, enabled: 
   const getPollingInterval = (campaignStatus: string | undefined) => {
     // Only poll when campaign is running
     if (campaignStatus !== 'running') return false;
-    return 8000; // 8 seconds for active campaigns
+    return 30000; // 30 seconds for active campaigns
   };
 
   const query = useQuery({
