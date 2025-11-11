@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { ModernProgressBar } from "@/components/ui/ModernProgressBar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw, BarChart3 } from "lucide-react"
+import { Plus, MoreHorizontal, Users, Calendar, Workflow, Play, Pause, Loader2, Mail, MessageSquare, Smartphone, Eye, RefreshCw, BarChart3, CheckCircle } from "lucide-react"
 import { Campaign, CampaignStatus, CampaignChannel, useUpdateCampaignStatus, useDeleteCampaign, usePersonalizationProgress, useCampaignProgress, useCampaignDailyLimit, useCampaignAnalytics, useCampaignLeadStates } from "@/features/campaigns"
 import { useCampaignOfferExists } from "@/src/features/ai"
 import { DeleteCampaignDialog } from "@/components/campaigns/DeleteCampaignDialog"
@@ -607,6 +607,15 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
               {campaign.config?.clustering && personalizationProgress && personalizationProgress.status !== 'completed' && (
                 <span className="ml-2 text-xs text-amber-600">(Waiting)</span>
               )}
+            </Button>
+          ) : campaign.status === "completed" ? (
+            <Button 
+              variant="outline" 
+              className="w-full h-9 text-sm font-medium bg-green-50 border-green-200 text-green-700 hover:bg-green-100 hover:text-green-800"
+              disabled={true}
+            >
+              <CheckCircle className="mr-2 h-4 w-4" />
+              Completed
             </Button>
           ) : (
             <Button 
