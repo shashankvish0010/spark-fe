@@ -358,7 +358,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
           {/* Campaign Stats - Using Analytics API */}
           {progressData.totalLeads > 0 && (
             <div className="flex items-center justify-between text-sm bg-gray-50 px-3 py-2.5 rounded-md">
-              <div className="flex flex-col items-center gap-0.5">
+              <div className="flex items-center gap-0.5">
                 <span className="text-xs text-gray-500">Sent</span>
                 <span className="font-semibold text-gray-900">{analyticsTotals.totalSent}</span>
                 {campaign.status === 'running' && (
@@ -366,12 +366,12 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
                 )}
               </div>
               <div className="h-10 w-px bg-gray-200" />
-              <div className="flex flex-col items-center gap-0.5">
+              <div className="flex items-center gap-0.5">
                 <span className="text-xs text-gray-500">Replies</span>
                 <span className="font-semibold text-gray-900">{analyticsTotals.totalReplies}</span>
               </div>
               <div className="h-10 w-px bg-gray-200" />
-              <div className="flex flex-col items-center gap-0.5">
+              <div className="flex items-center gap-0.5">
                 <span className="text-xs text-gray-500">Reply Rate</span>
                 <span className="font-semibold text-primary">{analyticsTotals.replyRate.toFixed(1)}%</span>
               </div>
