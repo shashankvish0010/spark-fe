@@ -357,7 +357,7 @@ export function CampaignCard({ campaign, onViewPersonalizedLeads }: CampaignCard
 
           {/* Campaign Stats - Using Analytics API */}
           {progressData.totalLeads > 0 && (
-            <div className="flex items-center justify-between text-sm bg-gray-50 px-3 py-2.5 rounded-md">
+            <div className="flex items-center justify-between text-sm bg-gray-50 px-3 py-1.5 rounded-md">
               <div className="flex items-center gap-0.5">
                 <span className="text-xs text-gray-500">Sent</span>
                 <span className="font-semibold text-gray-900">{analyticsTotals.totalSent}</span>
