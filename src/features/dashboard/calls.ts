@@ -50,7 +50,9 @@ export interface DashboardResponse {
 export const dashboardCalls = {
   // Get dashboard data for authenticated user
   getDashboardData: async (): Promise<DashboardResponse> => {
-    const response = await apiClient.get(API_ENDPOINTS.DASHBOARD.DATA);
+    const response = await apiClient.get(API_ENDPOINTS.DASHBOARD.DATA, {
+      timeout: 60000
+    });
     return response.data;
   },
 }; 

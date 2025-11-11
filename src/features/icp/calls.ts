@@ -44,7 +44,6 @@ export interface IcpSubmission {
   updatedAt: string;
   responsesCount?: number;
   submittedAt?: string;
-  generalPrompt?: string;
   replyPrompt?: string;
   messagePrompt?: string;
   user?: User;
@@ -94,7 +93,6 @@ export interface SubmitIcpFormResponseData {
   id: string;
   responsesCount: number;
   submittedAt: Date;
-  generalPrompt: string;
   replyPrompt: string;
   messagePrompt: string;
 }
@@ -109,7 +107,6 @@ export interface UpdateIcpFormSubmissionResponseData {
   userId: string;
   createdAt: Date;
   updatedAt: Date;
-  generalPrompt: string;
   replyPrompt: string;
   messagePrompt: string;
   campaignId?: string;

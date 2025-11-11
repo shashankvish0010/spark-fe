@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
-import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar, Pause, CheckCircle } from "lucide-react"
+import { ArrowLeft, ArrowRight, Loader2, AlertCircle, Play, Save, Clock, Calendar, Pause, CheckCircle, Settings } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useSyncCampaignConfig, useUpdateCampaignStatus, CampaignStatus, campaignKeys, useCampaign, usePersonalizationProgress, useCampaignDailyLimit } from "@/features/campaigns"
@@ -284,25 +284,25 @@ export default function ConfigurationPage() {
   }
 
   return (
-    <div className="w-full p-6">
+    <div className="w-full max-w-6xl mx-auto p-6">
       {/* Header */}
-      <div className="mb-8">
-        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-4">
+      <div className="mb-6">
+        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-3">
           <ArrowLeft className="h-4 w-4 mr-2" />
           Back to Campaigns
         </Link>
-        <h1 className="text-2xl font-bold">Configure Campaign Settings</h1>
-        <p className="text-gray-600 mt-2">Step 3 of 3: Set up your campaign parameters and launch</p>
+        <h1 className="text-xl font-bold">Configure Campaign Settings</h1>
+        <p className="text-gray-600 text-sm mt-2">Step 3 of 3: Set up your campaign parameters and launch</p>
       </div>
 
       {/* Progress */}
-      <div className="mb-8">
+      <div className="mb-6">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 3 of 3</span>
-          <span>100%</span>
+          <span className="font-medium">Step 3 of 3</span>
+          <span className="font-medium">100%</span>
         </div>
         <Progress value={100} className="h-2" />
-        <div className="flex justify-between mt-2 text-xs text-gray-500">
+        <div className="flex justify-between mt-3 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
           <span>Upload</span>
@@ -311,21 +311,23 @@ export default function ConfigurationPage() {
       </div>
 
       {/* Content */}
-      <div className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="h-5 w-5" />
+      <div className="space-y-4">
+        <Card className="border shadow-sm">
+          <CardHeader className="p-5">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Calendar className="h-4 w-4 text-primary" />
+              </div>
               Campaign Settings
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-sm">
               Configure the basic parameters for your campaign.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="p-5 pt-0 space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="daily-limit">Daily Contact Limit</Label>
+                <Label htmlFor="daily-limit" className="text-sm font-medium">Daily Contact Limit</Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="daily-limit"
@@ -335,7 +337,7 @@ export default function ConfigurationPage() {
                     max="1000"
                     value={dailyLimitLoading ? "Loading..." : (dailyLimitData?.totalDailyLimit || formData.dailyLimit)}
                     disabled={true}
-                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-gray-50"
+                    className="h-10 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-gray-50"
                   />
                   <span className="text-sm text-gray-500">(Auto-calculated)</span>
                   {dailyLimitLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
@@ -405,18 +407,19 @@ export default function ConfigurationPage() {
               )}
               
               <div className="space-y-2">
-                <Label htmlFor="start-date">Start Date</Label>
+                <Label htmlFor="start-date" className="text-sm font-medium">Start Date</Label>
                 <Input
                   id="start-date"
                   type="date"
                   value={formData.startDate}
                   onChange={(e) => setFormData(prev => ({ ...prev, startDate: e.target.value }))}
+                  className="h-10"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="time-zone">Time Zone</Label>
+              <Label htmlFor="time-zone" className="text-sm font-medium">Time Zone</Label>
               <Select value={formData.timeZone} onValueChange={(value) => setFormData(prev => ({ ...prev, timeZone: value }))}>
                 <SelectTrigger id="time-zone">
                   <SelectValue placeholder="Select time zone" />
@@ -431,7 +434,7 @@ export default function ConfigurationPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="language">Campaign Language</Label>
+              <Label htmlFor="language" className="text-sm font-medium">Campaign Language</Label>
               <Select value={formData.language} onValueChange={(value) => setFormData(prev => ({ ...prev, language: value as SupportedLanguage }))}>
                 <SelectTrigger id="language">
                   <SelectValue placeholder="Select language" />
@@ -448,19 +451,21 @@ export default function ConfigurationPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="h-5 w-5" />
+        <Card className="border shadow-sm">
+          <CardHeader className="p-5">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Clock className="h-4 w-4 text-primary" />
+              </div>
               Sending Schedule
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-sm">
               Configure when your campaign should send messages.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="p-5 pt-0 space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="sending-window">Sending Window</Label>
+              <Label htmlFor="sending-window" className="text-sm font-medium">Sending Window</Label>
               <Select value={formData.sendingWindow} onValueChange={(value) => setFormData(prev => ({ ...prev, sendingWindow: value as keyof typeof SENDING_WINDOWS }))}>
                 <SelectTrigger id="sending-window">
                   <SelectValue placeholder="Select time window" />
@@ -477,7 +482,7 @@ export default function ConfigurationPage() {
               <div className="space-y-4 p-4 border border-gray-200 rounded-lg bg-gray-50">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="start-time">Start Time</Label>
+                    <Label htmlFor="start-time" className="text-sm font-medium">Start Time</Label>
                     <Input
                       id="start-time"
                       type="time"
@@ -486,10 +491,11 @@ export default function ConfigurationPage() {
                         ...prev,
                         timing: { ...prev.timing, startTime: e.target.value }
                       }))}
+                      className="h-10"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="end-time">End Time</Label>
+                    <Label htmlFor="end-time" className="text-sm font-medium">End Time</Label>
                     <Input
                       id="end-time"
                       type="time"
@@ -498,12 +504,13 @@ export default function ConfigurationPage() {
                         ...prev,
                         timing: { ...prev.timing, endTime: e.target.value }
                       }))}
+                      className="h-10"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-3">
-                  <Label>Active Days</Label>
+                  <Label className="text-sm font-medium">Active Days</Label>
                   <div className="grid grid-cols-2 gap-3">
                     {DAYS_OF_WEEK.map((day) => (
                       <div key={day.value} className="flex items-center space-x-2">
@@ -538,18 +545,23 @@ export default function ConfigurationPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Advanced Settings</CardTitle>
-            <CardDescription>
+        <Card className="border shadow-sm">
+          <CardHeader className="p-5">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Settings className="h-4 w-4 text-primary" />
+              </div>
+              Advanced Settings
+            </CardTitle>
+            <CardDescription className="text-sm">
               Configure advanced options for better campaign performance.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="p-5 pt-0 space-y-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Label htmlFor="ai-responses">Enable AI responses (Coming Soon)</Label>
+                  <Label htmlFor="ai-responses" className="text-sm font-medium">Enable AI responses (Coming Soon)</Label>
                 </div>
                 <Switch
                   id="ai-responses"
@@ -559,7 +571,7 @@ export default function ConfigurationPage() {
                 />
               </div>
               <div className="flex items-center justify-between">
-                <Label htmlFor="track-engagement">Track engagement</Label>
+                <Label htmlFor="track-engagement" className="text-sm font-medium">Track engagement</Label>
                 <Switch
                   id="track-engagement"
                   checked={formData.advancedSettings.trackEngagement}
@@ -612,7 +624,7 @@ export default function ConfigurationPage() {
 
         {/* Navigation */}
         <div className="flex justify-between pt-6">
-            <Button variant="outline" onClick={navigateToPreviousStep}>
+            <Button variant="outline" onClick={navigateToPreviousStep} className="h-10 font-medium">
               <ArrowLeft className="mr-2 h-4 w-4" />
               Previous
             </Button>
@@ -622,7 +634,7 @@ export default function ConfigurationPage() {
               onClick={handleSaveAsDraft}
               disabled={isProcessing || syncConfigMutation.isPending}
               variant="outline"
-              className="min-w-[120px]"
+              className="min-w-[120px] h-10 font-medium"
             >
               {isProcessing || syncConfigMutation.isPending ? (
                 <>
@@ -640,7 +652,7 @@ export default function ConfigurationPage() {
             <Button 
               onClick={handleLaunchCampaign}
               disabled={isProcessing || syncConfigMutation.isPending || updateStatusMutation.isPending || isLaunchDisabled}
-              className={`min-w-[120px] ${
+              className={`min-w-[120px] h-10 font-medium shadow-sm ${
                 isCampaignCompleted 
                   ? 'bg-green-600 hover:bg-green-700 text-white' 
                   : ''

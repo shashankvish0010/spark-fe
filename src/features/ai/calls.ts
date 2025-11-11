@@ -6,7 +6,7 @@ import type {
 } from '@/src/types/offer';
 
 // Types and Interfaces
-export type PromptType = 'General' | 'Reply' | 'Message';
+export type PromptType = 'Reply' | 'Message';
 
 export interface UserPrompt {
   id: string;
@@ -59,7 +59,9 @@ export interface PromptData {
 export interface SyncOfferPromptsRequest {
   userPromptsIds: string[];
   name: string;
+  webSearch: boolean;
   icpSubmissionFormId: string;
+  offerId?: string; // Optional: when provided, updates existing offer instead of creating new one
 }
 
 export interface SyncOfferPromptsData {

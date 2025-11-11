@@ -113,9 +113,11 @@ export function CustomForm({
   }
 
   const handleBackdropClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) {
-      handleCloseForm()
-    }
+    // Prevent closing form when clicking outside to avoid losing form progress
+    // Users should use the X button to explicitly close the form
+    // if (e.target === e.currentTarget) {
+    //   handleCloseForm()
+    // }
   }
 
   const handleAnswerChange = (questionId: string, answer: string | number | boolean | Date) => {
@@ -166,7 +168,6 @@ export function CustomForm({
           responses,
           isEdit: true,
           submissionId: submissionId,
-          generalPrompt: updateResponse.data.generalPrompt,
           replyPrompt: updateResponse.data.replyPrompt,
           messagePrompt: updateResponse.data.messagePrompt
         })
@@ -187,7 +188,6 @@ export function CustomForm({
           responses,
           isEdit: false,
           submissionId: submitResponse.data.id,
-          generalPrompt: submitResponse.data.generalPrompt,
           replyPrompt: submitResponse.data.replyPrompt,
           messagePrompt: submitResponse.data.messagePrompt
         })

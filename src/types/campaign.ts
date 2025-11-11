@@ -52,7 +52,7 @@ export interface CampaignStep {
   
   // NEW: LinkedIn specific configuration
   linkedinAction?: {
-    type: 'open_profile' | 'connection_request' | 'inmail' | 'linkedin_message' | 'connection_accepted' | 'connection_ignored'
+    type: 'open_profile' | 'connection_request' | 'inmail' | 'linkedin_message' | 'connection_accepted' | 'connection_ignored' | 'inmail_credits_left'
     conditionText?: string // e.g., "Connection accepted?"
     hasCondition?: boolean
     messageType?: 'InMail' | 'Message'
@@ -151,7 +151,7 @@ export interface SequencerNode {
     aiPrompt?: string
     aiResponse?: string
     // LinkedIn specific fields
-    linkedinAction?: 'open_profile' | 'connection_request' | 'inmail' | 'linkedin_message' | 'connection_accepted' | 'connection_ignored'
+    linkedinAction?: 'open_profile' | 'connection_request' | 'inmail' | 'linkedin_message' | 'connection_accepted' | 'connection_ignored' | 'inmail_credits_left'
     hasCondition?: boolean
     conditionText?: string
     linkedinMessageType?: 'InMail' | 'Message'

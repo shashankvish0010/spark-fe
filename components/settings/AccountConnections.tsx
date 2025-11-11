@@ -185,7 +185,7 @@ export function AccountConnections() {
       </Card>
 
       {/* SMS Accounts */}
-      <Card>
+      {/* <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 justify-between">
             <div className="flex items-center gap-2">
@@ -234,7 +234,7 @@ export function AccountConnections() {
           )}
         </CardContent>
       </Card>
-
+ */}
 
 
       {/* LinkedIn Accounts */}

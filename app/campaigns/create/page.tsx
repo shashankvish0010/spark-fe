@@ -128,23 +128,23 @@ export default function CreateCampaignPage() {
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-6 ">
+    <div className="w-full max-w-6xl mx-auto p-6">
       {/* Header */}
-      <div className="mb-8">
-        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-4">
+      <div className="mb-6">
+        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-3">
           ← Back to Campaigns
         </Link>
-        <p className="text-gray-600 text-xl mt-2">Set up your multi-channel outreach campaign in 5 simple steps</p>
+        <p className="text-gray-600 text-base mt-2">Set up your multi-channel outreach campaign in 4 simple steps</p>
       </div>
 
       {/* Progress Overview */}
-      <div className="mb-8">
+      <div className="mb-6">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Campaign Setup</span>
-          <span>{Math.round(getProgressPercentage())}%</span>
+          <span className="font-medium">Campaign Setup</span>
+          <span className="font-medium">{Math.round(getProgressPercentage())}%</span>
         </div>
         <Progress value={getProgressPercentage()} className="h-2" />
-        <div className="flex justify-between mt-4 text-xs text-gray-500">
+        <div className="flex justify-between mt-3 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
           <span>Upload</span>
@@ -153,38 +153,42 @@ export default function CreateCampaignPage() {
       </div>
 
       {/* Campaign Creation Card */}
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Plus className="h-5 w-5 text-blue-600" />
+      <Card className="mb-6 border shadow-sm">
+        <CardHeader className="p-5">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Plus className="h-4 w-4 text-primary" />
+            </div>
             Campaign Details
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="text-sm">
             {sequenceId 
               ? "A sequence has been pre-selected for this campaign. Start by giving your campaign a name and description."
               : "Start by giving your campaign a name and description, then we'll guide you through the setup process."
             }
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="p-5 pt-0 space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="campaign-name">Campaign Name *</Label>
+            <Label htmlFor="campaign-name" className="text-sm font-medium">Campaign Name *</Label>
             <Input
               id="campaign-name"
               placeholder="Enter campaign name"
               value={formData.name}
               onChange={(e) => handleFormChange('name', e.target.value)}
+              className="h-10"
             />
           </div>
           
           <div className="space-y-2">
-            <Label htmlFor="campaign-description">Description</Label>
+            <Label htmlFor="campaign-description" className="text-sm font-medium">Description</Label>
             <Textarea
               id="campaign-description"
               placeholder="Describe your campaign goals and target audience"
               value={formData.description}
               onChange={(e) => handleFormChange('description', e.target.value)}
               rows={3}
+              className="resize-none"
             />
           </div>
           
@@ -203,8 +207,7 @@ export default function CreateCampaignPage() {
           <Button 
             onClick={handleStartCampaign}
             disabled={createCampaignMutation.isPending || !formData.name.trim()}
-            className="w-full"
-            size="lg"
+            className="w-full h-11 font-medium shadow-sm"
           >
             {createCampaignMutation.isPending ? (
               <>
@@ -238,8 +241,7 @@ export default function CreateCampaignPage() {
                 toast.info("Campaign data cleared. Start fresh.");
               }}
               variant="outline"
-              className="w-full"
-              size="sm"
+              className="w-full h-9 font-medium"
             >
               <RefreshCw className="mr-2 h-4 w-4" />
               Start New Campaign
@@ -249,43 +251,49 @@ export default function CreateCampaignPage() {
       </Card>
 
       {/* Steps Overview */}
-      <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex text-xl items-center gap-2">
-              <Users className="h-5 w-5 text-blue-600" />
+      <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
+        <Card className="border shadow-sm">
+          <CardHeader className="p-4">
+            <CardTitle className="flex text-base items-center gap-2 font-semibold">
+              <div className="p-1.5 rounded-lg bg-blue-50">
+                <Users className="h-4 w-4 text-blue-600" />
+              </div>
               1. Connect Channels
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-4 pt-0">
             <p className="text-sm text-gray-600">
               Connect your email, LinkedIn, and SMS accounts to enable multi-channel outreach.
             </p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex text-xl items-center gap-2">
-              <Upload className="h-5 w-5 text-purple-600" />
+        <Card className="border shadow-sm">
+          <CardHeader className="p-4">
+            <CardTitle className="flex text-base items-center gap-2 font-semibold">
+              <div className="p-1.5 rounded-lg bg-purple-50">
+                <Upload className="h-4 w-4 text-purple-600" />
+              </div>
               2. Upload Leads
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-4 pt-0">
             <p className="text-sm text-gray-600">
               Upload your lead list or create a custom sequencer for your outreach sequence.
             </p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex text-xl items-center gap-2">
-              <Settings className="h-5 w-5 text-orange-600" />
+        <Card className="border shadow-sm">
+          <CardHeader className="p-4">
+            <CardTitle className="flex text-base items-center gap-2 font-semibold">
+              <div className="p-1.5 rounded-lg bg-orange-50">
+                <Settings className="h-4 w-4 text-orange-600" />
+              </div>
               3. Configure Settings
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-4 pt-0">
             <p className="text-sm text-gray-600">
               Set up campaign parameters, timing, and advanced settings for optimal performance.
             </p>

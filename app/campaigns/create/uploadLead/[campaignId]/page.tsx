@@ -624,25 +624,25 @@ export default function UploadLeadPage() {
   }
 
   return (
-    <div className="w-full mx-auto p-6">
+    <div className="w-full max-w-6xl mx-auto p-6">
       {/* Header */}
-      <div className="mb-8">
-        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-4">
+      <div className="mb-6">
+        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-3">
           <ArrowLeft className="h-4 w-4 mr-2" />
           Back to Campaigns
         </Link>
-        <h1 className="text-2xl font-bold">Upload Lead List & Select Offer</h1>
-        <p className="text-gray-600 mt-2">Step 3 of 4: Upload your leads and choose your offer</p>
+        <h1 className="text-xl font-bold">Upload Lead List & Select Offer</h1>
+        <p className="text-gray-600 text-sm mt-2">Step 3 of 4: Upload your leads and choose your offer</p>
       </div>
 
       {/* Progress */}
-      <div className="mb-8">
+      <div className="mb-6">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 3 of 4</span>
-          <span>{Math.round(getProgressPercentage())}%</span>
+          <span className="font-medium">Step 3 of 4</span>
+          <span className="font-medium">{Math.round(getProgressPercentage())}%</span>
         </div>
         <Progress value={getProgressPercentage()} className="h-2" />
-        <div className="flex justify-between mt-2 text-xs text-gray-500">
+        <div className="flex justify-between mt-3 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
           <span>Upload</span>
@@ -651,19 +651,22 @@ export default function UploadLeadPage() {
       </div>
 
       {/* Content */}
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* CSV Upload Section */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+        <Card className="border shadow-sm">
+          <CardHeader className="p-5">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Upload className="h-4 w-4 text-primary" />
+              </div>
               Upload Lead List
               <Badge variant="destructive" className="text-xs">Required</Badge>
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-sm">
               Upload a CSV file with your leads. You must also select an offer below to proceed.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-5 pt-0">
             <div className="space-y-4 max-w-full overflow-hidden p-4 rounded-lg border-2 border-gray-200">
               {uploadStep === 1 && (
                 <div className="space-y-4">
@@ -804,9 +807,9 @@ export default function UploadLeadPage() {
 
         {/* Selected Offer Status with Edit Mapping Button */}
         {selectedOffer && csvData.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+          <Card className="border shadow-sm">
+            <CardHeader className="p-5">
+              <CardTitle className="flex items-center justify-between text-lg">
                 <span>Selected Offer: {selectedOffer.name || `Offer ${selectedOffer.id}`}</span>
                 <div className="flex items-center gap-2">
                   {isLoadingPrompts ? (
@@ -868,20 +871,23 @@ export default function UploadLeadPage() {
         )}
 
         {/* Sequencer Selection */}
-        <Card className={!isUploadComplete ? 'opacity-50' : ''}>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+        <Card className={`border shadow-sm ${!isUploadComplete ? 'opacity-50' : ''}`}>
+          <CardHeader className="p-5">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Workflow className="h-4 w-4 text-primary" />
+              </div>
               Select Sequencer
               <Badge variant="destructive" className="text-xs">Required</Badge>
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-sm">
               {!isUploadComplete 
                 ? "Please complete the CSV upload first before selecting a sequencer."
                 : "Choose a pre-built sequencer or create a custom one."
               }
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-5 pt-0">
             {searchParams.get('sequenceId') && (
               <div className="flex items-center gap-2 text-sm text-blue-600 bg-blue-50 p-2 rounded mb-4">
                 <CheckCircle className="h-4 w-4" />
@@ -931,14 +937,19 @@ export default function UploadLeadPage() {
         </Card>
 
         {/* Requirements Summary */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Requirements Summary</CardTitle>
-            <CardDescription>
+        <Card className="border shadow-sm">
+          <CardHeader className="p-5">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <CheckCircle className="h-4 w-4 text-primary" />
+              </div>
+              Requirements Summary
+            </CardTitle>
+            <CardDescription className="text-sm">
               Both requirements must be completed before proceeding.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-5 pt-0">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className={`flex items-center gap-3 p-3 rounded-lg border ${isUploadCompleteWithData() ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
                 {isUploadCompleteWithData() ? <CheckCircle className="h-5 w-5 text-green-600" /> : <AlertTriangle className="h-5 w-5 text-red-600" />}
@@ -963,6 +974,7 @@ export default function UploadLeadPage() {
           <Button 
             variant="outline"
             onClick={navigateToPreviousStep}
+            className="h-10 font-medium"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
             Previous
@@ -977,7 +989,7 @@ export default function UploadLeadPage() {
               !(selectedSequencer || searchParams.get('sequenceId')) ||
               (selectedOffer && allPromptVariables.length > 0 && !allPromptVariables.every(v => variableMapping[v]))
             }
-            className="min-w-[120px]"
+            className="min-w-[120px] h-10 font-medium shadow-sm"
           >
             {isSavingData ? (
               <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</>

@@ -18,7 +18,7 @@ const getPageTitle = (pathname: string) => {
 
   // Check for exact brief page
   if (pathname === "/campaigns/offer") {
-    return "Campaign Brief Packs"
+    return "Product Offer"
   }
 
   // Check for dynamic routes

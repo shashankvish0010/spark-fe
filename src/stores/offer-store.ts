@@ -85,11 +85,14 @@ export const useOfferStore = create<OfferState>()(
           description: data.description,
           isEditMode: true,
           steps: {
-            icp: { ...initialStepData },
+            icp: { ...initialStepData, status: 'completed' },
             prompts: {
               ...initialStepData,
               status: data.promptIds && data.promptIds.length > 0 ? 'completed' : 'not_started',
-              responseData: data.promptIds ? { promptIds: data.promptIds } : undefined,
+              responseData: {
+                promptIds: data.promptIds || [],
+                recordId: data.id, // Store the offer ID as recordId (it's the sync API response ID)
+              },
             },
             simulator: { ...initialStepData },
           },

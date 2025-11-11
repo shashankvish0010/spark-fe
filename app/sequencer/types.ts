@@ -11,6 +11,7 @@ export type LinkedInAction =
   | "inmail"
   | "linkedin_message"
   | "connection_ignored"
+  | "inmail_credits_left"
 
 // LinkedIn message types
 export type LinkedInMessageType = "InMail" | "Message"
@@ -73,6 +74,11 @@ export const LINKEDIN_ACTIONS = [
     value: "connection_accepted" as LinkedInAction,
     label: "Connection Accepted",
     description: "Trigger when connection request is accepted"
+  },
+  {
+    value: "inmail_credits_left" as LinkedInAction,
+    label: "inMail Credits Left",
+    description: "Check if inMail credits are available"
   }
 ]
 

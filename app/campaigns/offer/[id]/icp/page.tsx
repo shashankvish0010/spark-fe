@@ -3,14 +3,15 @@
 import { useState, useEffect, useMemo } from "react"
 import { useRouter, useParams, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Progress } from "@/components/ui/progress"
-import { ArrowLeft, ArrowRight, Loader2, CheckCircle, ExternalLink } from "lucide-react"
+import { FileText, CheckCircle2, Edit3, Sparkles, Users } from "lucide-react"
 import { toast } from "sonner"
-import Link from "next/link"
+import { motion } from "framer-motion"
 import { TypeformEmbed } from "@/components/TypeformEmbed"
 import { useOfferStore } from "@/src/stores/offer-store"
 import { useIcpSubmissions } from "@/src/features/icp/hooks"
+import { OfferStepLayout } from "@/components/offer/OfferStepLayout"
+import { ModernCard } from "@/components/offer/ModernCard"
+import { StepNavigation } from "@/components/offer/StepNavigation"
 
 export default function OfferICPPage() {
   const router = useRouter()
@@ -23,13 +24,10 @@ export default function OfferICPPage() {
     setCurrentStep,
     markStepCompleted,
     isStepCompleted,
-    setFormData: setStepFormData,
-    markStepChanged,
     isEditMode,
   } = useOfferStore()
 
   // Mock data for now - replace with actual API calls when backend is ready
-  // Use useMemo to prevent infinite re-renders
   const offer = useMemo(() => ({ 
     id: offerId, 
     name: "Mock Offer", 
@@ -37,7 +35,6 @@ export default function OfferICPPage() {
     submissionId: null,
     icpSubmissionId: null
   }), [offerId])
-  const isLoadingOffer = false
 
   // Fetch ICP submissions for this offer when in edit mode
   const { data: icpSubmissionsData, isLoading: isLoadingIcpSubmissions } = useIcpSubmissions(
@@ -66,12 +63,10 @@ export default function OfferICPPage() {
           setFormResponse(stepData.responseData.formResponse)
         }
       } else if (isEditMode && icpSubmissions.length > 0 && !isLoadingIcpSubmissions) {
-        // If in edit mode and we have ICP submissions from API but not in store, load the first one
         const submission = icpSubmissions[0]
         setIsFormCompleted(true)
         setSubmissionId(submission.id)
         
-        // Convert submission to form response format
         const formResponseData = {
           submissionId: submission.id,
           timestamp: submission.submittedAt || submission.createdAt,
@@ -79,7 +74,6 @@ export default function OfferICPPage() {
         }
         setFormResponse(formResponseData)
         
-        // Save to store
         markStepCompleted('icp', {
           submissionId: submission.id,
           formResponse: formResponseData
@@ -98,26 +92,18 @@ export default function OfferICPPage() {
     setFormResponse(response)
     setIsFormCompleted(true)
     
-    // Extract submission ID - CustomForm passes submissionId directly, or it might be in response.id or response.data?.id
     const submissionIdValue = response.submissionId || response.id || response.data?.id
     
     if (submissionIdValue) {
       setSubmissionId(submissionIdValue)
     }
 
-    // CustomForm already extracts prompts from API response and passes them directly
-    // So we can use response.generalPrompt, response.replyPrompt, response.messagePrompt
-    // Also handle nested structure: response.data.generalPrompt if needed
-    const generalPrompt = response.generalPrompt || response.data?.generalPrompt
     const replyPrompt = response.replyPrompt || response.data?.replyPrompt
     const messagePrompt = response.messagePrompt || response.data?.messagePrompt
-    
-    // Get full response data (for storing all the ICP submission details)
     const fullResponse = response.data || response
     
     console.log('✅ Storing ICP data with prompts:', {
       submissionId: submissionIdValue,
-      hasGeneralPrompt: !!generalPrompt,
       hasReplyPrompt: !!replyPrompt,
       hasMessagePrompt: !!messagePrompt
     })
@@ -125,11 +111,8 @@ export default function OfferICPPage() {
     markStepCompleted('icp', { 
       submissionId: submissionIdValue || fullResponse.id, 
       formResponse: fullResponse,
-      // Include generated prompts - these come directly from CustomForm callback
-      generalPrompt: generalPrompt,
       replyPrompt: replyPrompt,
       messagePrompt: messagePrompt,
-      // Include full response for reference
       fullResponse: fullResponse
     })
     
@@ -146,7 +129,6 @@ export default function OfferICPPage() {
       return
     }
 
-    // Preserve query parameters when navigating to prompts step
     const campaignId = searchParams.get('campaignId')
     const fromUploadLead = searchParams.get('fromUploadLead')
     
@@ -155,7 +137,6 @@ export default function OfferICPPage() {
       navUrl += `?campaignId=${campaignId}&fromUploadLead=true`
     }
 
-    // Navigate to prompts step (step is already marked as completed in handleTypeformComplete)
     router.push(navUrl)
   }
 
@@ -163,162 +144,204 @@ export default function OfferICPPage() {
     setIsTypeformOpen(true)
   }
 
+  const handlePreviousStep = () => {
+    router.push('/campaigns/offer')
+  }
+
+  // Check if campaign mode is enabled
+  const campaignId = searchParams.get('campaignId')
+  const fromUploadLead = searchParams.get('fromUploadLead')
+  const isCampaignMode = !!(campaignId && fromUploadLead)
+
   // Validate offer ID
   if (!offerId) {
     return (
-      <div className="max-w-2xl mx-auto p-6">
+      <div className="flex items-center justify-center h-screen">
         <div className="text-center">
           <h1 className="text-xl font-semibold text-red-600">Invalid Offer</h1>
           <p className="text-gray-600 mt-2">No Offer ID found. Please start from the beginning.</p>
-          <Link href="/campaigns/offer" className="mt-4 inline-block">
-            <Button>Back to Offers</Button>
-          </Link>
         </div>
-      </div>
-    )
-  }
-
-  // Show loading while fetching offer
-  if (isLoadingOffer) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin" />
       </div>
     )
   }
 
   if (!offer) {
     return (
-      <div className="max-w-2xl mx-auto p-6">
+      <div className="flex items-center justify-center h-screen">
         <div className="text-center">
           <h1 className="text-xl font-semibold text-red-600">Offer Not Found</h1>
           <p className="text-gray-600 mt-2">The requested Offer could not be found.</p>
-          <Link href="/campaigns/offer" className="mt-4 inline-block">
-            <Button>Back to Offers</Button>
-          </Link>
         </div>
       </div>
     )
   }
 
+  const steps = [
+    { 
+      id: 'icp', 
+      label: 'ICP Form', 
+      icon: Users,
+      status: 'current' as const
+    },
+    { 
+      id: 'prompts', 
+      label: 'AI Prompts', 
+      icon: Sparkles,
+      status: 'upcoming' as const
+    },
+    { 
+      id: 'simulator', 
+      label: 'Test & Simulate', 
+      icon: FileText,
+      status: 'upcoming' as const
+    },
+  ]
+
   return (
-    <div className="w-full px-4">
-      {/* Header */}
-      <div className="mb-6">
-        <Link href="/campaigns/offer" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-4">
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back to Offers
-        </Link>
-      </div>
-
-      {/* Progress */}
-      <div className="mb-6">
-        <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span className="text-gray-600 font-medium text-md mt-2">Step 1 of 3 : Tell us about your ideal customer profile</span>
-          <span>33%</span>
-        </div>
-        <Progress value={33} className="h-2 bg-gray-200" />
-        <div className="flex justify-between mt-2 text-xs text-gray-500">
-          <span className="flex items-center gap-1">
-            <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-            ICP Form
-          </span>
-          <span className="flex items-center gap-1">
-            <div className="w-2 h-2 rounded-full bg-gray-300"></div>
-            Prompts
-          </span>
-          <span className="flex items-center gap-1">
-            <div className="w-2 h-2 rounded-full bg-gray-300"></div>
-            Simulator
-          </span>
-        </div>
-      </div>
-
-      {/* Content */}
-      <Card>
-        <CardHeader className="p-4">
-          <CardTitle className="flex items-center gap-2">
-            <CheckCircle className="h-5 w-5 text-yellow-600" />
-            Ideal Customer Profile (ICP)
-          </CardTitle>
-          <CardDescription>
-            Help us understand your target audience to optimize your campaign messaging and targeting.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-4 space-y-4">
+    <>
+      <OfferStepLayout
+        steps={steps}
+        currentStep={0}
+        title="Define Your Ideal Customer"
+        description="Help us understand your target audience to create personalized, high-converting outreach campaigns"
+        backHref="/campaigns/offer"
+        backLabel="Back to Offers"
+        disableBack={isCampaignMode}
+      >
+        <ModernCard gradient className="overflow-hidden">
           {isFormCompleted ? (
-            <div className="text-center space-y-4">
-              <CheckCircle className="h-12 w-12 text-green-600 mx-auto" />
-              <div>
-                <h3 className="text-lg font-medium text-green-900">
-                  {isEditMode ? "Previously Submitted" : "Form Completed!"}
-                </h3>
-                <p className="text-sm text-gray-600">
-                  {isEditMode 
-                    ? "This offer already has ICP information. You can edit it below."
-                    : "Thank you for providing your ICP information."
-                  }
-                </p>
-                {formResponse && (
-                  <p className="text-xs text-gray-500 mt-2">
-                    Submitted on: {new Date(formResponse.timestamp).toLocaleDateString()}
+            <div className="p-8">
+              {/* Success State */}
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.5 }}
+                className="text-center space-y-5"
+              >
+                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-green-400 to-emerald-600 shadow-md">
+                  <CheckCircle2 className="h-8 w-8 text-white" />
+                </div>
+                
+                <div className="space-y-2">
+                  <h2 className="text-2xl font-bold bg-gradient-to-r from-green-700 to-emerald-600 bg-clip-text text-transparent">
+                    {isEditMode ? "ICP Already Submitted" : "Great! Form Completed"}
+                  </h2>
+                  <p className="text-base text-gray-600 max-w-2xl mx-auto">
+                    {isEditMode 
+                      ? "This offer already has ICP information. You can review or update it anytime."
+                      : "Your ideal customer profile has been saved. We'll use this to craft the perfect outreach strategy."
+                    }
                   </p>
-                )}
-              </div>
-              <div className="flex gap-3">
-                <Button 
+                  {formResponse && (
+                    <p className="text-sm text-gray-500">
+                      Last updated: {new Date(formResponse.timestamp).toLocaleDateString('en-US', { 
+                        year: 'numeric', 
+                        month: 'long', 
+                        day: 'numeric' 
+                      })}
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4 max-w-3xl mx-auto">
+                  {[
+                    { label: "Target Audience", value: "Defined", icon: Users },
+                    { label: "Pain Points", value: "Identified", icon: Sparkles },
+                    { label: "Messaging", value: "Ready", icon: FileText },
+                  ].map((item, index) => (
+                    <motion.div
+                      key={item.label}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.2 + index * 0.1 }}
+                      className="p-3 rounded-lg bg-gradient-to-br from-white to-gray-50 border border-gray-200"
+                    >
+                      <item.icon className="h-5 w-5 text-green-600 mb-2" />
+                      <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">{item.label}</p>
+                      <p className="text-base font-semibold text-gray-900 mt-0.5">{item.value}</p>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <Button
                   onClick={handleEditForm}
                   variant="outline"
-                  className="flex-1"
+                  className="h-10 px-6 rounded-lg border-2 hover:border-primary/30 hover:bg-primary/5 transition-all font-medium"
                 >
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  {isEditMode ? "Edit ICP Form" : "Edit Responses"}
+                  <Edit3 className="h-4 w-4 mr-2" />
+                  {isEditMode ? "Edit ICP Form" : "Update Responses"}
+                </Button>
+              </motion.div>
+            </div>
+          ) : (
+            <div className="p-8">
+              {/* Start Form State */}
+              <div className="text-center space-y-6 max-w-2xl mx-auto">
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ duration: 0.5 }}
+                  className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary shadow-md"
+                >
+                  <Users className="h-8 w-8 text-white" />
+                </motion.div>
+
+                <div className="space-y-3">
+                  <h2 className="text-2xl font-bold text-gray-900">
+                    Let's Get to Know Your Ideal Customer
+                  </h2>
+                  <p className="text-base text-gray-600 leading-relaxed">
+                    Answer a few questions about your target audience. This helps us create 
+                    personalized AI prompts that resonate with your prospects and drive conversions.
+                  </p>
+                </div>
+
+                {/* Feature List */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-left pt-2">
+                  {[
+                    { title: "Personalized Outreach", desc: "Messages tailored to your audience" },
+                    { title: "Higher Engagement", desc: "Content that resonates and converts" },
+                    { title: "AI-Powered Insights", desc: "Smart recommendations based on your ICP" },
+                    { title: "Quick Setup", desc: "Takes just 5 minutes to complete" },
+                  ].map((feature, index) => (
+                    <motion.div
+                      key={feature.title}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.2 + index * 0.1 }}
+                      className="flex gap-3 p-3 rounded-lg bg-gradient-to-br from-white to-gray-50 border border-gray-200"
+                    >
+                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+                        <CheckCircle2 className="h-4 w-4 text-white" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-semibold text-gray-900">{feature.title}</h4>
+                        <p className="text-xs text-gray-600 mt-0.5">{feature.desc}</p>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <Button
+                  onClick={handleStartICPForm}
+                  className="w-full max-w-md h-11 rounded-lg shadow-md hover:shadow-lg transition-all font-medium"
+                >
+                  <FileText className="h-4 w-4 mr-2" />
+                  Start ICP Form
                 </Button>
               </div>
             </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="text-center space-y-2">
-                <p className="text-xl text-gray-600">
-                  Tell us about your ideal customer profile to help us optimize your campaign messaging and targeting.
-                </p>
-                <p className="text-base text-gray-500">
-                  This information will help us create more personalized outreach sequences.
-                </p>
-              </div>
-              
-              <Button 
-                onClick={handleStartICPForm}
-                size="lg"
-                className="w-full yellow-button"
-              >
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Start ICP Form
-              </Button>
-            </div>
           )}
-        </CardContent>
-      </Card>
+        </ModernCard>
 
-      {/* Navigation */}
-      <div className="flex justify-between pt-4">
-        <Button 
-          variant="outline"
-          onClick={() => router.push('/campaigns/offer')}
-        >
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Offers
-        </Button>
-        
-        <Button 
-          onClick={handleNextStep}
-          disabled={!isFormCompleted}
-          className="min-w-[120px] bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white shadow-sm disabled:opacity-50"
-        >
-          Next Step
-          <ArrowRight className="ml-2 h-4 w-4" />
-        </Button>
-      </div>
+        <StepNavigation
+          onPrevious={handlePreviousStep}
+          onNext={handleNextStep}
+          disablePrevious={isCampaignMode}
+          disableNext={!isFormCompleted}
+          previousLabel="Back to Offers"
+        />
+      </OfferStepLayout>
 
       {/* Typeform Embed */}
       <TypeformEmbed
@@ -331,7 +354,6 @@ export default function OfferICPPage() {
         existingResponses={formResponse?.responses}
         submissionId={submissionId || undefined}
       />
-    </div>
+    </>
   )
 }
-

@@ -208,28 +208,28 @@ export default function ChannelsPage() {
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-6">
+    <div className="w-full max-w-6xl mx-auto p-6">
       {/* Header */}
-      <div className="mb-8">
-        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-4">
+      <div className="mb-6">
+        <Link href="/campaigns" className="flex items-center text-sm text-gray-600 hover:text-gray-900 mb-3">
           <ArrowLeft className="h-4 w-4 mr-2" />
           Back to Campaigns
         </Link>
-        <h1 className="text-2xl font-bold">Connect Your Channels</h1>
-        <p className="text-gray-600 mt-2">
+        <h1 className="text-xl font-bold">Connect Your Channels</h1>
+        <p className="text-gray-600 text-sm mt-2">
           Step 1 of 4: Connect the channels you want to use for this campaign. 
           Only accounts that are currently available (not in use, not in cooldown, within daily limits) are shown.
         </p>
       </div>
 
       {/* Progress */}
-      <div className="mb-8">
+      <div className="mb-6">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
-          <span>Step 2 of 4</span>
-          <span>{Math.round(getProgressPercentage())}%</span>
+          <span className="font-medium">Step 2 of 4</span>
+          <span className="font-medium">{Math.round(getProgressPercentage())}%</span>
         </div>
         <Progress value={getProgressPercentage()} className="h-2" />
-        <div className="flex justify-between mt-2 text-xs text-gray-500">
+        <div className="flex justify-between mt-3 text-xs text-gray-500">
           <span>Create</span>
           <span>Channels</span>
           <span>Upload</span>
@@ -239,28 +239,28 @@ export default function ChannelsPage() {
 
       {/* Account Summary */}
       {connectedAccounts && (
-        <div className="mb-6 p-4 bg-gray-50 rounded-lg border">
-          <h3 className="text-sm font-medium text-gray-900 mb-3">Account Availability Summary</h3>
+        <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Account Availability Summary</h3>
           <div className="grid grid-cols-3 gap-4">
             <div className="text-center">
-              <div className="text-lg font-semibold text-blue-600">{connectedAccounts.availableAccounts.email}</div>
-              <div className="text-xs text-gray-500">Email Available</div>
-              <div className="text-xs text-gray-400">Total: {connectedAccounts.totalAccounts.email}</div>
+              <div className="text-base font-bold text-blue-600">{connectedAccounts.availableAccounts.email}</div>
+              <div className="text-xs text-gray-500 mt-0.5">Email Available</div>
+              <div className="text-xs text-gray-400 mt-0.5">Total: {connectedAccounts.totalAccounts.email}</div>
             </div>
             <div className="text-center">
-              <div className="text-lg font-semibold text-blue-700">{connectedAccounts.availableAccounts.linkedin}</div>
-              <div className="text-xs text-gray-500">LinkedIn Available</div>
-              <div className="text-xs text-gray-400">Total: {connectedAccounts.totalAccounts.linkedin}</div>
+              <div className="text-base font-bold text-blue-700">{connectedAccounts.availableAccounts.linkedin}</div>
+              <div className="text-xs text-gray-500 mt-0.5">LinkedIn Available</div>
+              <div className="text-xs text-gray-400 mt-0.5">Total: {connectedAccounts.totalAccounts.linkedin}</div>
             </div>
             <div className="text-center">
-              <div className="text-lg font-semibold text-green-600">{connectedAccounts.availableAccounts.sms}</div>
-              <div className="text-xs text-gray-500">SMS Available</div>
-              <div className="text-xs text-gray-400">Total: {connectedAccounts.totalAccounts.sms}</div>
+              <div className="text-base font-bold text-green-600">{connectedAccounts.availableAccounts.sms}</div>
+              <div className="text-xs text-gray-500 mt-0.5">SMS Available</div>
+              <div className="text-xs text-gray-400 mt-0.5">Total: {connectedAccounts.totalAccounts.sms}</div>
             </div>
           </div>
           <div className="mt-3 pt-3 border-t border-gray-200">
             <div className="text-xs text-gray-600">
-              <strong>What makes an account "available"?</strong> An account is available when it's not in running campaigns, 
+              <strong className="font-semibold">What makes an account "available"?</strong> An account is available when it's not in running campaigns, 
               hasn't exceeded daily limits, isn't in cooldown, and is marked as active.
             </div>
           </div>
@@ -322,18 +322,18 @@ export default function ChannelsPage() {
         )}
 
         {/* Email Connection */}
-        <Card className="border-2">
+        <Card className="border shadow-sm">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="p-2 rounded-full bg-blue-100">
-                  <Mail className="h-5 w-5 text-blue-600" />
+                <div className="p-2 rounded-lg bg-blue-50">
+                  <Mail className="h-4 w-4 text-blue-600" />
                 </div>
                 <div>
-                  <div className="font-medium">Email</div>
-                  <div className="text-sm text-gray-500">Connect your email accounts for outreach</div>
+                  <div className="text-sm font-semibold">Email</div>
+                  <div className="text-xs text-gray-500">Connect your email accounts for outreach</div>
                   {connectedAccounts && (
-                    <div className="text-xs text-gray-400 mt-1">
+                    <div className="text-xs text-gray-400 mt-0.5">
                       {connectedAccounts.availableAccounts.email} of {connectedAccounts.totalAccounts.email} accounts available
                     </div>
                   )}
@@ -420,18 +420,18 @@ export default function ChannelsPage() {
         )}
 
         {/* LinkedIn Connection */}
-        <Card className="border-2">
+        <Card className="border shadow-sm">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="p-2 rounded-full bg-blue-100">
-                  <MessageSquare className="h-5 w-5 text-blue-700" />
+                <div className="p-2 rounded-lg bg-blue-50">
+                  <MessageSquare className="h-4 w-4 text-blue-700" />
                 </div>
                 <div>
-                  <div className="font-medium">LinkedIn</div>
-                  <div className="text-sm text-gray-500">Automate LinkedIn outreach and connections</div>
+                  <div className="text-sm font-semibold">LinkedIn</div>
+                  <div className="text-xs text-gray-500">Automate LinkedIn outreach and connections</div>
                   {connectedAccounts && (
-                    <div className="text-xs text-gray-400 mt-1">
+                    <div className="text-xs text-gray-400 mt-0.5">
                       {connectedAccounts.availableAccounts.linkedin} of {connectedAccounts.totalAccounts.linkedin} accounts available
                     </div>
                   )}
@@ -534,18 +534,18 @@ export default function ChannelsPage() {
         )}
 
         {/* SMS Connection */}
-        <Card className="border-2">
+        <Card className="border shadow-sm">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="p-2 rounded-full bg-green-100">
-                  <Smartphone className="h-5 w-5 text-green-600" />
+                <div className="p-2 rounded-lg bg-green-50">
+                  <Smartphone className="h-4 w-4 text-green-600" />
                 </div>
                 <div>
-                  <div className="font-medium">SMS</div>
-                  <div className="text-sm text-gray-500">Send text messages for direct outreach</div>
+                  <div className="text-sm font-semibold">SMS</div>
+                  <div className="text-xs text-gray-500">Send text messages for direct outreach</div>
                   {connectedAccounts && (
-                    <div className="text-xs text-gray-400 mt-1">
+                    <div className="text-xs text-gray-400 mt-0.5">
                       {connectedAccounts.availableAccounts.sms} of {connectedAccounts.totalAccounts.sms} accounts available
                     </div>
                   )}
@@ -646,6 +646,7 @@ export default function ChannelsPage() {
           <Button 
             variant="outline"
             onClick={navigateToPreviousStep}
+            className="h-10 font-medium"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
             Previous
@@ -654,7 +655,7 @@ export default function ChannelsPage() {
           <Button 
             onClick={handleNextStep}
             disabled={isProcessing || (selectedChannels.email.length === 0 && selectedChannels.linkedin.length === 0 && selectedChannels.sms.length === 0)}
-            className="min-w-[120px]"
+            className="min-w-[140px] h-10 font-medium shadow-sm"
           >
             {isProcessing ? (
               <>

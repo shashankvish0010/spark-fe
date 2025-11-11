@@ -225,6 +225,12 @@ export const useSequencerOperations = () => {
             conditionText: "Connection accepted?",
             linkedinMessageType: undefined
           };
+        case 'inmail_credits_left':
+          return {
+            hasCondition: true,
+            conditionText: "inMail credits left?",
+            linkedinMessageType: undefined
+          };
         default:
           return {
             hasCondition: false,
@@ -392,7 +398,8 @@ export const useSequencerOperations = () => {
           const actionTitles: { [key: string]: string } = {
             'open_profile': 'Lead is open profile',
             'connection_request': 'Send Connection Request',
-            'connection_accepted': 'Connection Accepted'
+            'connection_accepted': 'Connection Accepted',
+            'inmail_credits_left': 'inMail Credits Left'
           };
           
           nodeData.title = actionTitles[linkedinAction.type] || linkedinAction.type;
