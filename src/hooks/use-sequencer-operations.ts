@@ -262,7 +262,8 @@ export const useSequencerOperations = () => {
   
   // Save script
   const saveScript = useCallback(async (node: SequencerNode) => {
-    if (node.type !== 'action') return;
+    // Allow both 'action' and 'send_inmail' node types
+    if (node.type !== 'action' && node.type !== 'send_inmail') return;
     
     const { message, subject, messageId } = node.data;
     const { channel } = node;
@@ -275,13 +276,17 @@ export const useSequencerOperations = () => {
     try {
       setSavingScript(true);
       
+      // API only accepts 'custom' | 'ai' for messageType
+      // The node's messageType ('InMail' for send_inmail nodes) is for UI purposes only
+      const apiMessageType: 'custom' | 'ai' = 'custom';
+      
       if (messageId) {
         // Update existing script
         await updateUserScriptsMutation.mutateAsync({
           scriptId: messageId,
           data: {
             message,
-            messageType: 'custom',
+            messageType: apiMessageType,
             channel: channel as any
           }
         });
@@ -292,7 +297,7 @@ export const useSequencerOperations = () => {
         // Create new script
         const result = await createUserScriptsMutation.mutateAsync({
           message,
-          messageType: 'custom',
+          messageType: apiMessageType,
           messageFormat: 'text',
           channel: channel as any,
           subject

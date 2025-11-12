@@ -321,7 +321,7 @@ export default function SequencerPage() {
 
   // Handle save script
   const handleSaveScript = useCallback(async () => {
-    if (!selectedNode || selectedNode.type !== 'action') return
+    if (!selectedNode || (selectedNode.type !== 'action' && selectedNode.type !== 'send_inmail')) return
     await sequencerOperations.saveScript(selectedNode)
   }, [selectedNode, sequencerOperations])
 
